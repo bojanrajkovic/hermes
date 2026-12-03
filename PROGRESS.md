@@ -112,7 +112,7 @@ What is built and works, and what is known not to work or is unverified.
   Link in New Window… (⌥⌘O), ⌥↩ in ⌘K, row menus, and `?window=new` links.
   Windows come back after a relaunch when macOS keeps windows on quit, with
   their pull request tab and open list groups. Closing the last window leaves
-  Hermes running, and a link that launches Hermes opens a window for itself.
+  Hermes running. A link that launches Hermes opens in a new window.
 
 **Reviews**
 

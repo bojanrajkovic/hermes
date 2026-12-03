@@ -30,7 +30,7 @@ enum LinkRoute: Equatable {
         case nil:
             self = isWeb ? .browser : .refused("Hermes can't open \(url.absoluteString).")
         case .repository where isWeb:
-            // A github.com path with two parts can be a page such as /settings/tokens, not a repository.
+            // A github.com path with two parts can be a page such as /settings/tokens as well as a repository.
             self = .browser
         case let link?:
             self = .place(link)
@@ -38,7 +38,7 @@ enum LinkRoute: Equatable {
     }
 }
 
-/// Opens web pages in the browser picked in Settings, or the system's default browser.
+/// Opens web pages in the browser picked in Settings, or in the system's default browser.
 @MainActor
 enum WebBrowser {
     private static let probe = URL(string: "https://github.com")!

@@ -31,7 +31,7 @@ final class AppStore {
     /// Every window that is up.
     @ObservationIgnored let windows = NSHashTable<WindowModel>.weakObjects()
     /// Opens a window. Set by the menu commands, since only a view or a command can open one.
-    /// Links that arrived first open as soon as it's set.
+    /// Setting it opens the links in `waitingLinks`.
     @ObservationIgnored var openWindow: ((WindowState) -> Void)? {
         didSet {
             let links = waitingLinks
@@ -161,7 +161,8 @@ final class AppStore {
         self.sessions = sessions
         localStacks = LocalStacks(sessions: sessions)
         self.defaults = defaults
-        // Relay pages link back to Hermes with hermes:// URLs, so this closure skips the loop tracking in `openInBrowser`.
+        // This closure calls `WebBrowser.open` directly, so relay pages don't set `lastHandoff`. Relay pages
+        // link back to Hermes with hermes:// URLs, and a router that sends one back is caught on its second trip.
         relays = Relays(defaults: defaults) { [defaults] url in
             WebBrowser.open(url, in: defaults.string(forKey: Keys.webBrowser))
         }
@@ -327,8 +328,8 @@ final class AppStore {
     @ObservationIgnored private var bursts = EventBursts()
 
     /// Opens a link in the frontmost window, or in a new window when it ends in `?window=new`
-    /// or no window is up. Other web links go to the browser. A link that Hermes can't open
-    /// shows an error in the frontmost window.
+    /// or no window is up. Web links that Hermes doesn't open itself go to the browser. For a
+    /// link it can't open, Hermes shows an error in the frontmost window.
     func open(_ url: URL) {
         let link: DeepLink
         switch LinkRoute(url: url, handoff: lastHandoff, now: .now) {

@@ -158,7 +158,8 @@ struct WindowRoot: View {
                     model.store.lastPlace = state.url
                 }
             }
-            // Hermes keeps running with no window, so a link must not go to a closed one.
+            // Hermes keeps running with no window, so this clears `frontmost` when its window closes. A later
+            // link then opens a new window.
             .onDisappear {
                 if model.store.frontmost === model { model.store.frontmost = nil }
             }
@@ -183,8 +184,9 @@ struct HermesCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        // A link that launches Hermes arrives before any window, and macOS opens no window for
-        // such a launch. The commands' openWindow works with no window up, so the store uses it.
+        // A link that launches Hermes arrives before any window is up, and macOS doesn't open a window
+        // for that launch. The commands' `openWindow` works before any window opens, so the store opens
+        // windows with it.
         let _ = store.openWindow = { openWindow(value: $0) }
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(value: WindowState(login: model?.account?.login)) }
@@ -263,7 +265,7 @@ extension WindowModel {
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
-    /// `WebBrowser.apps()` queries LaunchServices, which is too slow to run on every redraw.
+    /// `WebBrowser.apps()` queries LaunchServices, so it's too slow to call on every redraw.
     @State private var browsers = WebBrowser.apps()
 
     var body: some View {
@@ -291,7 +293,7 @@ struct SettingsView: View {
                         }
                     } label: {
                         Text("Open web pages in")
-                        Text("If your default browser is a link router such as Switchbar, pick a browser here. Otherwise the router sends Open on GitHub pages back to Hermes.")
+                        Text("If your default browser is a link router such as Switchbar, pick a browser here. Otherwise Open on GitHub sends you back to Hermes.")
                     }
                     WebhooksSection()
                     RelaySection()
