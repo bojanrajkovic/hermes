@@ -40,6 +40,19 @@
 				<string>hermes</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- Link routers such as Switchbar list every app that declares http.
+			     With rank None, macOS never picks Hermes to open a web link. -->
+			<key>CFBundleURLName</key>
+			<string>com.coderinserepeat.hermes.web</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+		</dict>
 	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Bojan Rajkovic</string>

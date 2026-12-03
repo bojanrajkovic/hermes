@@ -37,14 +37,14 @@ struct RelaysTests {
         let published = try #require(RelayTenant(server: server))
         defaults.set(try JSONEncoder().encode([RelayMembership(tenant: joined, app: nil)]), forKey: Relays.key)
 
-        let relays = Relays(defaults: defaults)
+        let relays = Relays(defaults: defaults, open: { _ in })
         #expect(!relays.shouldOffer(joined))
         #expect(relays.shouldOffer(published))
 
         // Turned down once, it is not offered again, on this launch or the next.
         relays.decline(published)
         #expect(!relays.shouldOffer(published))
-        #expect(!Relays(defaults: defaults).shouldOffer(published))
+        #expect(!Relays(defaults: defaults, open: { _ in }).shouldOffer(published))
 
         // Settings still lists it, and not the one this Mac uses.
         relays.found([PublishedRelay(account: "acme", tenant: joined), PublishedRelay(account: "octo", tenant: published)])

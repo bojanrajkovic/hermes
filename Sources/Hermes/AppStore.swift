@@ -34,6 +34,8 @@ final class AppStore {
     @ObservationIgnored var openWindow: ((WindowState) -> Void)?
     /// Links that arrived before any window was up.
     @ObservationIgnored private var waitingLinks: [URL] = []
+    /// The last link Hermes sent to the browser, and when.
+    @ObservationIgnored private var lastHandoff: (url: URL, date: Date)?
 
     var viewer: ViewerProfile? {
         if case .ready(let viewer) = startup { viewer } else { nil }
@@ -75,6 +77,11 @@ final class AppStore {
 
     var showingAllBots: Bool {
         didSet { defaults.set(showingAllBots, forKey: Keys.showingAllBots) }
+    }
+    /// The bundle ID of the app that opens web pages, or nil for the system's default browser.
+    /// Users whose default browser is a link router set this to a real browser.
+    var webBrowser: String? {
+        didSet { defaults.set(webBrowser, forKey: Keys.webBrowser) }
     }
     /// Seconds between automatic reloads of the lists.
     var refreshInterval: TimeInterval {
@@ -134,6 +141,7 @@ final class AppStore {
         static let finishedSetup = "finishedSetup"
         static let ignoredRepositories = "ignoredRepositories"
         static let lastPlace = "lastPlace"
+        static let webBrowser = "webBrowser"
     }
 
     init(
@@ -146,8 +154,12 @@ final class AppStore {
         self.sessions = sessions
         localStacks = LocalStacks(sessions: sessions)
         self.defaults = defaults
-        relays = Relays(defaults: defaults)
+        // Relay pages link back to Hermes with hermes:// URLs, so this closure skips the loop tracking in `openInBrowser`.
+        relays = Relays(defaults: defaults) { [defaults] url in
+            WebBrowser.open(url, in: defaults.string(forKey: Keys.webBrowser))
+        }
         showingAllBots = defaults.bool(forKey: Keys.showingAllBots)
+        webBrowser = defaults.string(forKey: Keys.webBrowser)
         hasFinishedSetup = defaults.bool(forKey: Keys.finishedSetup)
         ignoredRepositories = Set((defaults.stringArray(forKey: Keys.ignoredRepositories) ?? []).compactMap { saved in
             let parts = saved.split(separator: "/", maxSplits: 1).map(String.init)
@@ -308,12 +320,17 @@ final class AppStore {
     @ObservationIgnored private var bursts = EventBursts()
 
     /// Opens a link in the frontmost window, or in a new window when it ends in `?window=new`
-    /// or no window is up. A link Hermes can't read is reported in the frontmost window.
+    /// or no window is up. Other web links go to the browser. A link that Hermes can't open
+    /// shows an error in the frontmost window.
     func open(_ url: URL) {
-        if let link = RelayLink(url: url) { return open(link) }
-        guard let link = DeepLink(url: url) else {
-            frontmost?.resolveError = "Hermes can't open \(url.absoluteString)."
+        let link: DeepLink
+        switch LinkRoute(url: url, handoff: lastHandoff, now: .now) {
+        case .relay(let relayLink): return open(relayLink)
+        case .browser: return openInBrowser(url)
+        case .refused(let message):
+            frontmost?.resolveError = message
             return
+        case .place(let place): link = place
         }
         let asksForWindow = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
             .contains { $0.name == "window" && $0.value == "new" } == true
@@ -324,6 +341,13 @@ final class AppStore {
         } else {
             waitingLinks.append(url)
         }
+    }
+
+    /// Opens a web page in the browser picked in Settings. It also records the link and the
+    /// time, so `LinkRoute` can tell when a link router sends the link straight back.
+    func openInBrowser(_ url: URL) {
+        lastHandoff = (url, .now)
+        WebBrowser.open(url, in: webBrowser)
     }
 
     /// Takes one step of setting up or joining a relay tenant. A link that fails is reported

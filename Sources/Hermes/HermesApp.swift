@@ -108,6 +108,7 @@ struct HermesApp: App {
         WindowGroup("Hermes", for: WindowState.self) { $state in
             WindowRoot(store: store, state: $state)
                 .frame(minWidth: Theme.windowMinWidth, minHeight: Theme.windowMinHeight)
+                .environment(\.openURL, store.openURLAction)
         } defaultValue: {
             // A window macOS does not restore opens on the account and place used last.
             WindowState(login: store.lastLogin, url: store.lastPlace)
@@ -122,7 +123,7 @@ struct HermesApp: App {
         }
 
         Settings {
-            SettingsView().environment(store)
+            SettingsView().environment(store).environment(\.openURL, store.openURLAction)
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: Theme.settingsMinWidth, height: Theme.settingsDefaultHeight)
@@ -230,7 +231,7 @@ struct HermesCommands: Commands {
                 .disabled(model?.canMoveUpStack != true)
             Divider()
             Button("Open on GitHub") {
-                if let url = model?.destinationURL { NSWorkspace.shared.open(url) }
+                if let url = model?.destinationURL { store.openInBrowser(url) }
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(model?.destinationURL == nil)
@@ -260,6 +261,8 @@ extension WindowModel {
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
+    /// `WebBrowser.apps()` queries LaunchServices, which is too slow to run on every redraw.
+    @State private var browsers = WebBrowser.apps()
 
     var body: some View {
         @Bindable var model = store
@@ -278,6 +281,15 @@ struct SettingsView: View {
                     Toggle(isOn: $model.showingAllBots) {
                         Text("Show all bot pull requests")
                         Text("When off, a bot's pull request shows only if its checks fail or it has merge conflicts.")
+                    }
+                    Picker(selection: $model.webBrowser) {
+                        Text("Default browser").tag(String?.none)
+                        ForEach(browsers) { app in
+                            Text(app.name).tag(Optional(app.id))
+                        }
+                    } label: {
+                        Text("Open web pages in")
+                        Text("If your default browser is a link router such as Switchbar, pick a browser here. Otherwise the router sends Open on GitHub pages back to Hermes.")
                     }
                     WebhooksSection()
                     RelaySection()

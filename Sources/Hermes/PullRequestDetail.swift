@@ -124,7 +124,7 @@ struct PullRequestHeader: View {
                         model.launching = SessionOrigin(pullRequest)
                     }
                     .help("Start a Claude Code session on this pull request (⌘N)")
-                    Button("Open on GitHub", systemImage: "safari") { NSWorkspace.shared.open(pullRequest.url) }
+                    Button("Open on GitHub", systemImage: "safari") { model.store.openInBrowser(pullRequest.url) }
                         .labelStyle(.iconOnly)
                         .help("Open on GitHub (⇧⌘O)")
                 }

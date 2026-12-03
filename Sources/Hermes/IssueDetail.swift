@@ -92,7 +92,7 @@ struct IssueDetailView: View {
                         model.launching = SessionOrigin(issue, in: repository)
                     }
                     .help("Start a Claude Code session on this issue (⌘N)")
-                    Button("Open on GitHub", systemImage: "safari") { NSWorkspace.shared.open(issue.url) }
+                    Button("Open on GitHub", systemImage: "safari") { model.store.openInBrowser(issue.url) }
                         .labelStyle(.iconOnly)
                         .help("Open on GitHub (⇧⌘O)")
                 }
@@ -156,7 +156,7 @@ struct LinkedPullRequestRow: View {
             if model.pullRequest(key) != nil {
                 model.navigate(to: .pullRequest(key), tab: .files)
             } else if let url = URL(string: "https://github.com/\(repository)/pull/\(linked.number)") {
-                NSWorkspace.shared.open(url)
+                model.store.open(url)
             }
         } label: {
             HStack(spacing: Theme.rowGlyphSpacing) {
