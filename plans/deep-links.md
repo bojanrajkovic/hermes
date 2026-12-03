@@ -112,6 +112,12 @@ in a window of its own, and so does a link that arrives when no window is up.
 The app delegate takes every link (`AppStore.open(_:)`), and the window group
 handles none itself, so SwiftUI makes no window of its own for a link.
 
+Hermes keeps running when its last window closes, so a link opens a window
+with the account already loaded. When a link launches Hermes, macOS opens no
+window for that launch, and no window exists to open one. The menu commands
+can open a window with none up, so they hand their `openWindow` to the store,
+and a link that arrived earlier opens as soon as the store gets it.
+
 When macOS does not restore windows, because "Close windows when quitting an
 application" is on, the first window of a launch opens on the account and
 place of the window used last. Hermes saves that place as a `hermes://` link

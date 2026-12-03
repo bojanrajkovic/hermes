@@ -84,9 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Closing the last window quits, as it did with one window. The quit still asks about running sessions.
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-
     /// A link opens in the frontmost window, or in a new one when it asks for one with `?window=new`.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { store.open(url) }
@@ -150,9 +147,7 @@ struct WindowRoot: View {
             .environment(model)
             .focusedSceneValue(model)
             .task {
-                model.store.openWindow = { openWindow(value: $0) }
                 model.store.frontmost = model.store.frontmost ?? model
-                model.store.windowIsUp()
                 if let url = state.url, let link = DeepLink(url: url) { model.pendingLink = link }
                 await model.start(login: state.login)
                 await model.store.discoverRelays()
@@ -162,6 +157,10 @@ struct WindowRoot: View {
                     model.store.frontmost = model
                     model.store.lastPlace = state.url
                 }
+            }
+            // Hermes keeps running with no window, so a link must not go to a closed one.
+            .onDisappear {
+                if model.store.frontmost === model { model.store.frontmost = nil }
             }
             // Records history for every way of moving. SwiftUI calls this once per view update, so a
             // move that sets the destination, scope, and tab makes one entry.
@@ -184,6 +183,9 @@ struct HermesCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // A link that launches Hermes arrives before any window, and macOS opens no window for
+        // such a launch. The commands' openWindow works with no window up, so the store uses it.
+        let _ = store.openWindow = { openWindow(value: $0) }
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(value: WindowState(login: model?.account?.login)) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])

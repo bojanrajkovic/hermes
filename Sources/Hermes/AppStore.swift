@@ -30,9 +30,16 @@ final class AppStore {
     @ObservationIgnored weak var frontmost: WindowModel?
     /// Every window that is up.
     @ObservationIgnored let windows = NSHashTable<WindowModel>.weakObjects()
-    /// Opens a window. Set by the first window, since only a view can open one.
-    @ObservationIgnored var openWindow: ((WindowState) -> Void)?
-    /// Links that arrived before any window was up.
+    /// Opens a window. Set by the menu commands, since only a view or a command can open one.
+    /// Links that arrived first open as soon as it's set.
+    @ObservationIgnored var openWindow: ((WindowState) -> Void)? {
+        didSet {
+            let links = waitingLinks
+            waitingLinks = []
+            for url in links { open(url) }
+        }
+    }
+    /// Links that arrived before `openWindow` was set.
     @ObservationIgnored private var waitingLinks: [URL] = []
     /// The last link Hermes sent to the browser, and when.
     @ObservationIgnored private var lastHandoff: (url: URL, date: Date)?
@@ -425,13 +432,6 @@ final class AppStore {
     }
 
     @ObservationIgnored private var hasLookedForRelays = false
-
-    /// Called by a window once it is up, to open the links that came first.
-    func windowIsUp() {
-        let links = waitingLinks
-        waitingLinks = []
-        for url in links { open(url) }
-    }
 
     /// The account with this login, when the viewer has it.
     func account(_ login: String?) -> Account? {
