@@ -103,11 +103,16 @@ What is built and works, and what is known not to work or is unverified.
 
 - `hermes://` links open repositories, issues, pull requests, stacks,
   comments, review threads, and file lines. They use GitHub's own paths.
+  Hermes declares `http` and `https`, so link routers such as Switchbar list
+  it. A github.com pull request, issue, or stack link opens in Hermes. Hermes sends
+  any other web link to the browser picked in Settings. See
+  [plans/deep-links.md](plans/deep-links.md#web-links).
 
 - Several windows, each on its own account. New windows come from ⇧⌘N, Open
   Link in New Window… (⌥⌘O), ⌥↩ in ⌘K, row menus, and `?window=new` links.
   Windows come back after a relaunch when macOS keeps windows on quit, with
-  their pull request tab and open list groups.
+  their pull request tab and open list groups. Closing the last window leaves
+  Hermes running. A link that launches Hermes opens in a new window.
 
 **Reviews**
 

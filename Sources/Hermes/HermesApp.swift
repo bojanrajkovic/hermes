@@ -84,9 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Closing the last window quits, as it did with one window. The quit still asks about running sessions.
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-
     /// A link opens in the frontmost window, or in a new one when it asks for one with `?window=new`.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { store.open(url) }
@@ -108,6 +105,7 @@ struct HermesApp: App {
         WindowGroup("Hermes", for: WindowState.self) { $state in
             WindowRoot(store: store, state: $state)
                 .frame(minWidth: Theme.windowMinWidth, minHeight: Theme.windowMinHeight)
+                .environment(\.openURL, store.openURLAction)
         } defaultValue: {
             // A window macOS does not restore opens on the account and place used last.
             WindowState(login: store.lastLogin, url: store.lastPlace)
@@ -122,7 +120,7 @@ struct HermesApp: App {
         }
 
         Settings {
-            SettingsView().environment(store)
+            SettingsView().environment(store).environment(\.openURL, store.openURLAction)
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: Theme.settingsMinWidth, height: Theme.settingsDefaultHeight)
@@ -149,9 +147,7 @@ struct WindowRoot: View {
             .environment(model)
             .focusedSceneValue(model)
             .task {
-                model.store.openWindow = { openWindow(value: $0) }
                 model.store.frontmost = model.store.frontmost ?? model
-                model.store.windowIsUp()
                 if let url = state.url, let link = DeepLink(url: url) { model.pendingLink = link }
                 await model.start(login: state.login)
                 await model.store.discoverRelays()
@@ -161,6 +157,11 @@ struct WindowRoot: View {
                     model.store.frontmost = model
                     model.store.lastPlace = state.url
                 }
+            }
+            // Hermes keeps running with no window, so this clears `frontmost` when its window closes. A later
+            // link then opens a new window.
+            .onDisappear {
+                if model.store.frontmost === model { model.store.frontmost = nil }
             }
             // Records history for every way of moving. SwiftUI calls this once per view update, so a
             // move that sets the destination, scope, and tab makes one entry.
@@ -183,6 +184,10 @@ struct HermesCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // A link that launches Hermes arrives before any window is up, and macOS doesn't open a window
+        // for that launch. The commands' `openWindow` works before any window opens, so the store opens
+        // windows with it.
+        let _ = store.openWindow = { openWindow(value: $0) }
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(value: WindowState(login: model?.account?.login)) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -230,7 +235,7 @@ struct HermesCommands: Commands {
                 .disabled(model?.canMoveUpStack != true)
             Divider()
             Button("Open on GitHub") {
-                if let url = model?.destinationURL { NSWorkspace.shared.open(url) }
+                if let url = model?.destinationURL { store.openInBrowser(url) }
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(model?.destinationURL == nil)
@@ -260,6 +265,8 @@ extension WindowModel {
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
+    /// `WebBrowser.apps()` queries LaunchServices, so it's too slow to call on every redraw.
+    @State private var browsers = WebBrowser.apps()
 
     var body: some View {
         @Bindable var model = store
@@ -278,6 +285,15 @@ struct SettingsView: View {
                     Toggle(isOn: $model.showingAllBots) {
                         Text("Show all bot pull requests")
                         Text("When off, a bot's pull request shows only if its checks fail or it has merge conflicts.")
+                    }
+                    Picker(selection: $model.webBrowser) {
+                        Text("Default browser").tag(String?.none)
+                        ForEach(browsers) { app in
+                            Text(app.name).tag(Optional(app.id))
+                        }
+                    } label: {
+                        Text("Open web pages in")
+                        Text("If your default browser is a link router such as Switchbar, pick a browser here. Otherwise Open on GitHub sends you back to Hermes.")
                     }
                     WebhooksSection()
                     RelaySection()

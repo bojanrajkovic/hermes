@@ -31,10 +31,52 @@ and its link opens its file instead.
 Pasting a github.com or `hermes://` link into the command palette (⌘K) offers
 one row that opens it.
 
-macOS sends `https://github.com` links only to apps GitHub has approved
-through associated domains, so Hermes cannot claim them. A link router such as
-Finicky, Velja or Switchbar can send them to Hermes by rule, and Hermes reads
-github.com URLs the same as `hermes://` ones.
+## Web links
+
+macOS sends `https://github.com` links to the default browser, so Hermes gets
+them only through a link router such as Switchbar, Finicky, or Velja. The
+router is the default browser and sends each link to an app by rule.
+
+`Resources/Info.plist` declares the `http` and `https` schemes, because
+Switchbar lists every app in `/Applications` or `~/Applications` that declares
+`http`. Switchbar reads each app's Info.plist from disk instead of asking
+LaunchServices, so Hermes shows up in Switchbar only after `make install`. The entry's `LSHandlerRank` is
+`None`, so macOS never chooses Hermes for a web link on its own.
+
+`LinkRoute` decides what happens to a link that arrives:
+
+| Link | Goes to |
+|---|---|
+| A github.com pull request, issue, or stack | Hermes, the same as its `hermes://` form |
+| Any other `http` or `https` link, github.com repositories included | The browser |
+| A `hermes://` link that Hermes can't open | An error in the frontmost window |
+
+Hermes sends a github.com path with two parts to the browser, because the path
+can be a page such as `/settings/tokens` as well as a repository such as
+`/octo/app`.
+
+### The browser
+
+The "Open web pages in" setting in Settings > General picks the app that opens
+every web page from Hermes:
+
+- Open on GitHub
+- check details
+- Markdown links
+- relay pages
+- web links that `LinkRoute` sends to the browser
+
+It defaults to the system's default browser. If the default browser is a link
+router, the router sends a pull request's GitHub page straight back to Hermes.
+Users with a router pick a real browser in this setting.
+
+`WindowRoot` and `SettingsView` set SwiftUI's `openURL` to
+`AppStore.openURLAction`, so views in every target use the setting.
+
+Hermes records the last link it sent to the browser. If the same link arrives
+again within 5 seconds, Hermes assumes a router sent it back. Instead of
+opening the link, Hermes shows an error that asks the user to pick a browser
+under "Open web pages in".
 
 ## Relay links
 
@@ -70,6 +112,13 @@ A link opens in the frontmost window. A link that ends in `?window=new` opens
 in a window of its own, and so does a link that arrives when no window is up.
 The app delegate takes every link (`AppStore.open(_:)`), and the window group
 handles none itself, so SwiftUI makes no window of its own for a link.
+
+Hermes keeps running after its last window closes, so a link opens a new
+window with the account already loaded. When a link launches Hermes, macOS
+doesn't open a window, and only a view or a menu command can open one. The
+menu commands can open a window before any window is up, so they pass their
+`openWindow` action to the store. The store then opens every link that arrived
+before it.
 
 When macOS does not restore windows, because "Close windows when quitting an
 application" is on, the first window of a launch opens on the account and

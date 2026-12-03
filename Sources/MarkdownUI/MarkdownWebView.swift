@@ -252,6 +252,8 @@ struct MarkdownWebView: NSViewRepresentable {
         controller.onHeight = onHeight
         controller.onStartComment = onStartComment
         controller.onSelectMarker = onSelectMarker
+        let openURL = context.environment.openURL
+        controller.openURL = { openURL($0) }
         controller.update(payload)
     }
 

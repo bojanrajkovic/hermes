@@ -179,7 +179,7 @@ final class Relays {
     static let key = "relayMemberships"
     static let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "relay")
 
-    init(defaults: UserDefaults, api: RelayAPI = RelayAPI(), open: @escaping @MainActor (URL) -> Void = Relays.openInBrowser) {
+    init(defaults: UserDefaults, api: RelayAPI = RelayAPI(), open: @escaping @MainActor (URL) -> Void) {
         self.defaults = defaults
         self.api = api
         self.open = open
@@ -187,16 +187,6 @@ final class Relays {
         declined = Set(defaults.stringArray(forKey: "relayDeclined") ?? [])
         gone = Set(defaults.stringArray(forKey: "relayGone") ?? [])
         states = Dictionary(uniqueKeysWithValues: gone.map { ($0, .gone) })
-    }
-
-    /// Opens a page in the default browser, not in whatever opens its file type: the setup
-    /// page is an `.html` file, which can belong to an editor.
-    static func openInBrowser(_ url: URL) {
-        if let browser = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://github.com")!) {
-            NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
-        } else {
-            NSWorkspace.shared.open(url)
-        }
     }
 
     /// Starts a tenant for an account: asks the relay whether it is there, writes the page

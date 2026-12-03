@@ -497,7 +497,7 @@ struct ItemMenu: View {
     var body: some View {
         // Hermes reads github.com links, so the item's own URL names it for the new window.
         Button("Open in New Window", systemImage: "macwindow.badge.plus") { model.openWindow(showing: url) }
-        Button("Open on GitHub", systemImage: "safari") { NSWorkspace.shared.open(url) }
+        Button("Open on GitHub", systemImage: "safari") { model.store.openInBrowser(url) }
         Button("Copy Link", systemImage: "link") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(url.absoluteString, forType: .string)
