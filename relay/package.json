@@ -27,7 +27,7 @@
     "@stylistic/eslint-plugin": "6.0.1",
     "@tsconfig/strictest": "2.0.9",
     "@types/node": "26.6.11",
-    "oxfmt": "0.80.0",
+    "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "oxlint-plugin-eslint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
