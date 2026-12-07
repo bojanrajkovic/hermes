@@ -162,7 +162,8 @@ sequenceDiagram
   the PRs on screen and every PR whose checks have not passed, since the search
   trails a change and a check that finishes does not change its PR's update
   time. [github.md](github.md) has the details.
-  Repositories reload on ⌘R or once they are 10 minutes old. A repository
+  Repositories reload on ⌘R, once they are 10 minutes old, and when a relay
+  sends a `repository` event or a changed repository list. A repository
   archived after the first load keeps its PRs until the app relaunches.
 - An open PR polls its head commit every 10 seconds while any of its screens
   is up. When the head changes, the diff reloads in place and keeps the scroll

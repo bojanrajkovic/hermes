@@ -28,6 +28,17 @@ struct RelaysTests {
         #expect(next(.recheck, failures: 1, ran: 1) == .wait(delay: 60, failures: 2))
     }
 
+    @Test func aChangedRepositoryListReturnsTheOwnersOfChangedRepositories() {
+        let site = RepositoryRef(owner: "acme", name: "site")
+        let renamed = RepositoryRef(owner: "acme", name: "website")
+        let mine = RepositoryRef(owner: "octocat", name: "dotfiles")
+
+        #expect(Relays.owners(changedFrom: [site, mine], to: [site, mine]).isEmpty)
+        #expect(Relays.owners(changedFrom: [site, mine], to: [renamed, mine]) == ["acme"])
+        #expect(Relays.owners(changedFrom: [site], to: [site, mine]) == ["octocat"])
+        #expect(Relays.owners(changedFrom: [site, mine], to: []) == ["acme", "octocat"])
+    }
+
     @Test func aPublishedTenantIsOfferedUntilItIsJoinedOrTurnedDown() throws {
         let suite = "relays-tests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -136,5 +147,12 @@ struct RelaysTests {
         }
         #expect(EventPart(event: "pull_request") == nil)
         #expect(EventPart(event: "issue_comment") == nil)
+    }
+
+    @Test func onlyARepositoryEventReloadsTheRepositoryList() {
+        #expect(reloadsRepositories(event: "repository"))
+        for name in ["pull_request", "installation_repositories", "push", "issues"] {
+            #expect(!reloadsRepositories(event: name))
+        }
     }
 }

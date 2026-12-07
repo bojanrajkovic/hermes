@@ -104,7 +104,8 @@ header, the payload's `action`, and `repository.id`. `classifyDelivery` in
 | Delivery | Action |
 |---|---|
 | `installation` with action `deleted` (the App was uninstalled) | Close every socket with code `4004` and delete everything the tenant stored. Its ID is unknown afterwards. |
-| `installation_repositories`, `member`, `membership`, `organization`, `repository`, `team`, `team_add` | Someone's access may have changed. Close every socket with code `4001`, so each client reconnects and is checked again. This skips sockets that haven't sent their hello, because they have no repository list yet, and sockets waiting on GitHub, described under [Connecting](#connecting). |
+| `repository` (created, deleted, renamed, archived, transferred, and so on) | Send it to the sockets whose user can see that repository, so Hermes reloads the account's repository list. Then close every socket with code `4001`, as for the access events in the next row. A new repository isn't in any user's list yet, so its `created` event only closes the sockets. |
+| `installation_repositories`, `member`, `membership`, `organization`, `team`, `team_add` | Someone's access may have changed. Close every socket with code `4001`, so each client reconnects and is checked again. This skips sockets that haven't sent their hello, because they have no repository list yet, and sockets waiting on GitHub, described under [Connecting](#connecting). |
 | Any other event that names a repository | Send it to the sockets whose user can see that repository. |
 | Anything else | Ignored. |
 

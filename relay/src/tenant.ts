@@ -115,6 +115,11 @@ export class Tenant extends DurableObject<Env> {
         this.forward(delivery, action.repository);
         break;
       case "recheck":
+        // A WebSocket sends messages in order, so each client gets the event before its close frame.
+        if (action.repository !== undefined) {
+          this.forward(delivery, action.repository);
+        }
+
         this.closeEverySocket(closeCode.recheck, "recheck");
         break;
       case "delete":

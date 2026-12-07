@@ -216,6 +216,26 @@ describe("a change in who can see what", () => {
     expect(socket.events()).toEqual([]);
     expect(await storedSessions(tenant)).toBe(0);
   });
+
+  it("sends a repository event to the users who can see the repository, then closes every socket", async () => {
+    const tenant = await registeredTenant();
+    userSees(7);
+    const seesSeven = await open(tenant);
+    userSees(8);
+    const seesEight = await open(tenant);
+    const body = '{"action":"renamed","repository":{"id":7}}';
+
+    await deliver(tenant, "repository", body);
+
+    await vi.waitFor(() => {
+      expect(seesSeven.closeCode()).toBe(4001);
+      expect(seesEight.closeCode()).toBe(4001);
+    });
+    expect(seesSeven.events()).toEqual([
+      `{"type":"event","event":"repository","delivery":"delivery-1","payload":${body}}`,
+    ]);
+    expect(seesEight.events()).toEqual([]);
+  });
 });
 
 describe("a delivery that arrives while GitHub is answering for a socket", () => {
