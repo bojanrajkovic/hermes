@@ -156,6 +156,11 @@ filter and the attention inbox. `optionalFailed` shows as a
 yellow warning triangle, "Optional checks failed", and does not stop a pull
 request from being "Ready to merge".
 
+Hermes shows GitHub's rollup as is. When a newer run cancels an older one
+(`cancel-in-progress`), GitHub still marks the commit as failed, and so does
+Hermes. Fix the noisy workflow instead of filtering out superseded runs in
+Hermes.
+
 ## Stacks
 
 A pull request carries its stack ID and its position in the stack.

@@ -21,8 +21,8 @@ Read [PLAN.md](PLAN.md) and [PROGRESS.md](PROGRESS.md) first. Read
 
 * You may push branches, open PRs, and merge a PR when the user says to merge it.
 
-* This repository is public. Screenshots, fixtures, and docs must not show the user's private
-  repositories or organizations. Black out private sidebar rows and Inbox filter counts.
+* This repository is public. Screenshots, fixtures, docs, code comments, commit messages, and PR
+  text must not show or name the user's private repositories or organizations. Black out private sidebar rows and Inbox filter counts.
 
 ## Testing against GitHub
 
@@ -83,6 +83,9 @@ Read [PLAN.md](PLAN.md) and [PROGRESS.md](PROGRESS.md) first. Read
 
 * The UI should make sense as a modern macOS app, with modern professional macOS idioms.
   Keep things simple.
+
+* When a feature adds a setting or needs setup, add it to the first-run setup wizard
+  (`SetupSheet`) and its snapshot scenes in the same change, not only to Settings.
 
 * Follow [SWIFTUI-RULES.md](SWIFTUI-RULES.md). Code comments cite its section numbers.
 
