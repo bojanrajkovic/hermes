@@ -189,6 +189,9 @@ final class AppStore {
             if reloadsRepositories(event: event.name) { self?.github.markRepositoriesStale(webhook.repository.owner) }
             self?.reload(webhook, part: EventPart(event: event.name))
         }
+        relays.onRepositoriesChanged = { [weak self] owners in
+            for owner in owners { self?.github.markRepositoriesStale(owner) }
+        }
     }
 
     /// Loads the signed-in user once. Windows that open later reuse it.

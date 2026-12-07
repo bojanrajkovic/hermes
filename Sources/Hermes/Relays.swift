@@ -100,6 +100,13 @@ final class Relays {
     /// A connection the relay closed for a re-check sooner than this counts as a failure.
     static let quickRecheck: TimeInterval = 5
 
+    /// Returns the owners of the repositories that appear in only one of the two sets. A
+    /// repository that the user gained or lost access to appears in one set, and a renamed
+    /// repository appears in both under different names.
+    static func owners(changedFrom before: Set<RepositoryRef>, to after: Set<RepositoryRef>) -> Set<String> {
+        Set(before.symmetricDifference(after).map(\.owner))
+    }
+
     /// Setting up a tenant: Hermes sends the owner to GitHub to create an App, GitHub sends
     /// them back with a code, and Hermes hands the App's secrets to the relay.
     struct Setup {
@@ -150,11 +157,16 @@ final class Relays {
     private(set) var published: [PublishedRelay] = []
     /// Called for each webhook delivery a relay sends.
     @ObservationIgnored var onEvent: (RelayEvent) -> Void = { _ in }
+    /// Called with the accounts whose repositories changed since the tenant's last session.
+    @ObservationIgnored var onRepositoriesChanged: (Set<String>) -> Void = { _ in }
 
     @ObservationIgnored private var connections: [String: RelayConnection] = [:]
     /// When each tenant's connection started, which also tells it from an earlier one.
     @ObservationIgnored private var startedAt: [String: Date] = [:]
     @ObservationIgnored private var failures: [String: Int] = [:]
+    /// Each tenant's repositories as of its last session. It's kept apart from `states`
+    /// because a restarting connection resets the tenant's state to `.connecting`.
+    @ObservationIgnored private var lastRepositories: [String: Set<RepositoryRef>] = [:]
     /// A sign-in the browser has not come back from.
     private struct SignIn {
         let tenantID: String
@@ -465,7 +477,15 @@ final class Relays {
             if !RelayKeychain.set(refreshToken: session.refreshToken, for: membership.tenant) {
                 Self.log.error("the Keychain refused the token of tenant \(membership.id.prefix(8), privacy: .public)")
             }
-            states[membership.id] = .connected(repositories: Set(session.repositories))
+            let repositories = Set(session.repositories)
+            states[membership.id] = .connected(repositories: repositories)
+            // When access may have changed, such as after a repository is created, the relay closes every socket.
+            // The new session lists the repositories that GitHub now lets this user see, so comparing it with
+            // the last list finds the change.
+            if let before = lastRepositories[membership.id], before != repositories {
+                onRepositoriesChanged(Self.owners(changedFrom: before, to: repositories))
+            }
+            lastRepositories[membership.id] = repositories
             Self.log.notice("tenant \(membership.id.prefix(8), privacy: .public) covers \(session.repositories.count) repositories")
         case .event(let event):
             lastEvents[membership.id] = .now

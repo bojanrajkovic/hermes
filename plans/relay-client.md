@@ -421,6 +421,15 @@ archived, or transferred. Hermes refreshes the account for that event and
 reloads the account's repository list in the same refresh, ahead of the usual
 10-minute reload. `reloadsRepositories(event:)` checks for the event name.
 
+The relay can't forward a new repository's `created` event, because no session
+lists the repository yet. Instead, it closes every socket with code `4001`. Each
+client reconnects, and the relay sends a session message that lists the
+repositories GitHub lets the member see. When the list differs from the list in
+the tenant's last session, `Relays.owners(changedFrom:to:)` returns the
+accounts that own the repositories that changed. Hermes reloads each account's
+repository list on that account's next refresh. Hermes keeps the last list in
+memory, so it starts comparing at the second session after each launch.
+
 What Hermes loads, it loads from GitHub with the user's own `gh` token.
 
 Three rules keep a relay's volume from becoming requests:
