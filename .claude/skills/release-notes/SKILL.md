@@ -32,6 +32,7 @@ Hermes is still at version 0.x. If the notes have a **New** section, bump the mi
 Write for people who use Hermes to review pull requests, not for people who work on its code. Read a past release, such as `gh release view v0.6.0`, and match its tone.
 
 - Use these sections, in this order, and leave out any that would be empty:
+  - `## Before you upgrade`: only when users must do something, such as update macOS for a higher minimum version or set up a relay again. Say what to do and why.
   - `## New`: things users can do that they couldn't before. Start each item with a short bold name, such as `- **Find in the diff.** ⌘F opens …`.
   - `## Changes`: things that work or look different.
   - `## Fixes`: things that now work right. Say what went wrong before, such as "Before, Hermes retried once with the old token and failed."
@@ -54,9 +55,12 @@ Merge it only when the maintainer says to.
 
 Once the bump PR is merged, create a draft release at its merge commit. GitHub creates the tag only when someone publishes the release, so the draft doesn't start a build.
 
+Other PRs may have merged while the bump PR waited. Read the ones between the last PR in your notes and the bump, and skip them by the rules in step 1. If any are left, add them to the notes and show the maintainer the changes before you create the draft.
+
 ```sh
 git fetch origin main
 sha=$(git log -1 --format=%H origin/main -- VERSION)   # the bump PR's merge commit
+git log --format='%s' <last-tag>..$sha                 # compare with the PRs in the notes
 gh release create vX.Y.Z --draft --target "$sha" --title "Hermes X.Y.Z" --notes-file <file>
 ```
 
