@@ -310,6 +310,10 @@ then attaches `Hermes-X.Y.Z-macos-arm64.zip` and its `.sha256` to the release.
 A tag ruleset lets only admins and the owner's GitHub App for releases create
 tags. Publishing a release creates a tag, so only they can publish one.
 
+The `release-notes` Claude skill prepares a release. It drafts the release
+notes from the PRs merged since the last tag, opens a PR that bumps `VERSION`,
+and creates a draft release for you to publish.
+
 ```mermaid
 sequenceDiagram
     actor You
