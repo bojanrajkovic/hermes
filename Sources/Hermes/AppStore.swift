@@ -185,6 +185,8 @@ final class AppStore {
                 return Relays.log.info("relay event \(event.name, privacy: .public) names no repository")
             }
             Relays.log.info("relay event \(event.name, privacy: .public) for \(webhook.repository.description, privacy: .public)")
+            // `reload` refreshes the whole account for a `repository` event, and that refresh loads the repositories because they're marked stale.
+            if reloadsRepositories(event: event.name) { self?.github.markRepositoriesStale(webhook.repository.owner) }
             self?.reload(webhook, part: EventPart(event: event.name))
         }
     }

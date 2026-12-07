@@ -416,6 +416,11 @@ that part, while a screen shows it, ahead of the store's 10-second polling:
 | `check_run`, `check_suite`, `status` | The head commit's checks |
 | Any other | The pull request's detail |
 
+GitHub sends a `repository` event when a repository is renamed, deleted,
+archived, or transferred. Hermes refreshes the account for that event and
+reloads the account's repository list in the same refresh, ahead of the usual
+10-minute reload. `reloadsRepositories(event:)` checks for the event name.
+
 What Hermes loads, it loads from GitHub with the user's own `gh` token.
 
 Three rules keep a relay's volume from becoming requests:

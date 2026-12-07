@@ -29,6 +29,12 @@ enum EventPart {
     }
 }
 
+/// Returns true when the GitHub event named `name` changes an account's repository list. GitHub
+/// sends `repository` when a repository is created, deleted, renamed, archived, or transferred.
+func reloadsRepositories(event name: String) -> Bool {
+    name == "repository"
+}
+
 extension WebhookEvent {
     /// The pull request this event is about, among the ones Hermes holds. Nil when it holds
     /// none: a new pull request, or a commit that is no held pull request's head, which a

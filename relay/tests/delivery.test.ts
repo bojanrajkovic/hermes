@@ -19,11 +19,26 @@ describe("classifyDelivery", () => {
     "member",
     "membership",
     "organization",
-    "repository",
     "team",
     "team_add",
   ])("re-checks access on %s", (event) => {
     expect(classifyDelivery(event, body({ action: "removed", repository }))).toEqual({
+      action: "recheck",
+    });
+  });
+
+  it.each(["created", "deleted", "renamed", "archived", "transferred"])(
+    "forwards a repository %s event before re-checking access",
+    (action) => {
+      expect(classifyDelivery("repository", body({ action, repository }))).toEqual({
+        action: "recheck",
+        repository: 7,
+      });
+    },
+  );
+
+  it("re-checks access on a repository event without a repository ID", () => {
+    expect(classifyDelivery("repository", body({ action: "deleted" }))).toEqual({
       action: "recheck",
     });
   });

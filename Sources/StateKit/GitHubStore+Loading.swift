@@ -53,6 +53,12 @@ extension GitHubStore {
         }
     }
 
+    /// Makes the account's next refresh load its repositories, as ⌘R does. When a refresh is
+    /// already running, the refresh after it loads them.
+    public func markRepositoriesStale(_ login: String) {
+        accounts[login]?.repositoriesTriedAt = nil
+    }
+
     /// Reloads when the lists are older than a few seconds, for app activation.
     public func refreshIfStale(_ login: String) async {
         if let lastRefresh = lists(of: login).lastRefresh, Date.now.timeIntervalSince(lastRefresh) < 10 { return }

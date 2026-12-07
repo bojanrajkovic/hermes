@@ -137,4 +137,11 @@ struct RelaysTests {
         #expect(EventPart(event: "pull_request") == nil)
         #expect(EventPart(event: "issue_comment") == nil)
     }
+
+    @Test func onlyARepositoryEventReloadsTheRepositoryList() {
+        #expect(reloadsRepositories(event: "repository"))
+        for name in ["pull_request", "installation_repositories", "push", "issues"] {
+            #expect(!reloadsRepositories(event: name))
+        }
+    }
 }

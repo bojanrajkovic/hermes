@@ -10,8 +10,12 @@ const Routing = z.object({
 export type DeliveryAction =
   /** Send the delivery to the sessions that can see this repository. */
   | { action: "forward"; repository: number }
-  /** Someone's access may have changed: close every socket so each client is checked again. */
-  | { action: "recheck" }
+  /**
+   * Someone's access may have changed: close every socket so each client is checked again.
+   * For a `repository` event, the tenant first forwards the delivery to the sockets whose user
+   * can see `repository`, so Hermes reloads the account's repository list.
+   */
+  | { action: "recheck"; repository?: number }
   /** The App was uninstalled: delete the tenant. */
   | { action: "delete" }
   | { action: "ignore" };
@@ -40,12 +44,18 @@ export function classifyDelivery(event: string, body: string): DeliveryAction {
     return payload.action === "deleted" ? { action: "delete" } : { action: "ignore" };
   }
 
+  const repository = payload.repository?.id;
+
+  if (event === "repository" && repository !== undefined) {
+    return { action: "recheck", repository };
+  }
+
   if (accessEvents.has(event)) {
     return { action: "recheck" };
   }
 
-  if (payload.repository !== null && payload.repository !== undefined) {
-    return { action: "forward", repository: payload.repository.id };
+  if (repository !== undefined) {
+    return { action: "forward", repository };
   }
 
   return { action: "ignore" };
