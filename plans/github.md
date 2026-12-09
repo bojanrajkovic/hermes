@@ -247,6 +247,10 @@ be turned off before it fires. While it is on, the header shows an
 "Auto-merge" badge with the method, and the menu offers "Disable Auto-Merge".
 Stacked pull requests do not get it, because they merge through `gh stack`.
 
+When the repository allows only one merge method, "Merge Without
+Requirements" and "Enable Auto-Merge" are plain buttons that use it, not
+submenus with one entry.
+
 ## What a refresh loads again
 
 GitHub's search can trail a change by up to a minute, and some changes never
