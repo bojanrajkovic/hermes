@@ -342,22 +342,28 @@ struct MergeButton: View {
             }
         } else if canBypass {
             Section(readiness?.blocker ?? "") {
-                Menu("Merge Without Requirements") {
-                    ForEach(methods, id: \.self) { method in
-                        Button(method.title) { pending = PendingMerge(method: method, bypassing: true) }
-                    }
-                }
+                choice("Merge Without Requirements", from: methods) { pending = PendingMerge(method: $0, bypassing: true) }
             }
         }
         // Auto-merge can be turned off before it fires, so neither entry asks first.
         if canEnableAutoMerge {
-            Menu("Enable Auto-Merge") {
-                ForEach(methods, id: \.self) { method in
-                    Button(method.title) { setAutoMerge(method) }
-                }
-            }
+            choice("Enable Auto-Merge", from: methods) { setAutoMerge($0) }
         } else if canDisableAutoMerge {
             Button("Disable Auto-Merge") { setAutoMerge(nil) }
+        }
+    }
+
+    /// A submenu of merge methods, or a plain button when the repository allows only one.
+    @ViewBuilder
+    private func choice(_ title: String, from methods: [MergeMethod], action: @escaping (MergeMethod) -> Void) -> some View {
+        if let only = methods.first, methods.count == 1 {
+            Button(title) { action(only) }
+        } else {
+            Menu(title) {
+                ForEach(methods, id: \.self) { method in
+                    Button(method.title) { action(method) }
+                }
+            }
         }
     }
 
