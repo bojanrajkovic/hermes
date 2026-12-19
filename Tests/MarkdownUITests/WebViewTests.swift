@@ -183,6 +183,38 @@ struct Page {
         #expect(abs(scrollView.contentView.bounds.minY - top) < 1)
     }
 
+    @Test func clickingAnImageOpensTheLightboxUnlessTheImageIsLinked() async throws {
+        let page = Page()
+        var opened: [URL] = []
+        page.controller.openImage = { opened.append($0) }
+        try await page.render(.document(markdown: "![a](https://example.com/a.png) [![b](https://example.com/b.png)](https://example.com/x)"))
+        _ = try await page.evaluate("document.querySelectorAll('#content img').forEach(i => i.click())")
+        try await Task.sleep(for: .milliseconds(200))
+
+        #expect(opened.map(\.absoluteString) == ["https://example.com/a.png"])
+        #expect(page.openedURLs.value.map(\.absoluteString) == ["https://example.com/x"])
+    }
+
+    @Test func lightboxShowsALocalImage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "hermes-md-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        try #require(Data(base64Encoded: pixel)).write(to: directory.appending(path: "a.png"))
+
+        let handler = BundleSchemeHandler()
+        handler.localRoot = directory
+        let lightbox = ImageLightbox(url: URL(string: "hermes-md://bundle/local/a.png")!, schemeHandler: handler)
+        let deadline = ContinuousClock.now + .seconds(10)
+        var width = 0
+        while width == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            width = try await lightbox.webView.callAsyncJavaScript(
+                "return document.querySelector('img')?.naturalWidth ?? 0", arguments: [:], in: nil, contentWorld: .page) as? Int ?? 0
+        }
+        #expect(width == 1)
+    }
+
     @Test func relativeImagesLoadFromALocalBaseDirectory() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "hermes-md-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory.appending(path: "docs"), withIntermediateDirectories: true)

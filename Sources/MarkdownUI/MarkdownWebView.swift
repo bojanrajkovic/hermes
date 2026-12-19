@@ -43,6 +43,7 @@ enum PageMessage: Equatable {
     case comment(ClosedRange<Int>)
     case marker(line: Int)
     case scroll(top: CGFloat)
+    case image(URL)
 
     /// Parses a script message body. Returns `nil` for anything malformed,
     /// including a link whose scheme is not http, https, or mailto: the page
@@ -70,6 +71,13 @@ enum PageMessage: Equatable {
         case "scroll":
             guard let top = body["top"] as? Double, top >= 0 else { return nil }
             self = .scroll(top: top)
+        case "image":
+            // Accepts http(s) images and the local images that the scheme handler serves.
+            guard let string = body["url"] as? String, let url = URL(string: string), let scheme = url.scheme?.lowercased(),
+                  ["http", "https"].contains(scheme)
+                    || (scheme == BundleSchemeHandler.scheme && url.path.hasPrefix("/local/"))
+            else { return nil }
+            self = .image(url)
         default:
             return nil
         }
@@ -133,6 +141,19 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 final class MarkdownWKWebView: WKWebView {
     var forwardsScroll = false
 
+    // WebKit's menu entries that open or download a URL go nowhere in the bundled shell,
+    // so `willOpenMenu` removes them. A click on an image opens the lightbox instead.
+    private static let unsupportedMenuItems: Set<String> = [
+        "WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierOpenLinkInNewWindow",
+        "WKMenuItemIdentifierOpenFrameInNewWindow", "WKMenuItemIdentifierDownloadImage",
+        "WKMenuItemIdentifierDownloadLinkedFile",
+    ]
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        menu.items.removeAll { Self.unsupportedMenuItems.contains($0.identifier?.rawValue ?? "") }
+    }
+
     // A mostly horizontal scroll stays in the page, so a wide code block or
     // table scrolls sideways when the view is sized to its content.
     override func scrollWheel(with event: NSEvent) {
@@ -156,6 +177,12 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     var onStartComment: @MainActor (ClosedRange<Int>) -> Void = { _ in }
     var onSelectMarker: @MainActor (Int) -> Void = { _ in }
     var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+    private var lightbox: ImageLightbox?
+    lazy var openImage: @MainActor (URL) -> Void = { [unowned self] url in
+        lightbox?.close()
+        lightbox = ImageLightbox(url: url, schemeHandler: schemeHandler)
+        lightbox?.show()
+    }
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -214,6 +241,8 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
             onStartComment(lines)
         case .marker(let line):
             onSelectMarker(line)
+        case .image(let url):
+            openImage(url)
         case .scroll(let top):
             // As tall as the enclosing scroll view shows, so the target lands at the top.
             let height = webView.enclosingScrollView?.contentView.bounds.height ?? 1
@@ -286,5 +315,52 @@ struct SizedMarkdownWebView: View {
             )
             .frame(height: contentHeight)
         }
+    }
+}
+
+/// A window that shows one image, scaled to fit. A click toggles actual size, and Escape closes it.
+@MainActor
+final class ImageLightbox: NSObject {
+    private final class Window: NSWindow {
+        override func cancelOperation(_ sender: Any?) { close() }
+    }
+
+    private let window: Window
+    let webView: WKWebView
+
+    init(url: URL, schemeHandler: BundleSchemeHandler) {
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(schemeHandler, forURLScheme: BundleSchemeHandler.scheme)
+        webView = WKWebView(frame: .zero, configuration: configuration)
+
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1200, height: 800)
+        window = Window(
+            contentRect: NSRect(x: 0, y: 0, width: screen.width * 0.7, height: screen.height * 0.7),
+            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.title = url.lastPathComponent
+        window.contentView = webView
+        window.isReleasedWhenClosed = false
+        window.center()
+        super.init()
+
+        let source = url.absoluteString.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+        webView.loadHTMLString(
+            """
+            <meta name="color-scheme" content="dark">
+            <style>
+              body { margin: 0; background: #1e1e1e; height: 100vh; display: flex; overflow: auto; }
+              img { margin: auto; max-width: 100vw; max-height: 100vh; object-fit: contain; cursor: zoom-in; }
+              img.actual { max-width: none; max-height: none; cursor: zoom-out; }
+            </style>
+            <img src="\(source)" onclick="this.classList.toggle('actual')">
+            """, baseURL: BundleSchemeHandler.shellURL)
+    }
+
+    func show() {
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func close() {
+        window.close()
     }
 }

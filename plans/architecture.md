@@ -48,7 +48,7 @@ edges are left out of the diagram.
 | `DiffKit`    | Parsing unified diffs, pairing lines for split view, intraline changes, review comment positions. Pure. |
 | `SyntaxKit`  | Tree-sitter: language detection, highlighting, finding definitions in a source file. Pure. |
 | `TreeSitterScanners` | C sources of four grammar scanners that their packages do not compile as dependencies. See [PROBLEMS.md](../PROBLEMS.md). |
-| `MarkdownUI` | GitHub-flavored Markdown in a `WKWebView`, including Mermaid, and a rendered ("rich") diff of two Markdown versions. |
+| `MarkdownUI` | GitHub-flavored Markdown in a `WKWebView`, including Mermaid, and a rendered ("rich") diff of two Markdown versions. Clicking an image opens it in a lightbox window. |
 | `HermesUI`   | `Theme` (type scale and metrics), small shared views, and the `.showing` modifier that tells the store what a view shows. |
 | `DiffUI`     | The diff viewer: file list, unified and split layouts, review comments, definition lookup. |
 | `ChecksUI`   | CI check lists and the log viewer. |
