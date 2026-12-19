@@ -207,6 +207,11 @@ var Hermes = (function () {
     }
 
     var link = event.target.closest('a[href]');
+    var image = event.target.closest('img');
+    if (image && !link && image.currentSrc) {
+      post({ type: 'image', url: image.currentSrc });
+      return;
+    }
     if (!link) return;
     event.preventDefault();
     var href = link.getAttribute('href');

@@ -184,3 +184,5 @@ body.fit:not(.diff) .markdown-body {
 .markdown-body li > .md-add { left: calc(-2em - 32px); }
 .markdown-body li[class*="md-"]:not(.md-unchanged) > .md-add { left: calc(-2em - 26px); }
 .markdown-body li > .md-badge { right: -32px; }
+
+.markdown-body img:not(a img) { cursor: zoom-in; }

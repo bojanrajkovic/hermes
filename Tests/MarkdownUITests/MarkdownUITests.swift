@@ -328,6 +328,16 @@ struct MarkdownCore {
         #expect(PageMessage(body: ["type": "marker", "line": "4"]) == nil)
     }
 
+    @Test(arguments: ["file:///etc/passwd", "javascript:alert(1)", "hermes-md://bundle/index.html"])
+    func rejectsImagesThatAreNotWebOrLocal(url: String) {
+        #expect(PageMessage(body: ["type": "image", "url": url]) == nil)
+    }
+
+    @Test func acceptsWebAndLocalImages() {
+        #expect(PageMessage(body: ["type": "image", "url": "https://x.io/a.png"]) == .image(URL(string: "https://x.io/a.png")!))
+        #expect(PageMessage(body: ["type": "image", "url": "hermes-md://bundle/local/a.png"]) == .image(URL(string: "hermes-md://bundle/local/a.png")!))
+    }
+
     @Test(arguments: ["file:///etc/passwd", "javascript:alert(1)", "hermes-md://bundle/index.html", "x-apple.systempreferences:"])
     func rejectsLinksThatAreNotWebOrMail(url: String) {
         #expect(PageMessage(body: ["type": "link", "url": url]) == nil)
