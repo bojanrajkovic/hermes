@@ -78,24 +78,32 @@ public struct PullRequestRow: View {
     @ViewBuilder
     private var metaLine: some View {
         #if os(iOS)
-        meta(showingLogin: false)
+        // A narrow list drops the line counts first. Then the repository's name shortens.
+        ViewThatFits(in: .horizontal) {
+            if showsLineCounts { meta(showingLogin: false, showingLineCounts: true) }
+            meta(showingLogin: false, showingLineCounts: false)
+        }
         #else
         // A narrow sidebar drops the author's name before it cuts anything else.
         ViewThatFits(in: .horizontal) {
-            meta(showingLogin: true)
-            meta(showingLogin: false)
+            meta(showingLogin: true, showingLineCounts: showsLineCounts)
+            meta(showingLogin: false, showingLineCounts: showsLineCounts)
         }
         #endif
     }
 
-    private func meta(showingLogin: Bool) -> some View {
+    private func meta(showingLogin: Bool, showingLineCounts: Bool) -> some View {
         HStack(spacing: Theme.rowMetaSpacing) {
             AvatarView(url: pullRequest.author?.avatarURL, size: 14)
                 .help(pullRequest.author?.login ?? "Deleted account")
             Text(verbatim: showsRepository ? "\(pullRequest.repository.name)#\(pullRequest.number)" : "#\(pullRequest.number)")
                 .monospacedDigit()
                 .lineLimit(1)
+                #if os(iOS)
+                .truncationMode(.middle)
+                #else
                 .fixedSize()
+                #endif
             if showingLogin {
                 Text(pullRequest.author?.login ?? "ghost")
                     .lineLimit(1)
@@ -112,7 +120,7 @@ public struct PullRequestRow: View {
             if let decision = pullRequest.reviewDecision { ReviewDecisionGlyph(decision: decision) }
             if pullRequest.mergeable == .conflicting { ConflictGlyph() }
             Spacer(minLength: 4)
-            if showsLineCounts { DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions) }
+            if showingLineCounts { DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions) }
         }
     }
 
