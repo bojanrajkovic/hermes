@@ -22,6 +22,7 @@ and every `*UI` target except `MarkdownUI` depend on it.
 | Token | Style | Used for |
 |-------|-------|----------|
 | `pageTitle` | `.largeTitle` bold | The setup sheet's welcome title. |
+| `signInCode` | `.largeTitle` monospaced semibold | The code that the iOS sign-in sheet shows. |
 | `detailTitle` | `.title2` semibold | The title of a pull request or issue pane. |
 | `sectionHeading` | `.title2` semibold | The heading of a check's detail. |
 | `paneHeading` | `.headline` | Headings inside a pane, such as "Commits", and a session's title. |
@@ -35,7 +36,7 @@ and every `*UI` target except `MarkdownUI` depend on it.
 
 ```mermaid
 graph TD
-    P["pageTitle: largeTitle bold"] --> A
+    P["pageTitle: largeTitle bold, signInCode: largeTitle monospaced semibold"] --> A
     A["detailTitle, sectionHeading: title2 semibold"] --> B["paneHeading: headline"]
     B --> C["rowTitle, tableCell, body: body"]
     C --> D["code: callout monospaced"]

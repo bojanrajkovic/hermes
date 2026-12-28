@@ -42,7 +42,10 @@ jobs:
               - "Package.resolved"
               - "Sources/**"
               - "Tests/**"
+              - "Mobile/**"
+              - "scripts/make-icon.swift"
               - ".xcode-version"
+              - "mise.toml"
               - "Makefile"
               - ".github/workflows/ci.yml"
             relay:
@@ -76,9 +79,15 @@ jobs:
           git diff --exit-code -- Package.resolved Sources/TreeSitterScanners
       - run: make check
       - run: make test
-      # Compiles the targets that build for iOS, with the iOS simulator SDK. The SDK comes from the
-      # Xcode that the earlier steps use.
-      - run: make ios-check
+      # Installs XcodeGen for `make ios`, at the version that mise.toml pins. A push to main saves the
+      # cache, and a pull request only restores it.
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      # Builds the iPhone and iPad app for the simulator, with the iOS SDK of the Xcode that the
+      # earlier steps use. It compiles every target that `make ios-check` compiles. A developer signs
+      # and uploads TestFlight builds from their Mac.
+      - run: make ios
 
   relay:
     name: Lint, test, and bundle

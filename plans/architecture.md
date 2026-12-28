@@ -42,7 +42,7 @@ edges are left out of the diagram.
 
 | Target       | Owns |
 |--------------|------|
-| `GitHubKit`  | Token from `gh auth token`, REST and GraphQL calls, domain models, the bot filter. |
+| `GitHubKit`  | Token from `gh auth token`, REST and GraphQL calls, domain models, the bot filter. Device sign-in and its Keychain token store, which the iOS app uses. |
 | `StateKit`   | `GitHubStore`: the one copy of every pull request, issue, and repository Hermes has loaded, each account's lists, and the polling that keeps them fresh. See [store.md](store.md). The attention ranking and the Inbox filters are here too. |
 | `RepoKit`    | Running `git`. A cache of bare clones for reading files at a PR's head commit. Local checkouts, worktrees, working-tree diffs, and file change watching. |
 | `DiffKit`    | Parsing unified diffs, pairing lines for split view, intraline changes, review comment positions. Pure. |
@@ -54,13 +54,17 @@ edges are left out of the diagram.
 | `ChecksUI`   | CI check lists and the log viewer. |
 | `SessionsUI` | The embedded terminal and Claude Code session launching. |
 | `Hermes`     | Window, navigation, account picker, PR and issue lists, command palette, settings. |
+| `AccountsUI` | The iOS app's sign-in screens and account menu, and the model of who is signed in. |
+| `MobileShell` | The iOS app's window. It is the place features meet on iOS. |
 
 A `*UI` target never imports another feature's `*UI` target, except
 `MarkdownUI` and `HermesUI`. The app target is the only place features meet.
 
-Every target except `SessionsUI` and `Hermes` also compiles for iOS, because
-the iPhone and iPad app will use those targets. Code that runs `gh` or `git`,
-and views built on AppKit, compile on macOS only. See [ios.md](ios.md).
+The iPhone and iPad app links every target except `SessionsUI` and `Hermes`,
+so all the others also compile for iOS. Code that runs `gh` or `git`, and
+views built on AppKit, compile on macOS only. `AccountsUI` and `MobileShell`
+exist for the iOS app, and the diagram above leaves them out. See
+[ios.md](ios.md).
 
 Each part has its own document: [github.md](github.md),
 [diff-viewer.md](diff-viewer.md), [sessions.md](sessions.md), and

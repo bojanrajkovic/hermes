@@ -1,3 +1,5 @@
 [tools]
 node = "26.15.1"
 pnpm = "12.31.0"
+# Writes the Xcode project for the iPhone and iPad app (`make ios`).
+xcodegen = "2.49.1"

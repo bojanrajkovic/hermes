@@ -4,7 +4,9 @@ import os
 /// A GitHub API client for github.com.
 ///
 /// Create one at launch and share it. The token is read on first use and kept
-/// until GitHub rejects it with HTTP 401; the next call reads it again.
+/// until GitHub rejects it with HTTP 401; the next call reads it again. A client
+/// made for a `TokenStore` requests the token from the store before every request,
+/// because the store's tokens expire.
 ///
 /// Every method throws `GitHubError`, plus `URLError` for network failures and
 /// `CancellationError` when its task is cancelled.
@@ -13,6 +15,10 @@ public actor GitHubClient {
 
     private let session: URLSession
     private let tokenProvider: @Sendable () async throws -> String
+    /// Reports a token that GitHub rejected with HTTP 401. When this closure is set, the
+    /// client calls `tokenProvider` before every request. When it is nil, the client caches
+    /// the token that `tokenProvider` returns.
+    private let reportRejected: (@Sendable (String) async -> Void)?
     private var token: Task<String, any Error>?
     /// Set when GitHub asks for a back-off of a few minutes or less. Every request waits for it.
     private var pausedUntil: Date?
@@ -23,6 +29,20 @@ public actor GitHubClient {
     public init(session: URLSession = .shared, token: @escaping @Sendable () async throws -> String) {
         self.session = session
         self.tokenProvider = token
+        self.reportRejected = nil
+    }
+
+    /// Creates a client that authenticates as a user signed in on this device.
+    ///
+    /// The client requests an access token from `tokens` before every request, so the
+    /// store can refresh a token that is about to expire. When GitHub rejects a token with HTTP 401,
+    /// the request fails and the client has the store refresh the user's tokens.
+    /// When the store has signed the user out, every request throws
+    /// `GitHubError.signedOut`.
+    public init(session: URLSession = .shared, login: String, tokens: TokenStore) {
+        self.session = session
+        self.tokenProvider = { try await tokens.accessToken(for: login) }
+        self.reportRejected = { await tokens.replace(rejected: $0, for: login) }
     }
 
     #if os(macOS)
@@ -131,7 +151,8 @@ public actor GitHubClient {
             try await Task.sleep(for: .seconds(pausedUntil.timeIntervalSinceNow))
         }
         var request = original
-        request.setValue("Bearer \(try await currentToken())", forHTTPHeaderField: "Authorization")
+        let bearer = try await currentToken()
+        request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("Hermes", forHTTPHeaderField: "User-Agent")
 
@@ -149,7 +170,10 @@ public actor GitHubClient {
             throw GitHubError.http(status: 0, message: "Not an HTTP response")
         }
 
-        if response.statusCode == 401 { token = nil }
+        if response.statusCode == 401 {
+            token = nil
+            await reportRejected?(bearer)
+        }
         let error = Self.error(for: response, body: data, now: .now)
         Self.logResponse(original, response, data: data, elapsed: ContinuousClock.now - started, error: error)
         if case .rateLimited(let resetAt) = error, resetAt.timeIntervalSinceNow <= 300 {
@@ -208,6 +232,7 @@ public actor GitHubClient {
     /// Concurrent first calls share one read of the token: reading it starts
     /// `gh`, and maybe a login shell before it.
     private func currentToken() async throws -> String {
+        guard reportRejected == nil else { return try await tokenProvider() }
         if let token { return try await token.value }
         let read = Task { [tokenProvider] in try await tokenProvider() }
         token = read

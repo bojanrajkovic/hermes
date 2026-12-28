@@ -17,6 +17,8 @@ public func describe(_ error: any Error) -> String {
         "The GitHub CLI (gh) is not installed."
     case GitHubError.ghNotLoggedIn:
         "The GitHub CLI (gh) is not logged in."
+    case GitHubError.signedOut:
+        "You are signed out of GitHub. Sign in again."
     default:
         error.localizedDescription
     }

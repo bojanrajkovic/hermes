@@ -16,7 +16,10 @@ let package = Package(
         // The targets that build for iOS. `TreeSitterScanners` isn't listed because `SyntaxKit` depends on it.
         .library(
             name: "HermesShared",
-            targets: ["GitHubKit", "RepoKit", "DiffKit", "SyntaxKit", "StateKit", "HermesUI", "MarkdownUI", "DiffUI", "ChecksUI"]
+            targets: [
+                "GitHubKit", "RepoKit", "DiffKit", "SyntaxKit", "StateKit", "HermesUI", "MarkdownUI", "DiffUI", "ChecksUI",
+                "AccountsUI", "MobileShell",
+            ]
         ),
     ],
     dependencies: [
@@ -101,6 +104,10 @@ let package = Package(
             ],
             swiftSettings: swift6
         ),
+        // The sign-in screens, the account menu, and the model of the users signed in through device sign-in.
+        .target(name: "AccountsUI", dependencies: ["HermesUI", "GitHubKit"], swiftSettings: swift6),
+        // The iPhone and iPad app's shell. It wires the features together, as `Hermes` does on the Mac.
+        .target(name: "MobileShell", dependencies: ["AccountsUI", "GitHubKit"], swiftSettings: swift6),
 
         .executableTarget(
             name: "Hermes",
@@ -111,7 +118,7 @@ let package = Package(
             swiftSettings: swift6
         ),
 
-        .testTarget(name: "GitHubKitTests", dependencies: ["GitHubKit"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "GitHubKitTests", dependencies: ["GitHubKit", "TestSupport"], resources: [.copy("Fixtures")]),
         .testTarget(name: "RepoKitTests", dependencies: ["RepoKit"]),
         .testTarget(name: "DiffKitTests", dependencies: ["DiffKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SyntaxKitTests", dependencies: ["SyntaxKit"]),
@@ -119,6 +126,7 @@ let package = Package(
         .testTarget(name: "DiffUITests", dependencies: ["DiffUI", "StateKit"]),
         .testTarget(name: "ChecksUITests", dependencies: ["ChecksUI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SessionsUITests", dependencies: ["SessionsUI"]),
+        .testTarget(name: "AccountsUITests", dependencies: ["AccountsUI", "GitHubKit", "TestSupport"]),
         .testTarget(name: "HermesTests", dependencies: ["Hermes", "HermesUI", "GitHubKit", "StateKit", "TestSupport"]),
         .testTarget(name: "StateKitTests", dependencies: ["StateKit", "GitHubKit", "TestSupport"]),
         // Helpers the test targets share.

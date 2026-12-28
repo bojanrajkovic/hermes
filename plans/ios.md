@@ -1,19 +1,21 @@
 # iOS
 
-Hermes for iPhone and iPad will share this package with the Mac app. The iOS
-app doesn't exist yet, but the targets that it will use already compile for
-iOS, and CI checks that they keep compiling.
+Hermes for iPhone and iPad shares this package with the Mac app. The app signs
+in to GitHub and shows who is signed in. It doesn't show pull requests yet.
 
 ## What builds for iOS
 
 `Package.swift` declares macOS 26 and iOS 27.1. Its `HermesShared` library
-product lists the targets that build for iOS. `SessionsUI` and the `Hermes`
-executable build for macOS only, because sessions, the terminal, and the Mac
-app's windows exist only on the Mac.
+product lists the targets that build for iOS, and the iOS app links that
+product. `SessionsUI` and the `Hermes` executable build for macOS only, because
+sessions, the terminal, and the Mac app's windows exist only on the Mac.
 
 ```mermaid
 graph TD
     subgraph shared["HermesShared: macOS and iOS"]
+        MobileShell --> AccountsUI
+        AccountsUI --> HermesUI
+        AccountsUI --> GitHubKit
         DiffUI --> DiffKit
         DiffUI --> SyntaxKit
         DiffUI --> RepoKit
@@ -45,11 +47,14 @@ macOS:
 | `MarkdownUI` | The bundled page and its scripts, as resources. The views host the page in an AppKit web view, so they are Mac-only. |
 | `DiffUI` | The models. The views are Mac-only, and so are the working-tree and local-branch sources. |
 | `ChecksUI` | The check list's model and the log parser. The views and the log viewer are Mac-only. The check detail model is Mac-only too, because it stores the log viewer's model. |
+| `AccountsUI` | Everything. Its model also compiles on macOS, where the tests run. Its views are iOS-only. |
+| `MobileShell` | Everything. The target is empty on macOS. |
 
 On iOS, shared code works differently in these places:
 
-- **`GitHubClient` needs a token function.** The initializer without a
-  `token` argument reads the token from `gh`, so it exists on macOS only.
+- **`GitHubClient` requests its token from the `TokenStore`.** The initializer
+  without a `token` argument reads the token from `gh`, so it exists on macOS
+  only. The iOS app uses `init(login:tokens:)`. See [Tokens](#tokens).
 - **`DiffModel` reads only the diff from GitHub.** `RepoCache` is an empty
   type on iOS, because an iOS app can't run `git`. With an empty `RepoCache`,
   the model can't read files at the head commit, so hidden context, rendered
@@ -70,23 +75,244 @@ and code that starts a process, because iOS can't run `gh` or `git`.
   colors use a private alias for `NSColor` or `UIColor`. Add an alias only
   when code on both platforms needs the type.
 
-The tests run on macOS only.
+iOS-only code goes inside `#if os(iOS)` in the same two ways. The iOS app's
+views are iOS-only, because they use UIKit's pasteboard and iOS toolbar
+placements.
+
+The tests run on macOS only, so a model that has tests compiles on both
+platforms.
+
+## The app
+
+The iOS app has two parts. Almost all of it is package code:
+
+- **`MobileShell`** is the package target where features meet on iOS, as the
+  `Hermes` target is on the Mac. `RootView` is the app's window. It shows the
+  signed-out screen or the signed-in app, and it owns the `AccountsModel`.
+- **`Mobile/`** contains the Xcode app target, `HermesMobile`. `Mobile/App` has
+  the asset catalog with the app icon, the privacy manifest, and the `@main`
+  type, which shows `RootView`. Keep code out of it: `make ios-check` and
+  the tests don't cover it.
+
+Each feature's views and model go in a `*UI` target, as on the Mac.
+`AccountsUI` is the first one made for iOS.
+
+An iOS app needs an Xcode project.
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) writes
+`Mobile/HermesMobile.xcodeproj` from `Mobile/project.yml`, and git ignores the
+result. `project.yml` sets the bundle ID, the Info.plist keys, and the team. It
+declares one dependency: the `HermesShared` product of the package in the
+parent directory. `mise.toml` pins XcodeGen.
+
+The app has the same bundle ID as the Mac app, `com.coderinserepeat.hermes`.
+The app doesn't use an iOS capability, so it doesn't need an entitlements file.
 
 ## Building for iOS
 
+| Command | What it does |
+|---------|--------------|
+| `make ios-check` | Compiles the `HermesShared` targets for the iOS simulator. It needs only Xcode. |
+| `make ios` | Builds the app for the simulator, at `build/ios/Build/Products/Debug-iphonesimulator/Hermes.app`. |
+| `make ios-project` | Writes `Mobile/HermesMobile.xcodeproj`. Open it in Xcode to run the app on a simulator or a device. |
+| `make ios-archive` | Builds a signed release archive at `build/Hermes.xcarchive`. |
+| `make testflight` | Runs `make ios-archive`, then uploads the archive to App Store Connect. |
+
+`swift build` can't build for iOS, so every command runs `xcodebuild`. Each
+command writes to `build/ios`. Xcode's iOS platform must be installed. Every
+command except `make ios-check` also needs mise, which runs XcodeGen.
+
+`make ios-check` builds the `HermesShared` scheme, which Xcode generates from
+the library product, so it works without an Xcode project. `make ios` compiles
+the same targets and the app target. Run `make ios-check` after changing a
+target that builds for iOS, and `make ios` after changing anything under
+`Mobile/`.
+
+Both simulator builds sign ad hoc, and the app needs that signature to use the
+Keychain. A build fails on a resource bundle that `codesign` can't sign for
+iOS. See [PROBLEMS.md](../PROBLEMS.md).
+
+`make ios-project` copies `Package.resolved` into the generated project,
+because Xcode reads package versions from inside the project. The iOS app then
+uses the versions that the Mac app uses.
+
+CI's `Compile and test` job runs `make ios` after the tests.
+
+To run the app, boot a simulator and install the build:
+
 ```sh
-make ios-check
+make ios
+xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Hermes.app
+xcrun simctl launch booted com.coderinserepeat.hermes
 ```
 
-`make ios-check` runs `xcodebuild` on the `HermesShared` scheme for the iOS
-simulator and writes to `build/ios`. It uses `xcodebuild` because `swift build`
-can't build for iOS. Xcode generates the scheme from the library product, so
-`xcodebuild` works without an Xcode project. Xcode's iOS platform must be
-installed.
+A debug build reads two environment variables, for taking screenshots without
+tapping. `simctl launch` passes a variable to the app when its name starts
+with `SIMCTL_CHILD_`.
 
-The build signs each resource bundle ad hoc, as a simulator build of an app
-does, so it fails on a bundle that `codesign` can't sign for iOS. See
-[PROBLEMS.md](../PROBLEMS.md).
+| Variable | Effect |
+|----------|--------|
+| `HERMES_DEMO=1` | Signs in two invented users, kept in memory. Their tokens aren't real. |
+| `HERMES_SCREEN=sign-in` | Starts a sign-in at launch, so the screen shows a code from GitHub. |
 
-CI's `Compile and test` job runs `make ios-check` after the tests. Run
-`make ios-check` yourself after changing a target that builds for iOS.
+### Versions
+
+The app has the Mac app's version: `make` passes `VERSION` to XcodeGen, which
+writes it as the marketing version. `VERSION` is the release tag at `HEAD`, or
+the `VERSION` file when `HEAD` has no tag.
+
+The build number is 1 in a simulator build. `make ios-archive` sets it to the
+current time in UTC, as `YYYYMMDDHHMM`, because App Store Connect rejects a
+build number that it already has for a version.
+
+### Signing and TestFlight
+
+A developer uploads a build from their Mac:
+
+```sh
+make testflight
+```
+
+Xcode signs the archive with the Apple account that is signed in to it.
+`project.yml` sets the team, and signing is automatic:
+`xcodebuild -allowProvisioningUpdates` lets Xcode create the certificate and
+provisioning profile that it needs. `Mobile/ExportOptions.plist` configures the
+export to upload to App Store Connect and to keep the archive's build number.
+
+CI builds the app for the simulator and never uploads it, because the public
+repository doesn't store Apple credentials.
+
+The Info.plist sets `ITSAppUsesNonExemptEncryption` to false, so App Store
+Connect doesn't ask about export compliance for each build. Hermes uses only
+the encryption that iOS provides.
+
+`scripts/make-icon.swift` draws the app icon, as it draws the Mac app's. It
+writes the iOS icon as one opaque 1024-pixel square into the asset catalog,
+and iOS rounds the corners. Git ignores the file, and `make
+ios-project` draws it when it's missing.
+
+## Sign-in
+
+An iOS app can't run `gh`, so Hermes signs in with GitHub's device flow, called
+device sign-in here, through an OAuth App registered for Hermes. The app shows a code, the user enters it at
+`github.com/login/device`, and GitHub answers the app's next poll with the
+user's tokens. `DeviceSignIn` in `GitHubKit` sends the requests.
+
+Device sign-in needs only the OAuth App's client ID, so the app ships without
+a client secret. GitHub treats the client ID as public, and `DeviceSignIn`
+stores it as a constant. The app requests the scopes `repo`, `read:org`, and
+`workflow`: `gh` requests the first two, and `workflow` lets the app re-run
+jobs.
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant A as Hermes
+    participant G as github.com
+    participant K as Keychain
+    U->>A: Sign In with GitHub
+    A->>G: POST /login/device/code (client ID, scopes)
+    G-->>A: device code, user code, polling interval, expiry
+    A-->>U: shows the user code
+    U->>G: enters the code at /login/device and approves
+    loop every interval
+        A->>G: POST /login/oauth/access_token (device code)
+        G-->>A: authorization_pending
+    end
+    G-->>A: access token, refresh token, and their lifetimes
+    A->>G: GET api.github.com/user
+    A->>K: saves the sign-in
+```
+
+`DeviceSignIn.step(after:interval:codeExpiresAt:now:)` decides what follows
+each poll:
+
+| GitHub's answer | What the app does |
+|-----------------|-------------------|
+| A token pair | Loads the user's profile and saves the sign-in. |
+| `authorization_pending` | Polls again after the same interval. |
+| `slow_down` | Polls again after the interval that GitHub sends with `slow_down`. When GitHub omits the interval, the app adds 5 seconds to the current one. |
+| `expired_token` | Stops. The user didn't enter the code in time. |
+| `access_denied` | Stops. The user cancelled on GitHub. |
+| Any other error | Stops with GitHub's description of it. |
+| A failed poll | Polls again until the code expires. A poll fails when the network is down or GitHub returns an HTTP error. iOS suspends the app while the user approves in a browser, so a poll can fail then. |
+
+### Tokens
+
+The OAuth App issues tokens that expire. An access token lasts about eight
+hours. A refresh token lasts six months and works once: a refresh returns a new
+pair, and the old pair stops working.
+
+`TokenStore`, an actor in `GitHubKit`, stores the sign-ins. A `SignIn` is a
+user's login, name, and avatar URL with their token pair and both expiry
+times. `KeychainStorage` stores each sign-in as one Keychain item: a generic
+password under the service `com.coderinserepeat.hermes.github`, with the login
+as its account. The items stay on the device, because a refresh token works
+once and two devices can't share it.
+
+A `GitHubClient` made with `init(login:tokens:)` requests a token from the
+store before every request and doesn't cache it. What the store does depends
+on the state of the user's token pair, which `UserToken.freshness(now:)`
+returns:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Usable: the sign-in is saved
+    Usable --> NeedsRefresh: five minutes before the access token expires
+    Usable --> NeedsRefresh: GitHub rejects the access token with HTTP 401
+    NeedsRefresh --> Usable: GitHub sends a new pair, and the store saves it
+    NeedsRefresh --> NeedsRefresh: the refresh request fails
+    NeedsRefresh --> SignedOut: GitHub rejects the refresh token
+    NeedsRefresh --> SignedOut: the refresh token has expired
+    Usable --> SignedOut: the user signs out
+    SignedOut --> [*]
+```
+
+- **Usable.** The store returns the stored access token.
+- **Needs refresh.** The store exchanges the refresh token for a new pair, saves
+  the pair to the Keychain, and then returns the new access token. Callers
+  that arrive during a refresh wait for its result, so each user has one
+  refresh running at most. GitHub refreshes a token from device sign-in
+  without a client secret.
+- **Signed out.** GitHub returned an OAuth error for the refresh, or the
+  refresh token's expiry time passed. The store deletes the Keychain item,
+  reports the login on its `signOuts` stream, and throws
+  `GitHubError.signedOut`.
+
+GitHub rejects an access token with HTTP 401 when the user revokes Hermes in
+GitHub's settings. The request fails, and the client has the store refresh
+that user's tokens. GitHub rejects the refresh token of a revoked sign-in too,
+so the store signs the user out.
+
+When a refresh request fails, the store keeps the sign-in and throws the
+network error. If GitHub accepted the refresh token but its response was lost,
+GitHub rejects the next refresh, and the user has to sign in again.
+
+### Accounts
+
+More than one user can be signed in. `AccountsModel` in `AccountsUI` lists the
+sign-ins, sorted by login, and sets the current user, which is the user that
+the app shows. It stores the current user's login in `UserDefaults` and
+creates that user's `GitHubClient`.
+
+- **Nobody is signed in.** `RootView` shows `SignedOutView`, whose button
+  starts a sign-in.
+- **A sign-in is in progress.** A sheet shows the code, a button that copies
+  the code and opens GitHub, and the time when the code expires. When the
+  sign-in fails, the sheet shows the reason and a Try Again button. The Cancel
+  button cancels the sign-in.
+- **Somebody is signed in.** An avatar button in the navigation bar opens the
+  account menu. The menu switches between users, adds a user, and signs the
+  current user out. After a sign-out, the app shows the next signed-in user,
+  or the signed-out screen when nobody else is signed in. A sign-out deletes
+  the tokens from the device and leaves them valid on GitHub until they
+  expire, because revoking a token needs the client secret.
+
+The model listens to the store's `signOuts` stream, and removes a user from
+the list when GitHub rejects that user's refresh token. When the app comes to the front,
+`RootView` calls `AccountsModel.refreshCurrent()`, which refreshes tokens that
+are about to expire. A user whose refresh token stopped working then sees the
+signed-out screen before a request fails.
+
+To watch sign-ins and refreshes, run
+`log stream --predicate 'subsystem == "com.coderinserepeat.hermes" AND category == "sign-in"'`.
+The log never contains a token.

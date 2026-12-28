@@ -1,9 +1,13 @@
 # Build system
 
 Hermes is a Swift package. `swift build` compiles it, `build.sh` assembles and
-signs the app bundle, and `make` drives both. There is no Xcode project. Xcode
-only provides the tools: `swift`, `codesign`, `iconutil`, `notarytool`, and
-`stapler`. `make ios-check` is the one command that builds with `xcodebuild`.
+signs the Mac app bundle, and `make` drives both. The Mac app has no Xcode
+project. Xcode only provides the tools: `swift`, `codesign`, `iconutil`,
+`notarytool`, and `stapler`.
+
+The iPhone and iPad app builds with `xcodebuild`, from an Xcode project that
+XcodeGen writes and git ignores. [ios.md](ios.md#building-for-ios) describes
+signing, TestFlight uploads, and the commands that build the app.
 
 ```mermaid
 flowchart LR
@@ -28,15 +32,19 @@ flowchart LR
 | `make test` | Runs `swift test`. |
 | `make check` | Runs `swift build` only. No bundle and no signing. |
 | `make ios-check` | Compiles the `HermesShared` targets for the iOS simulator and writes to `build/ios`. See [ios.md](ios.md). |
+| `make ios` | Builds the iPhone and iPad app for the simulator. Needs mise. |
+| `make ios-project` | Writes `Mobile/HermesMobile.xcodeproj`, which you can open in Xcode. Needs mise. |
+| `make testflight` | Archives the iPhone and iPad app, signs it with the Apple account that is signed in to Xcode, and uploads it to App Store Connect. `make ios-archive` stops after the archive. |
 | `make release` | Release build into `build/Hermes.app`. |
 | `make packages` | Run after a version change in `Package.swift`. Resolves the packages and re-copies the four grammar scanners in `Sources/TreeSitterScanners`. After a hand edit to `Package.swift`, it fails until `Package.resolved` has the new hash. See [PROBLEMS.md](../PROBLEMS.md). |
-| `make icon` | Regenerates `build/AppIcon.icns`. |
+| `make icon` | Draws both apps' icons. |
 | `make install` | Copies the app to `/Applications` and registers it with LaunchServices. |
 | `make clean` | Removes `build/`, `.build/`, and `dist/`. |
 | `make help` | Lists every target. |
 
 A change must pass `make check` and `make test`. A change to a target that
-builds for iOS must also pass `make ios-check`. Look at a UI change in the
+builds for iOS must also pass `make ios-check`, and a change under `Mobile/`
+must pass `make ios`. Look at a UI change in the
 running app too, because a view can compile and still lay out wrong.
 
 ## Tool versions
@@ -49,8 +57,9 @@ them on `PATH` anywhere in the repository.
 |------|---------|
 | Node | The relay in `relay/`: its checks, its deploy, and the scripts that verify the deployed Worker. |
 | pnpm | The relay's package manager. [relay.md](relay.md#packages) describes its settings. |
+| XcodeGen | `make ios-project`, which writes the iPhone and iPad app's Xcode project. |
 
-`make relay-check` runs its commands through `mise x`, and the relay's
+`make relay-check` and the iOS `make` targets run these tools through mise, and the
 workflows install the same versions with `jdx/mise-action`, so a version
 changes in one place.
 
@@ -155,7 +164,8 @@ compiles every Swift target in Swift 6 language mode.
 - The library targets and the `Hermes` executable.
   [architecture.md](architecture.md) describes them.
 - `HermesShared`, a library product of the targets that build for iOS.
-  `make ios-check` builds it. [ios.md](ios.md) lists the targets.
+  `make ios-check` builds it, and the iPhone and iPad app links it.
+  [ios.md](ios.md) lists the targets.
 - `TreeSitterScanners` is a C target. It holds scanner sources that four
   grammar packages do not compile when used as dependencies.
 - Test targets under `Tests/`, named for the target they test:
@@ -195,8 +205,9 @@ The entitlements file turns the App Sandbox off. Hermes runs `gh`, `git`, and
 `scripts/make-icon.swift` draws the icon with Core Graphics: a pull request
 mark with a gold wing on a dark blue tile. It writes PNGs for every size to
 `build/AppIcon.iconset`, and `iconutil` packs them into `build/AppIcon.icns`.
-`make` regenerates the icon when the script changes. No icon file is checked
-in.
+The same run writes the iPhone and iPad app's icon, one opaque 1024-pixel
+square, into `Mobile/App/Assets.xcassets`. `make` regenerates the icons when
+the script changes. No icon file is checked in.
 
 ## Version
 
@@ -206,7 +217,9 @@ in.
 2. An exact `vX.Y.Z` git tag at `HEAD`.
 3. The `VERSION` file.
 
-`make print-version` shows the result and where it came from.
+`make print-version` shows the result and where it came from. The iPhone and
+iPad app has the same version, and [ios.md](ios.md#versions) says how its build
+number is set.
 
 ## Tests
 
@@ -232,18 +245,20 @@ flowchart LR
     Z --> K
 ```
 
-CI's `Compile and test` job runs `make check`, `make test`, and
-`make ios-check` on GitHub's Xcode 27 image. It runs for a pull request or a push to `main` that changes
-any of these:
+CI's `Compile and test` job runs `make check`, `make test`, and `make ios` on
+GitHub's Xcode 27 image. It runs for a pull request or a push to `main` that
+changes any of these:
 
 - `Package.swift` or `Package.resolved`
-- `Sources/` or `Tests/`
-- `.xcode-version`
+- `Sources/`, `Tests/`, or `Mobile/`
+- `scripts/make-icon.swift`
+- `.xcode-version` or `mise.toml`
 - the Makefile
 - `ci.yml`
 
 It first runs `make packages` and fails if that changes `Package.resolved` or
-a copied scanner.
+a copied scanner. `make ios` builds the iPhone and iPad app for the simulator.
+CI never signs that app for distribution or uploads it.
 
 Other tests run only when an environment variable is set:
 
@@ -257,6 +272,7 @@ Other tests run only when an environment variable is set:
 | `HERMES_SNAPSHOT_COMMIT=owner/name@sha[#check-id]` | With `HERMES_SNAPSHOT_DIR`, a snapshot of the checks screen for that commit, with check run `check-id` selected. `HERMES_SNAPSHOT_SETTLE=<seconds>` sets how long the app waits before the snapshot, 6 seconds by default. Reads only. |
 | `DIFFUI_RENDER=<dir>` | `RenderTests` in `DiffUITests`: renders of the diff viewer written as PNGs, a scroll timing, and a check that the list keeps its scroll position through a reload. The table below lists its inputs. |
 | `HERMES_SHOW_IGNORED=1` | Run the app with the ignore list in Settings switched off, so ignored repositories such as `hermes-playground` show again. The saved list is untouched. |
+| `HERMES_DEMO=1`, `HERMES_SCREEN=sign-in` | Read by a debug build of the iPhone and iPad app. See [ios.md](ios.md#building-for-ios). |
 | `HERMES_SCROLL_BENCH=<file>` | Run the app's executable with this set to `$TMPDIR/bench.txt`, open a diff, and run `scripts/scroll-bench.sh <name>`. The diff scrolls down and up for six seconds; step times go to the file and a time profile to `$TMPDIR/<name>.trace`. `scripts/profile-hot.py <xml>` totals the profile by function. |
 | `MARKDOWNUI_SNAPSHOT_DIR=<dir>` | Renders every `*.md` file in the directory in light and dark. |
 | `DIFFUI_SUBMIT=<number>` | Submits a real review to that pull request in `bojanrajkovic/hermes-playground`. |

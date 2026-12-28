@@ -7,8 +7,10 @@ domain models, and the bot filter. It also holds the relay client, described in
 
 ## Authentication
 
-Hermes stores no credentials. `GitHubAuth.token()` runs `gh auth token` and
-returns what it prints.
+The Mac app stores no credentials. `GitHubAuth.token()` runs `gh auth token` and
+returns what it prints. An iOS app can't run `gh`, so `GitHubKit` also has
+GitHub's device sign-in and a Keychain store for its tokens.
+[ios.md](ios.md#sign-in) describes them.
 
 A macOS app starts with a minimal `PATH`, so `gh` is looked up in
 `/opt/homebrew/bin` and `/usr/local/bin` first. If it is in neither, Hermes
@@ -25,7 +27,9 @@ Two failures have their own startup screen:
 every model that needs it.
 
 - The token is read on first use and kept. When GitHub answers HTTP 401, the
-  client drops it, and the next call reads it again.
+  client drops it, and the next call reads it again. A client made for a
+  `TokenStore` requests the token from the store before every request instead,
+  because the store replaces a token that is about to expire.
 - `get`, `post`, and `put` send REST requests. `graphQL` runs a query or a
   mutation.
 - REST requests ignore the URL cache. GitHub marks responses cacheable for 60

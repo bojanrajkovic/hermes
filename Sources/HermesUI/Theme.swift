@@ -105,5 +105,7 @@ public enum Theme {
         public static let paneHeading = Font.headline
         /// Branch names and commit SHAs.
         public static let code = Font.callout.monospaced()
+        /// The code that a user copies to GitHub at sign-in.
+        public static let signInCode = Font.largeTitle.monospaced().weight(.semibold)
     }
 }
