@@ -180,13 +180,13 @@ struct MergeButton: View {
                 .fixedSize()
                 .help(help)
                 .confirmationDialog(
-                    title, isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending
+                    pending.map(confirmation(of:))?.title ?? "",
+                    isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending
                 ) { pending in
-                    Button(pending.bypassing ? "\(pending.method.title) Anyway" : pending.method.title,
-                           role: pending.bypassing ? .destructive : nil) { merge(pending.method) }
+                    Button(confirmation(of: pending).action, role: pending.bypassing ? .destructive : nil) { merge(pending.method) }
                     Button("Cancel", role: .cancel) {}
-                } message: { _ in
-                    Text(message)
+                } message: { pending in
+                    Text(confirmation(of: pending).message)
                 }
                 .alert(failure?.title ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
                     Button("OK") {}
@@ -205,7 +205,7 @@ struct MergeButton: View {
             .disabled(isBusy)
         } else {
             menu
-                .disabled(!(readiness?.canMerge == true || canBypass || canEnableAutoMerge || canDisableAutoMerge) || isBusy)
+                .disabled(!choices.hasChoice || isBusy)
         }
     }
 
@@ -219,28 +219,16 @@ struct MergeButton: View {
     /// or a finished check could change it.
     private var readiness: MergeReadiness? { model.github.readiness[pullRequest.key] }
 
-    /// GitHub would let the viewer merge past what blocks it. Not for a stacked pull request:
-    /// `gh stack merge` cannot bypass.
-    private var canBypass: Bool {
-        readiness?.canBypass == true && pullRequest.stack == nil
-    }
-
-    /// Not for a stacked pull request, which merges through `gh stack merge`.
-    private var canEnableAutoMerge: Bool {
-        readiness?.canEnableAutoMerge == true && pullRequest.stack == nil && pullRequest.autoMergeMethod == nil
-    }
-
-    private var canDisableAutoMerge: Bool {
-        pullRequest.autoMergeMethod != nil && readiness?.viewerCanDisableAutoMerge == true
-    }
+    /// What the menu offers. The Mac merges a stacked pull request with `gh stack merge`.
+    private var choices: MergeChoices { MergeChoices(readiness: readiness, pullRequest: pullRequest, mergesStacks: true) }
 
     /// A button that merges with the default method when it can, and a menu of methods.
     /// Blocked, it is only a menu, so the bypass takes a choice from it.
     @ViewBuilder
     private var menu: some View {
         let label = Label(isBusy ? "Merging…" : "Merge", systemImage: "arrow.triangle.merge")
-        if readiness?.canMerge == true {
-            Menu { items } label: { label } primaryAction: { pending = readiness.map { PendingMerge(method: $0.defaultMethod, bypassing: false) } }
+        if choices.canMerge {
+            Menu { items } label: { label } primaryAction: { pending = choices.defaultMethod.map { PendingMerge(method: $0, bypassing: false) } }
         } else {
             Menu { items } label: { label }
         }
@@ -248,20 +236,20 @@ struct MergeButton: View {
 
     @ViewBuilder
     private var items: some View {
-        let methods = readiness?.allowedMethods ?? []
-        if readiness?.canMerge == true {
-            ForEach(methods, id: \.self) { method in
+        let choices = choices
+        if choices.canMerge {
+            ForEach(choices.methods, id: \.self) { method in
                 Button(method.title) { pending = PendingMerge(method: method, bypassing: false) }
             }
-        } else if canBypass {
-            Section(readiness?.blocker ?? "") {
-                choice("Merge Without Requirements", from: methods) { pending = PendingMerge(method: $0, bypassing: true) }
+        } else if choices.canBypass {
+            Section(choices.blocker ?? "") {
+                choice("Merge Without Requirements", from: choices.methods) { pending = PendingMerge(method: $0, bypassing: true) }
             }
         }
         // Auto-merge can be turned off before it fires, so neither entry asks first.
-        if canEnableAutoMerge {
-            choice("Enable Auto-Merge", from: methods) { setAutoMerge($0) }
-        } else if canDisableAutoMerge {
+        if choices.canEnableAutoMerge {
+            choice("Enable Auto-Merge", from: choices.methods) { setAutoMerge($0) }
+        } else if choices.canDisableAutoMerge {
             Button("Disable Auto-Merge") { setAutoMerge(nil) }
         }
     }
@@ -281,39 +269,16 @@ struct MergeButton: View {
     }
 
     private var help: String {
-        guard let readiness else { return "Checking whether this can merge…" }
         if canMarkReady {
             if drafts.map(\.key) == [pullRequest.key] { return "Marks this pull request ready for review, so it can merge." }
             let numbers = drafts.map { "#\($0.number)" }.formatted(.list(type: .and))
             return "Marks \(numbers) ready for review, so the stack can merge."
         }
-        if let blocker = readiness.blocker {
-            if canBypass { return "\(blocker) You can merge anyway from this menu." }
-            if canEnableAutoMerge { return "\(blocker) You can turn on auto-merge from this menu." }
-            return blocker
-        }
-        return "\(readiness.defaultMethod.title) (the repository's default)"
+        return choices.help
     }
 
-    private var title: String {
-        if pending?.bypassing == true { return "Merge #\(pullRequest.number) without its requirements?" }
-        let set = model.mergeSet(of: pullRequest)
-        return set.count > 1
-            ? "Merge \(set.count) pull requests into \(set[0].baseRefName)?"
-            : "Merge #\(pullRequest.number) into \(pullRequest.baseRefName)?"
-    }
-
-    private var message: String {
-        if pending?.bypassing == true {
-            let blocker = readiness?.blocker.map { "\($0) " } ?? ""
-            return "\(blocker)You can bypass this repository's rules, so “\(pullRequest.title)” will be merged anyway. This can't be undone."
-        }
-        let set = model.mergeSet(of: pullRequest)
-        // GitHub allows a merge while a check that is not required fails or still runs.
-        let warning = readiness?.state == .unstable ? " A check is failing or still running." : ""
-        guard set.count > 1 else { return "“\(pullRequest.title)” will be merged. This can't be undone.\(warning)" }
-        let numbers = set.map { "#\($0.number)" }.formatted(.list(type: .and))
-        return "This pull request is part of a stack. \(numbers) will be merged together, all or nothing. This can't be undone.\(warning)"
+    private func confirmation(of pending: PendingMerge) -> MergeChoices.Confirmation {
+        choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: model.mergeSet(of: pullRequest))
     }
 
     // Skips a confirmation, because a pull request can be converted back to draft on GitHub.

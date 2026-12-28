@@ -7,16 +7,18 @@ private func pullRequest(
     bot: Bool = false,
     checkState: ChecksRollup? = .passed,
     mergeable: MergeableState = .mergeable,
-    stack: StackEntry? = nil
+    stack: StackEntry? = nil,
+    title: String? = nil,
+    autoMerge: MergeMethod? = nil
 ) -> PullRequest {
     PullRequest(
-        id: "PR_\(number)", number: number, title: "PR \(number)",
+        id: "PR_\(number)", number: number, title: title ?? "PR \(number)",
         url: URL(string: "https://github.com/o/r/pull/\(number)")!,
         repository: RepositoryRef(owner: "o", name: "r"),
         author: User(login: bot ? "renovate" : "octocat", avatarURL: URL(string: "https://example.com/a.png")!, isBot: bot),
         isDraft: false, createdAt: .distantPast, updatedAt: .distantPast, headRefName: "head", baseRefName: "main",
         headOID: "abc", reviewDecision: nil, additions: 1, deletions: 1, changedFileCount: 1, mergeable: mergeable,
-        labels: [], checkState: checkState, stack: stack, closingIssueNumbers: []
+        labels: [], checkState: checkState, stack: stack, closingIssueNumbers: [], autoMergeMethod: autoMerge
     )
 }
 
@@ -236,5 +238,93 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
     @Test(arguments: [MergeStateStatus.clean, .hasHooks, .unstable])
     func notOfferedWhenThePullRequestCanMergeNow(state: MergeStateStatus) {
         #expect(!readiness(state: state).canEnableAutoMerge)
+    }
+}
+
+@Suite struct MergeChoicesTests {
+    private let stacked = StackEntry(stackID: "S_1", stackNumber: 1, size: 2, baseRefName: "main", position: 2)
+
+    private func readiness(
+        _ state: MergeStateStatus = .clean, methods: [MergeMethod] = [.merge, .squash], canBypass: Bool = false,
+        autoMerge: Bool = false, canDisableAutoMerge: Bool = false
+    ) -> MergeReadiness {
+        MergeReadiness(
+            state: state, allowedMethods: methods, defaultMethod: methods.last ?? .merge, viewerCanPush: true,
+            viewerCanBypass: canBypass, autoMergeAllowed: autoMerge, viewerCanEnableAutoMerge: autoMerge,
+            viewerCanDisableAutoMerge: canDisableAutoMerge
+        )
+    }
+
+    private func choices(_ readiness: MergeReadiness?, _ pullRequest: PullRequest, mergesStacks: Bool = false) -> MergeChoices {
+        MergeChoices(readiness: readiness, pullRequest: pullRequest, mergesStacks: mergesStacks)
+    }
+
+    @Test func aPullRequestThatCanMergeOffersTheMethodsThatTheRepositoryAllows() {
+        let offered = choices(readiness(), pullRequest(7))
+        #expect(offered.canMerge)
+        #expect(offered.methods == [.merge, .squash])
+        #expect(offered.defaultMethod == .squash)
+        #expect(offered.blocker == nil)
+        #expect(!offered.canBypass && !offered.canEnableAutoMerge && !offered.canDisableAutoMerge)
+    }
+
+    @Test func nothingIsOfferedUntilTheReadinessLoads() {
+        let offered = choices(nil, pullRequest(7))
+        #expect(!offered.hasChoice)
+        #expect(offered.methods.isEmpty)
+        #expect(offered.help == "Checking whether this can merge…")
+    }
+
+    @Test func aBlockedPullRequestOffersTheBypassOnlyWhenGitHubAllowsIt() {
+        #expect(!choices(readiness(.blocked), pullRequest(7)).hasChoice)
+        let bypassing = choices(readiness(.blocked, canBypass: true), pullRequest(7))
+        #expect(!bypassing.canMerge)
+        #expect(bypassing.canBypass)
+        #expect(bypassing.help == "A required review or check is missing. You can merge anyway from this menu.")
+    }
+
+    @Test func aBlockedPullRequestOffersToEnableAutoMergeOrToDisableItOnceItIsOn() {
+        let blocked = readiness(.blocked, autoMerge: true, canDisableAutoMerge: true)
+        let off = choices(blocked, pullRequest(7))
+        #expect(off.canEnableAutoMerge && !off.canDisableAutoMerge)
+        let on = choices(blocked, pullRequest(7, autoMerge: .squash))
+        #expect(!on.canEnableAutoMerge && on.canDisableAutoMerge)
+    }
+
+    @Test func onlyAnAppThatMergesStacksOffersToMergeAStackedPullRequest() {
+        let pullRequest = pullRequest(7, stack: stacked)
+        let onPhone = choices(readiness(), pullRequest)
+        #expect(!onPhone.canMerge)
+        #expect(onPhone.blocker == "Only Hermes on a Mac can merge a stacked pull request.")
+        #expect(choices(readiness(), pullRequest, mergesStacks: true).canMerge)
+    }
+
+    @Test func aStackedPullRequestOffersNeitherTheBypassNorAutoMerge() {
+        let offered = choices(readiness(.blocked, canBypass: true, autoMerge: true), pullRequest(7, stack: stacked), mergesStacks: true)
+        #expect(!offered.hasChoice)
+        #expect(offered.blocker == "A required review or check is missing.")
+    }
+
+    @Test func theConfirmationShowsThePullRequestsNumberAndTitleAndSaysTheMergeCantBeUndone() {
+        let one = pullRequest(7, title: "Fix the gutter")
+        let asked = choices(readiness(.unstable), one).confirmation(of: .squash, bypassing: false, merging: [one])
+        #expect(asked.title == "Merge #7 into main?")
+        #expect(asked.message == "“Fix the gutter” will be merged. This can't be undone. A check is failing or still running.")
+        #expect(asked.action == "Squash and Merge")
+    }
+
+    @Test func theConfirmationOfABypassSaysWhatIsUnmet() {
+        let one = pullRequest(7, title: "Fix the gutter")
+        let asked = choices(readiness(.blocked, canBypass: true), one).confirmation(of: .merge, bypassing: true, merging: [one])
+        #expect(asked.title == "Merge #7 without its requirements?")
+        #expect(asked.message.hasPrefix("A required review or check is missing. You can bypass this repository's rules"))
+        #expect(asked.action == "Create a Merge Commit Anyway")
+    }
+
+    @Test func theConfirmationOfAStackListsEveryPullRequestThatMerges() {
+        let top = pullRequest(8, stack: stacked)
+        let asked = choices(readiness(), top, mergesStacks: true).confirmation(of: .squash, bypassing: false, merging: [pullRequest(7), top])
+        #expect(asked.title == "Merge 2 pull requests into main?")
+        #expect(asked.message.contains("#7 and #8 will be merged together, all or nothing."))
     }
 }
