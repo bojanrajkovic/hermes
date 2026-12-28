@@ -420,7 +420,7 @@ public final class ChangedFiles {
             archive = .ready
             return tree
         }
-        archive = .inProgress(.downloading(bytes: 0, total: nil))
+        archive = .inProgress(archives.progress(repo: repository, oid: head) ?? .downloading(bytes: 0, total: nil))
         // The cache can be running this download for an earlier call, so the status reads the
         // cache's progress instead of taking reports from this call.
         let progress = Task {

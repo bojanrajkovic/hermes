@@ -30,7 +30,7 @@ public struct DirectoryTree: SourceTree, Hashable {
         // is the same as searching the files one after another.
         let groups = stride(from: 0, to: paths.count, by: 64).map { paths[$0..<min($0 + 64, paths.count)] }
 
-        return await withTaskGroup(of: (Int, [GrepMatch]).self) { tasks in
+        let matches = await withTaskGroup(of: (Int, [GrepMatch]).self) { tasks in
             for (index, group) in groups.enumerated() {
                 tasks.addTask { (index, matches(of: word, in: group)) }
             }
@@ -52,6 +52,9 @@ public struct DirectoryTree: SourceTree, Hashable {
             }
             return Array(matches.prefix(SourceTreeLimits.matches))
         }
+        // A cancelled search stops early, so its matches aren't the whole result.
+        try Task.checkCancellation()
+        return matches
     }
 
     /// Searches files one after another, and stops at `SourceTreeLimits.matches` matches or

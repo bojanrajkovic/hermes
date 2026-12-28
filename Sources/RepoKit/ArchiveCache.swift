@@ -58,8 +58,11 @@ public actor ArchiveCache {
     /// Returns the files of a commit that the cache has already unpacked, or nil when the cache
     /// doesn't have the commit.
     public nonisolated func tree(repo: RepoID, oid: String) -> DirectoryTree? {
-        let tree = Self.tree(in: directory(repo: repo, oid: oid))
-        return FileManager.default.fileExists(atPath: tree.directory.path) ? tree : nil
+        // The list of paths is the last thing that an unpack writes and the first thing that a deletion removes.
+        let directory = directory(repo: repo, oid: oid)
+        var isDirectory: ObjCBool = false
+        let hasList = FileManager.default.fileExists(atPath: directory.appending(path: "paths").path, isDirectory: &isDirectory)
+        return hasList && !isDirectory.boolValue ? Self.tree(in: directory) : nil
     }
 
     /// Returns how far the download and the unpacking of a commit have got. Nil when the cache
@@ -144,7 +147,7 @@ public actor ArchiveCache {
             let parent = file.deletingLastPathComponent()
             if parents.insert(parent).inserted { try files.createDirectory(at: parent, withIntermediateDirectories: true) }
             // Writing the file here instead of with `extract(_:to:)` leaves out that method's check
-            // for an existing file and its file attributes, which took a third of the unpack's time.
+            // for an existing file and its file attributes. A search needs neither, and both slow the unpack.
             // A file whose path differs from an earlier one only in case replaces it on a file
             // system that ignores case.
             let descriptor = open(file.path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
@@ -154,9 +157,13 @@ public actor ArchiveCache {
             paths.append(path)
         }
         try unpacked.savePaths(paths)
+        // A directory can be there without a list of paths, which is how an earlier build unpacked a commit.
+        try? files.removeItem(at: directory)
         try files.moveItem(at: partial, to: directory)
 
         for other in try files.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil) where other.lastPathComponent != directory.lastPathComponent {
+            // Without its list of paths a commit doesn't count as unpacked, even when the app stops before the rest is deleted.
+            try? files.removeItem(at: other.appending(path: "paths"))
             try? files.removeItem(at: other)
         }
     }

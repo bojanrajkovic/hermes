@@ -231,8 +231,8 @@ struct CodeLayoutTests {
 
 @Test func theProgressLabelSaysHowMuchOfTheArchiveHasArrived() {
     #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: 65_000_000)) == "Downloading 12 of 65 MB")
-    // An archive under 10 MB shows one decimal.
-    #expect(archiveProgressLabel(.downloading(bytes: 1_240_000, total: 2_644_487)) == "Downloading 1.2 of 2.6 MB")
+    // An archive under 10 MB shows one decimal, with the decimal separator of the Mac's region.
+    #expect(archiveProgressLabel(.downloading(bytes: 1_240_000, total: 2_644_487)) == "Downloading \(1.2.formatted()) of \(2.6.formatted()) MB")
     #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: nil)) == "Downloading 12 MB")
     #expect(archiveProgressLabel(.downloading(bytes: 0, total: nil)) == "Downloading")
     #expect(archiveProgressLabel(.unpacking(files: 3, total: 9)) == "Unpacking")

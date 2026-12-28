@@ -892,7 +892,7 @@ words, in text files, outside the vendored directories that the Mac's search
 skips. It reads the commit's saved list of paths instead of walking the
 directory, and searches groups of files at the same time. It joins the groups'
 matches in path order, so the result is the same as a search of one file after
-another. Opening the files takes most of a search's time.
+another.
 
 Without the archive, a lookup reads each changed file through the diff's
 `RemoteCommitTree`, which requests it from GitHub once. See

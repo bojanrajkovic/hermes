@@ -74,6 +74,17 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     #expect(try FileManager.default.contentsOfDirectory(atPath: scratch("octo/demo").path) == ["abc123"])
 }
 
+@Test func unpackingReplacesADirectoryWithoutAListOfPaths() throws {
+    let scratch = try Scratch()
+    try makeArchive(at: scratch("a.zip"), ["demo-abc123/README.md": "hello\n"])
+    let directory = scratch("octo/demo/abc123")
+    try write("old\n", to: directory.appending(path: "README.md"))
+
+    try ArchiveCache.unpack(scratch("a.zip"), to: directory)
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == ["files", "paths"])
+}
+
 @Test func pathsThatDifferOnlyInCaseBothUnpack() throws {
     let scratch = try Scratch()
     try makeArchive(at: scratch("a.zip"), ["demo-abc123/README.md": "upper\n", "demo-abc123/readme.md": "lower\n"])
@@ -220,6 +231,19 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     let matches = try await DirectoryTree(directory: scratch("tree")).grep(word: "total")
 
     #expect(matches == Array(serial.prefix(SourceTreeLimits.matches)))
+}
+
+@Test func aCancelledSearchThrowsInsteadOfReturningSomeOfTheMatches() async throws {
+    let scratch = try Scratch()
+    try write("total\n", to: scratch("tree/a.txt"))
+    let tree = DirectoryTree(directory: scratch("tree"))
+
+    let search = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try await tree.grep(word: "total")
+    }
+
+    await #expect(throws: CancellationError.self) { try await search.value }
 }
 
 @Test func anUnpackedCommitIsListedAndSearchedFromItsSavedPaths() async throws {

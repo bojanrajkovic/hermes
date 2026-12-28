@@ -16,9 +16,9 @@ func archiveProgressLabel(_ progress: ArchiveProgress) -> String {
 /// the archive's size, so nobody knows how much of the download is left.
 func archiveProgressFraction(_ progress: ArchiveProgress) -> Double? {
     switch progress {
-    case .downloading(let bytes, let total?): Double(bytes) / Double(max(total, 1))
+    case .downloading(let bytes, let total?): min(Double(bytes) / Double(max(total, 1)), 1)
     case .downloading(_, nil): nil
-    case .unpacking(let files, let total): Double(files) / Double(max(total, 1))
+    case .unpacking(let files, let total): min(Double(files) / Double(max(total, 1)), 1)
     }
 }
 
