@@ -27,9 +27,8 @@ public enum ArchiveProgress: Equatable, Sendable {
 ///
 /// Each commit has a directory, `<root>/<owner>/<name>/<commit>`. Inside it, the `files`
 /// directory has the commit's files and the `paths` file lists their paths. A search reads
-/// `paths` instead of walking `files`. The cache keeps one commit per repository: unpacking a
-/// commit deletes the repository's other commits. Calls for the same repository run one at a
-/// time, and calls for different repositories run concurrently.
+/// `paths` instead of walking `files`. The modification date of a commit's directory is the
+/// time of the commit's last use. `removeExpired()` reads it to find the commits to delete.
 public actor ArchiveCache {
     /// `Library/Caches/Hermes/archives`. iOS can delete it while the app isn't running.
     public static var defaultRoot: URL {
@@ -37,11 +36,12 @@ public actor ArchiveCache {
     }
 
     private let root: URL
+    private let now: @Sendable () -> Date
     private let download: Download
     /// The progress of each commit that is downloading or unpacking, by the commit's directory.
     private nonisolated let progress = OSAllocatedUnfairLock(initialState: [URL: ArchiveProgress]())
-    /// The commit that the cache is downloading and unpacking for each repository, by the repository's key.
-    private var running: [String: (oid: String, task: Task<DirectoryTree, any Error>)] = [:]
+    /// The commits that are downloading or unpacking, by the commit's directory.
+    private var running: [URL: Task<DirectoryTree, any Error>] = [:]
 
     /// Downloads a repository's zip archive at a commit and returns the file's URL. It calls its
     /// last parameter as the download proceeds, with the bytes received so far and the archive's
@@ -50,21 +50,26 @@ public actor ArchiveCache {
 
     /// - Parameters:
     ///   - root: The directory that contains the unpacked commits. The cache creates it on first use.
+    ///   - now: Returns the current time.
     ///   - download: Downloads a commit's archive. The cache deletes the file after unpacking it.
-    public init(root: URL = ArchiveCache.defaultRoot, download: @escaping Download) {
+    public init(root: URL = ArchiveCache.defaultRoot, now: @escaping @Sendable () -> Date = { .now }, download: @escaping Download) {
         self.root = root
+        self.now = now
         self.download = download
     }
 
     /// Returns the files of a commit that the cache has already unpacked, or nil when the cache
-    /// doesn't have the commit.
+    /// doesn't have the commit. When the cache has the commit, this method also updates the
+    /// commit's last-used time.
     public nonisolated func tree(repo: RepoID, oid: String) -> DirectoryTree? {
         // A commit is whole when its directory has the list of paths, because an unpack writes the
         // list last and a deletion removes it first.
         let directory = directory(repo: repo, oid: oid)
         var isDirectory: ObjCBool = false
         let hasList = FileManager.default.fileExists(atPath: directory.appending(path: "paths").path, isDirectory: &isDirectory)
-        return hasList && !isDirectory.boolValue ? Self.tree(in: directory) : nil
+        guard hasList, !isDirectory.boolValue else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: now()], ofItemAtPath: directory.path)
+        return Self.tree(in: directory)
     }
 
     /// Returns the progress of a commit's download or unpack. Returns nil when the cache isn't
@@ -75,25 +80,19 @@ public actor ArchiveCache {
     }
 
     /// Returns a commit's files. It downloads and unpacks the commit's archive first, unless the
-    /// cache already has the commit. Concurrent calls for one commit share one download. The download continues when
-    /// the caller's task is cancelled, so the next call finds the commit.
+    /// cache already has the commit. Concurrent calls for one commit share one download. The
+    /// download continues when the caller's task is cancelled, so the next call finds the commit.
     ///
-    /// - Throws: The download's error, `ArchiveError.unsafeEntry` for an archive with an entry
-    ///   outside its folder, or a file error when the archive can't be unpacked.
+    /// - Throws: One of these errors:
+    ///   - The download's error.
+    ///   - `ArchiveError.unsafeEntry` for an archive with an entry outside its folder.
+    ///   - A file error when the archive can't be unpacked.
     public func ensureCommit(repo: RepoID, oid: String) async throws -> DirectoryTree {
+        let directory = directory(repo: repo, oid: oid)
         if let tree = tree(repo: repo, oid: oid) { return tree }
-        if let current = running[repo.key] {
-            if current.oid == oid { return try await current.task.value }
-            // Unpacking a commit deletes the repository's other commits, so wait for the running unpack to finish.
-            _ = try? await current.task.value
-            // This call can resume before the call that started the task has removed it from `running`.
-            // Awaiting a finished task doesn't suspend, so without this removal the recursive call below
-            // would never suspend, and the other call would never run.
-            if running[repo.key]?.task == current.task { running[repo.key] = nil }
-            return try await ensureCommit(repo: repo, oid: oid)
-        }
+        if let current = running[directory] { return try await current.value }
 
-        let (directory, download, progress) = (directory(repo: repo, oid: oid), download, progress)
+        let (download, progress) = (download, progress)
         let task = Task {
             defer { progress.withLock { $0[directory] = nil } }
             let archive = try await download(repo, oid) { bytes, total in
@@ -105,10 +104,27 @@ public actor ArchiveCache {
             }
             return Self.tree(in: directory)
         }
-        running[repo.key] = (oid, task)
-        // A call that waited for this task may have removed it and started the next one.
-        defer { if running[repo.key]?.task == task { running[repo.key] = nil } }
+        running[directory] = task
+        defer { running[directory] = nil }
         return try await task.value
+    }
+
+    /// Deletes the commits that were last used 7 or more days ago.
+    public func removeExpired() {
+        let files = FileManager.default
+        // Returns an empty array when the directory doesn't exist, as before the first download.
+        func children(of directory: URL) -> [URL] {
+            (try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        }
+        for directory in children(of: root).flatMap(children).flatMap(children) {
+            guard let lastUsed = try? directory.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  isExpired(lastUsed: lastUsed, now: now())
+            else { continue }
+            // Remove the list of paths first. `tree(repo:oid:)` then returns nil for this commit even
+            // if the app stops before the next line deletes the rest of the directory.
+            try? files.removeItem(at: directory.appending(path: "paths"))
+            try? files.removeItem(at: directory)
+        }
     }
 
     private nonisolated func directory(repo: RepoID, oid: String) -> URL {
@@ -122,19 +138,19 @@ public actor ArchiveCache {
     }
 
     /// Unpacks a zip archive's files into `directory` and writes the list of their paths there.
-    /// It then deletes everything else in the directory's parent: the repository's other commits,
-    /// and what a failed unpack left.
     ///
     /// The files unpack into a temporary directory that is renamed at the end, so `directory`
-    /// exists only when it has every file.
+    /// exists only when it has every file. If the unpack fails,
+    /// `unpack` deletes the temporary directory.
     ///
     /// - Parameter progress: A closure that `unpack` calls before it unpacks each file. Its
     ///   arguments are the number of files unpacked so far and the number of files in the archive.
     static func unpack(_ archive: URL, to directory: URL, progress: (Int, Int) -> Void = { _, _ in }) throws {
         let files = FileManager.default
-        let parent = directory.deletingLastPathComponent()
-        let partial = parent.appending(path: "\(directory.lastPathComponent).partial", directoryHint: .isDirectory)
+        let partial = directory.deletingLastPathComponent().appending(path: "\(directory.lastPathComponent).partial", directoryHint: .isDirectory)
+        // Delete the files that remain if the app stopped during an earlier unpack.
         try? files.removeItem(at: partial)
+        defer { try? files.removeItem(at: partial) }
         let unpacked = tree(in: partial)
         try files.createDirectory(at: unpacked.directory, withIntermediateDirectories: true)
 
@@ -163,14 +179,12 @@ public actor ArchiveCache {
         // `directory` exists without a list of paths when an earlier build unpacked the commit.
         try? files.removeItem(at: directory)
         try files.moveItem(at: partial, to: directory)
-
-        for other in try files.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil) where other.lastPathComponent != directory.lastPathComponent {
-            // Remove the list of paths first. `tree(repo:oid:)` then returns nil for this commit even
-            // if the app stops before the next line deletes the rest of the directory.
-            try? files.removeItem(at: other.appending(path: "paths"))
-            try? files.removeItem(at: other)
-        }
     }
+}
+
+/// Returns true when a commit was last used 7 or more days ago.
+func isExpired(lastUsed: Date, now: Date) -> Bool {
+    now.timeIntervalSince(lastUsed) >= 7 * 24 * 60 * 60
 }
 
 /// Maps an archive entry's path to the path that its file unpacks to, relative to the directory

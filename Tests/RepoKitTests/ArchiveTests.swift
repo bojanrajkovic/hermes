@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 import ZIPFoundation
 @testable import RepoKit
@@ -111,7 +112,7 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
 
 // MARK: - Cache
 
-@Test func theCacheDownloadsACommitOnceAndKeepsOneCommitPerRepository() async throws {
+@Test func theCacheDownloadsACommitOnceAndKeepsItAfterUnpackingAnotherCommit() async throws {
     let scratch = try Scratch()
     let downloads = Downloads()
     let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in try await downloads.archive(in: scratch, commit: commit) }
@@ -131,33 +132,42 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
 
     let newer = try await cache.ensureCommit(repo: repository, oid: "bbb")
     #expect(try await newer.readFile("src/main.swift") == "let commit = \"bbb\"\n")
-    #expect(cache.tree(repo: repository, oid: "aaa") == nil)
+    #expect(cache.tree(repo: repository, oid: "aaa") == trees[0])
     #expect(cache.tree(repo: repository, oid: "bbb") == newer)
 }
 
-@Test(.timeLimit(.minutes(1))) func aCommitAskedForDuringAnotherCommitsDownloadReplacesIt() async throws {
+@Test func aCommitExpiresSevenDaysAfterItsLastUse() {
+    let lastUsed = Date(timeIntervalSince1970: 1_800_000_000)
+    let week: TimeInterval = 7 * 24 * 60 * 60
+    #expect(!isExpired(lastUsed: lastUsed, now: lastUsed + week - 1))
+    #expect(isExpired(lastUsed: lastUsed, now: lastUsed + week))
+    // The device's clock can move back.
+    #expect(!isExpired(lastUsed: lastUsed, now: lastUsed - week))
+}
+
+@Test func removeExpiredDeletesOnlyExpiredCommits() async throws {
     let scratch = try Scratch()
     let downloads = Downloads()
-    let (started, start) = AsyncStream.makeStream(of: Void.self)
-    let (released, release) = AsyncStream.makeStream(of: Void.self)
-    let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in
-        if commit == "aaa" {
-            start.yield()
-            for await _ in released { break }
+    let start = Date()
+    let days = OSAllocatedUnfairLock(initialState: 0.0)
+    func makeCache() -> ArchiveCache {
+        ArchiveCache(root: scratch("archives"), now: { start + days.withLock { $0 } * 24 * 60 * 60 }) { _, commit, _ in
+            try await downloads.archive(in: scratch, commit: commit)
         }
-        return try await downloads.archive(in: scratch, commit: commit)
     }
+    let cache = makeCache()
+    // The cache's directory doesn't exist yet.
+    await cache.removeExpired()
+    for commit in ["aaa", "bbb"] { _ = try await cache.ensureCommit(repo: repository, oid: commit) }
 
-    async let older = cache.ensureCommit(repo: repository, oid: "aaa")
-    for await _ in started { break }
-    async let newer = cache.ensureCommit(repo: repository, oid: "bbb")
-    // Gives the second call time to start waiting for the first call.
-    try await Task.sleep(for: .milliseconds(100))
-    release.yield()
+    days.withLock { $0 = 5 }
+    _ = try await cache.ensureCommit(repo: repository, oid: "bbb")
+    days.withLock { $0 = 8 }
+    // A new cache reads the dates that the first one saved, as the app does after a relaunch.
+    await makeCache().removeExpired()
 
-    _ = try await older
-    #expect(try await newer.readFile("src/main.swift") == "let commit = \"bbb\"\n")
-    #expect(cache.tree(repo: repository, oid: "aaa") == nil)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: scratch("archives/octo/demo").path) == ["bbb"])
+    #expect(cache.tree(repo: repository, oid: "bbb") != nil)
     #expect(await downloads.count == 2)
 }
 

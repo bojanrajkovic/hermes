@@ -1023,14 +1023,18 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
     paths     the files' paths, sorted
 ```
 
-- **One commit per repository.** Unpacking a commit deletes the repository's
-  other commits, so archives of old head commits don't accumulate. Two pull
-  requests of one repository replace each other's archive. A lookup in the
-  pull request whose archive was replaced searches the changed files, and the
-  sheet offers the download again.
+- **Seven days.** A commit expires 7 days after its last use. The app uses a
+  commit when the user opens the files of a pull request with that head
+  commit, and when a lookup or a file view reads the commit's archive. The
+  time of the last use is the modification date of the commit's directory, so
+  the cache still has it after a relaunch. `RootView` deletes the expired
+  commits each time the app becomes active. The cache doesn't limit the number
+  of commits or their total size, so the app downloads each commit in a stack
+  once as the user moves through it.
 - **A whole commit or none.** The files unpack into `<commit>.partial`, which
   is renamed when the last file and the list of paths are written. A directory
-  named for a commit always has every file.
+  named for a commit always has every file. An unpack that fails
+  deletes its `.partial` directory.
 - **Entries stay inside the directory.** `archiveEntryDestination` drops the
   archive's top directory from each entry's path. It rejects an absolute path
   and a path with a `..` component. A rejected entry fails the whole unpack.

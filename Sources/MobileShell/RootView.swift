@@ -31,6 +31,7 @@ public struct RootView: View {
                     await model.accounts.refreshCurrent()
                     await model.user?.loadOwners()
                 }
+                Task { await model.user?.archives.removeExpired() }
             case .background: model.saveSnapshot()
             default: break
             }
