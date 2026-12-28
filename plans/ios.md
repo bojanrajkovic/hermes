@@ -499,7 +499,8 @@ graph LR
   the tab bar under the list, and the open item's page fills the rest of the
   screen.
   The open item's row is highlighted. The pane's rows leave out the line
-  counts. The pane can be hidden: see [Hiding the list pane](#hiding-the-list-pane).
+  counts. The user can hide the pane. See
+  [Hiding the list pane](#hiding-the-list-pane).
 
 `MainView` calls `TabPage.path` to compute the path of each tab's navigation
 stack. The path depends on the tab's open item, the screen's width, and
@@ -521,9 +522,9 @@ other link. See [Links](#links).
 
 ### Hiding the list pane
 
-On a wide screen, a sidebar button at the top left of the open item's page or
-of the files hides or shows the list pane. While the pane is hidden, the page
-fills the screen, and the tab bar is hidden with the pane.
+On a wide screen, a sidebar button hides or shows the list pane. The button is
+at the top left of the open item's page and of its changed files. While the
+pane is hidden, the tab bar is hidden too, and the page fills the screen.
 `ListPane.isHidden` decides whether the pane is hidden:
 
 | Selected tab | Window | Pane |
@@ -535,18 +536,34 @@ fills the screen, and the tab bar is hidden with the pane.
 A window is in portrait when it is taller than it is wide, whatever the
 device's orientation is.
 
-The user's choice with the button ends when the window changes between
-portrait and landscape. In portrait, it also ends when the user opens another
+The app clears the user's choice when the window changes between portrait and
+landscape. In portrait, it also clears the choice when the user opens another
 item or the files, so the pane hides again. When the user selects a tab, the
-pane stays, even if that tab has an item open. The app doesn't save the choice
-between launches.
+pane stays visible, even if that tab has an item open. The choice is lost when the app
+quits.
 
 The hidden pane stays in the view hierarchy, past the leading edge of the
 window. The tabs therefore keep their navigation stacks, their scroll
 positions, and the Inbox filter.
 
-The button is on the first page of the navigation stack. On a page pushed
-above it, such as the checks or a whole file, the Back button takes its place.
+The sidebar button is on the first page of the navigation stack. Pages pushed
+after the first, such as the checks or a whole file, have the Back button
+there instead.
+
+### Animations beside the list pane
+
+On a wide screen, `MainView` animates these changes:
+
+| Change | Animation | With Reduce Motion |
+|---|---|---|
+| The files open or close | The files slide in from the trailing edge over the item's page, and slide back out when they close | Crossfade |
+| Another item opens | Crossfade | Crossfade |
+| The list pane hides or shows | The page slides with the pane | None |
+
+Both slides use `Theme.pushSpring`, which matches the animation that a
+navigation stack uses to push a page. When the files open or close, the list
+pane pushes or pops the pull request's page at the same time, so the files and
+that page move together.
 
 ### Issues
 

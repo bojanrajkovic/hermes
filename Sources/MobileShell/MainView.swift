@@ -31,7 +31,7 @@ struct MainView: View {
     @State private var linkError: String?
     /// Whether the window is taller than it is wide.
     @State private var isPortrait = false
-    /// The user's last choice with the sidebar button. Nil when no choice applies.
+    /// The `userHidIt` value for `ListPane.isHidden`. Selecting a tab sets it to false.
     @State private var userHidListPane: Bool?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -80,11 +80,11 @@ struct MainView: View {
                 HStack(spacing: 0) {
                     if !isPaneHidden { Divider().ignoresSafeArea().zIndex(1) }
                     detail(isPaneHidden: isPaneHidden)
-                        // A tab's pages are its own, so a change of tab replaces them.
+                        // Each tab has its own pages, so selecting another tab creates this view again.
                         .id(tab)
                 }
-                // The page gets its new width at once and then slides into place. If its width were animated,
-                // the diff would measure every row again on each frame.
+                // The page changes to its new width at once and then slides into place. Animating the width
+                // would make SwiftUI measure every row of the diff again on each frame.
                 .keyframeAnimator(initialValue: 0, trigger: isPaneHidden) { page, offset in
                     page.offset(x: offset)
                 } keyframes: { _ in
@@ -99,8 +99,14 @@ struct MainView: View {
                 .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isPortrait = $0 }
                 .ignoresSafeArea()
         }
+        // The search field in the hidden pane would otherwise keep the keyboard over the open item's page.
+        .onChange(of: isPaneHidden) {
+            if isPaneHidden {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
+        }
         .onChange(of: isPortrait) { userHidListPane = nil }
-        // The user selects a tab in the pane, so the pane stays when the new tab has an item open.
+        // The user selects a tab in the pane, so the pane stays visible, even if the selected tab has an item open.
         .onChange(of: tab) { if isWide { userHidListPane = false } }
         // In portrait, opening an item or its files hides the pane again.
         .onChange(of: user.open) { old, new in
@@ -135,10 +141,10 @@ struct MainView: View {
         }
     }
 
-    /// The open item's page beside the list pane, and its changed files above that page.
+    /// Shows the open item's page beside the list pane. When the changed files are open, they cover that page.
     ///
-    /// The files slide in and out in step with the pull request's page, which the list pane pushes and
-    /// pops. The list doesn't move when the user opens another item, so that page fades in.
+    /// The files slide in and out while the list pane pushes and pops the pull request's page. When the
+    /// user opens another item, the list doesn't move, so the new item's page fades in.
     private func detail(isPaneHidden: Bool) -> some View {
         let files = user.files[tab]
         return withFiles(of: tab) {
@@ -151,7 +157,8 @@ struct MainView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .zIndex(1)
                 } else {
-                    // This inner stack keeps the fade between items apart from the outer transition.
+                    // This `ZStack` has its own transition. The page fades when the open item changes, and the
+                    // `ZStack` moves when the files open or close.
                     ZStack {
                         NavigationStack {
                             Group {
@@ -167,7 +174,8 @@ struct MainView: View {
                         .id(user.open[tab])
                         .transition(.opacity)
                     }
-                    // The files cover this page, so it moves only a little, as a page under a push does.
+                    // This page moves a short distance while the files cover it, as the lower page does when a
+                    // navigation stack pushes another page.
                     .transition(reduceMotion ? .opacity : .offset(x: -Theme.listPaneWidth / 3))
                 }
             }
@@ -176,7 +184,8 @@ struct MainView: View {
         .animation(reduceMotion ? .easeInOut(duration: Theme.crossfadeDuration) : push, value: files != nil)
     }
 
-    /// The button that hides or shows the list pane. It's absent while nothing is open, because the pane always shows then.
+    /// Adds the button that hides or shows the list pane. While nothing is open, the pane always shows,
+    /// so the toolbar omits the button.
     @ToolbarContentBuilder
     private func sidebarButton(isPaneHidden: Bool) -> some ToolbarContent {
         if user.open[tab] != nil {

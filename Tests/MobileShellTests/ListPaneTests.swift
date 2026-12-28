@@ -13,7 +13,7 @@ import Testing
     }
 
     @Test(arguments: [true, false], [true, false])
-    func theUsersChoiceDecidesWhileAnItemIsOpen(isPortrait: Bool, userHidIt: Bool) {
+    func theUsersChoiceOverridesTheWindowShapeWhileAnItemIsOpen(isPortrait: Bool, userHidIt: Bool) {
         #expect(ListPane.isHidden(isPortrait: isPortrait, hasOpenItem: true, userHidIt: userHidIt) == userHidIt)
     }
 }

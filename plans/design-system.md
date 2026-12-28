@@ -79,6 +79,10 @@ All values are points, from `Theme`.
 | Badges | corner radius, horizontal and vertical padding | 4, 7, 2 |
 | Find bar | `findFieldWidth` | 200 |
 
+`Theme` has two tokens for the iOS app's animations. `pushSpring` matches the
+animation that a navigation stack uses to push a page, and `crossfadeDuration`
+is 0.2 seconds.
+
 The conversation is capped at 860 points, wider than a
 prose column, to fit code blocks and tables.
 
