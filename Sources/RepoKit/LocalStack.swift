@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// A chain of local branches that build on each other, as used for stacked
@@ -149,3 +150,4 @@ func inferStacks(trunk: String, branchTips: String, commitParents: String) -> [L
         LocalStack(trunk: trunk, branches: [LocalStack.Branch(name: root, parent: trunk)] + descendants(of: root))
     }
 }
+#endif

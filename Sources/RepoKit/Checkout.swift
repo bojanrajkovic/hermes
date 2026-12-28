@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// A working directory attached to a checkout.
@@ -168,3 +169,4 @@ func parseWorktrees(_ output: String) -> [Worktree] {
     }
     return worktrees
 }
+#endif

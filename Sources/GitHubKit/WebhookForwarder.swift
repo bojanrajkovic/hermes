@@ -69,6 +69,7 @@ public struct WebhookEvent: Sendable, Hashable {
     }
 }
 
+#if os(macOS)
 /// One running `gh webhook forward`: GitHub sends a repository's or an organization's webhook
 /// deliveries down a WebSocket, and the `cli/gh-webhook` extension prints each as a line of JSON.
 ///
@@ -197,3 +198,4 @@ public final class WebhookForwarder: Sendable {
         process.terminate()
     }
 }
+#endif

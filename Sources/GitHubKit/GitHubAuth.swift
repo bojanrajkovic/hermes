@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import os
 
@@ -112,3 +113,4 @@ public enum GitHubAuth {
         }
     }
 }
+#endif

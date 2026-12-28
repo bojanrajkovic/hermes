@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// A working directory on disk: a checkout's main working copy or one of its
@@ -70,3 +71,4 @@ public struct WorkingTree: SourceTree, Hashable {
         return parseGrep(output.text)
     }
 }
+#endif

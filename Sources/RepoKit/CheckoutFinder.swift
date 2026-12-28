@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// Finds the user's existing clone of a repository by looking at the git
@@ -82,3 +83,4 @@ func parseRemotes(_ output: String) -> [(name: String, repo: RepoID)] {
         return (String(fields[0]), repo)
     }
 }
+#endif

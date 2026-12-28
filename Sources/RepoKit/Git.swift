@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// A GitHub repository, identified by owner and name.
@@ -225,3 +226,4 @@ enum Git {
         throw GitError.noDefaultBranch
     }
 }
+#endif

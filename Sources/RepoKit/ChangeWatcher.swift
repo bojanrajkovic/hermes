@@ -1,3 +1,4 @@
+#if os(macOS)
 import CoreServices
 import Foundation
 
@@ -155,3 +156,4 @@ private final class FileWatcher: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + .milliseconds(300), execute: item)
     }
 }
+#endif
