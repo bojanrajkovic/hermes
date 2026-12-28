@@ -1,5 +1,3 @@
-#if os(macOS)
-import AppKit
 import DiffKit
 import HermesUI
 import SwiftUI
@@ -21,8 +19,10 @@ struct LineSide {
     let gutterWidth: CGFloat
     /// Where the code starts, past the line numbers and the marker.
     let codeX: CGFloat
+    /// The room that the code leaves free at the end of the side.
+    let trailingInset: CGFloat
 
-    var codeWidth: CGFloat { x + width - codeX }
+    var codeWidth: CGFloat { x + width - codeX - trailingInset }
 
     /// The line numbers and the change marker, as one string that ends where the code starts.
     var gutter: String {
@@ -43,12 +43,18 @@ struct LineSide {
 }
 
 /// The sides of a code-line row `width` wide. Empty for a hunk header or a notice.
-func lineSides(of kind: DiffRow.Kind, digits: Int, width: CGFloat, metrics: DiffMetrics) -> [LineSide] {
+///
+/// - Parameter trailingInset: The room that the code leaves free at the end of each side. The
+///   iOS diff passes the room for a line's comment badge, because a narrow screen's lines
+///   often wrap at the end of the row, where the badge is.
+func lineSides(
+    of kind: DiffRow.Kind, digits: Int, width: CGFloat, metrics: DiffMetrics, trailingInset: CGFloat = 0
+) -> [LineSide] {
     func side(_ cell: LineCell?, x: CGFloat, width: CGFloat, isUnified: Bool, isOld: Bool = false) -> LineSide {
         let gutter = metrics.gutterWidth(digits: digits, columns: isUnified ? 2 : 1)
         return LineSide(
             cell: cell, digits: digits, showsBothNumbers: isUnified, isOldSide: isOld, x: x, width: width, gutterWidth: gutter,
-            codeX: x + gutter + metrics.markerWidth
+            codeX: x + gutter + metrics.markerWidth, trailingInset: trailingInset
         )
     }
     switch kind {
@@ -87,8 +93,8 @@ func codeHeight(_ line: DiffLine, width: CGFloat, metrics: DiffMetrics) -> CGFlo
     }
     if isPlain, CGFloat(columns) * metrics.characterWidth <= width - 1 { return metrics.lineHeight }
     // The options SwiftUI lays a `Text` out with, so the wrapping and the height are the same.
-    return NSAttributedString(string: displayedText(line.text), attributes: [.font: metrics.nsFont])
-        .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin)
+    return NSAttributedString(string: displayedText(line.text), attributes: [.font: metrics.codeFont])
+        .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, context: nil)
         .height.rounded(.up)
 }
 
@@ -103,20 +109,30 @@ enum NoNewlineNote {
         }
     }
 
+    #if os(macOS)
+    private typealias Host = NSHostingController
+    #else
+    private typealias Host = UIHostingController
+    #endif
+
     /// The gap between the code and the note.
     static let spacing: CGFloat = 2
-    static let size = NSHostingController(rootView: NoteLabel()).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
-    private static var images: [String: NSImage] = [:]
+    static let size = Host(rootView: NoteLabel()).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
+    private static var images: [String: PlatformImage] = [:]
 
     /// The note as a picture. A symbol beside text is a SwiftUI `Label`, and
     /// the one or two notes on screen are not worth a hosting view each.
-    static func image(isDark: Bool, scale: CGFloat) -> NSImage? {
+    static func image(isDark: Bool, scale: CGFloat) -> PlatformImage? {
         let key = "\(isDark) \(scale)"
         if let image = images[key] { return image }
         let renderer = ImageRenderer(content: NoteLabel().environment(\.colorScheme, isDark ? .dark : .light))
         renderer.scale = scale
         guard let image = renderer.cgImage else { return nil }
+        #if os(macOS)
         images[key] = NSImage(cgImage: image, size: size)
+        #else
+        images[key] = UIImage(cgImage: image, scale: scale, orientation: .up)
+        #endif
         return images[key]
     }
 }
@@ -186,4 +202,3 @@ func spokenLine(_ line: DiffLine) -> String {
     }
     return line.text.isEmpty ? label : "\(label): \(line.text)"
 }
-#endif

@@ -25,7 +25,7 @@ final class NativeLineCell: NSView {
     /// The side under the pointer, and the identifier under it as a range of the displayed text.
     private var hover: (side: Int, underline: Range<Int>?)?
     /// The gutter and code of each side, ready to draw. Built on the first draw and after the appearance changes.
-    private var strings: [(gutter: NSAttributedString, code: NSAttributedString)?]?
+    private var strings: [LineText?]?
     /// The identifiers of each side's line, once parsed. A line is parsed when the pointer first reaches it.
     private var identifiers: [Int: [Identifier]] = [:]
     /// The text layout of the side under the pointer, for finding the character at a point.
@@ -120,32 +120,7 @@ final class NativeLineCell: NSView {
     // MARK: Drawing
 
     private func codeString(_ text: AttributedString) -> NSAttributedString {
-        let result = NSMutableAttributedString(
-            string: String(text.characters), attributes: [.font: metrics.nsFont, .foregroundColor: NSColor.labelColor]
-        )
-        var location = 0
-        for run in text.runs {
-            let length = String(text[run.range].characters).utf16.count
-            let range = NSRange(location: location, length: length)
-            location += length
-            if let color = run[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] {
-                result.addAttribute(.foregroundColor, value: NSColor(color), range: range)
-            }
-            if let color = run[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self] {
-                result.addAttribute(.backgroundColor, value: NSColor(color), range: range)
-            }
-        }
-        return result
-    }
-
-    private func makeStrings(_ sides: [LineSide]) -> [(gutter: NSAttributedString, code: NSAttributedString)?] {
-        sides.map { side in
-            guard let cell = side.cell else { return nil }
-            let gutter = NSAttributedString(
-                string: side.gutter, attributes: [.font: metrics.nsFont, .foregroundColor: NSColor.secondaryLabelColor]
-            )
-            return (gutter, codeString(cell.text))
-        }
+        LineRowPainter.codeString(text, metrics: metrics)
     }
 
     /// The square the "+" is drawn in and takes clicks in: the end of the gutter, over the change marker.
@@ -157,11 +132,7 @@ final class NativeLineCell: NSView {
 
     /// The capsule a line's comment badge is drawn in and takes clicks in: the trailing end of its side.
     private func badgeRect(_ side: LineSide, _ badge: LineBadge) -> CGRect {
-        let count = badge.count > 0 ? badgeCount(badge).size().width + ReviewMetrics.badgeGap : 0
-        let width = ReviewMetrics.badgeIconWidth + count + 2 * ReviewMetrics.badgePadding
-        return CGRect(
-            x: side.x + side.width - width - ReviewMetrics.badgeInset, y: DiffMetrics.rowPadding, width: width, height: metrics.lineHeight
-        ).integral
+        LineRowPainter.badgeRect(of: badge, side: side, metrics: metrics)
     }
 
     /// Where `line`'s comment badge is, in the cell's coordinates. `nil` when the line has none or is not in this row.
@@ -172,67 +143,18 @@ final class NativeLineCell: NSView {
         return badgeRect(sides[index], badge)
     }
 
-    private func badgeCount(_ badge: LineBadge) -> NSAttributedString {
-        let font = NSFont.systemFont(ofSize: metrics.nsFont.pointSize - 1, weight: .semibold)
-        return NSAttributedString(string: String(badge.count), attributes: [.font: font, .foregroundColor: NSColor.white])
-    }
-
-    private func drawBadge(_ badge: LineBadge, in rect: CGRect) {
-        let color: NSColor = switch badge.style {
-        case .open: .controlAccentColor
-        case .resolved: .systemGray
-        case .draft: .systemOrange
-        }
-        color.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
-        let configuration = NSImage.SymbolConfiguration(pointSize: metrics.nsFont.pointSize - 2, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-        let name = badge.count == 0 ? "pencil" : badge.style == .resolved ? "checkmark" : "bubble.left.fill"
-        if let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) {
-            let size = image.size
-            image.draw(
-                in: CGRect(
-                    x: rect.minX + ReviewMetrics.badgePadding + (ReviewMetrics.badgeIconWidth - size.width) / 2,
-                    y: rect.midY - size.height / 2, width: size.width, height: size.height
-                ),
-                from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil
-            )
-        }
-        if badge.count > 0 {
-            let count = badgeCount(badge)
-            let size = count.size()
-            count.draw(at: CGPoint(
-                x: rect.minX + ReviewMetrics.badgePadding + ReviewMetrics.badgeIconWidth + ReviewMetrics.badgeGap, y: rect.midY - size.height / 2
-            ))
-        }
-    }
-
     override func draw(_ dirtyRect: NSRect) {
         guard let row else { return }
         let sides = sides
-        let strings = strings ?? makeStrings(sides)
+        let strings = strings ?? LineRowPainter.texts(of: sides, metrics: metrics)
         self.strings = strings
-        func fill(_ color: NSColor, _ rect: CGRect) {
-            color.setFill()
-            rect.fill(using: .sourceOver)
-        }
+        let fill = LineRowPainter.fill
         // Text starts on a whole pixel, as SwiftUI places it. The gutter's width is a fraction of a point.
         let scale = abs(NSGraphicsContext.current?.cgContext.userSpaceToDeviceSpaceTransform.a ?? 2)
         func snapped(_ x: CGFloat) -> CGFloat { (x * scale).rounded() / scale }
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
 
-        // A row of context lines has no tint. In any other split row, a side without a line is grayed.
-        if !row.cells.allSatisfy({ $0.line.kind == .context }) {
-            for side in sides {
-                let rect = CGRect(x: side.x, y: 0, width: side.width, height: bounds.height)
-                guard let kind = side.cell?.line.kind else {
-                    fill(NSColor(Color.primary.opacity(0.04)), rect)
-                    continue
-                }
-                guard kind != .context else { continue }
-                fill(NSColor(DiffColors.row(kind)), rect)
-                fill(NSColor(DiffColors.gutter(kind)), CGRect(x: side.x, y: 0, width: side.gutterWidth, height: bounds.height))
-            }
-        }
+        LineRowPainter.drawTints(of: row, sides: sides, height: bounds.height)
         if sides.count == 2 {
             fill(.separatorColor, CGRect(x: bounds.midX - 0.5, y: 0, width: 1, height: bounds.height))
         }
@@ -263,25 +185,9 @@ final class NativeLineCell: NSView {
                 }
             }
 
-            // SwiftUI sizes a `Text` to whole pixels and right-aligns that box.
-            let gutterWidth = (text.gutter.size().width * scale).rounded(.up) / scale
-            text.gutter.draw(
-                with: CGRect(x: snapped(side.codeX - gutterWidth), y: top, width: gutterWidth, height: metrics.lineHeight),
-                options: .usesLineFragmentOrigin
-            )
-            let height = codeHeight(cell.line, width: side.codeWidth, metrics: metrics)
+            LineRowPainter.drawText(text, of: cell.line, side: side, metrics: metrics, scale: scale, isDark: isDark)
             let codeX = snapped(side.codeX)
-            text.code.draw(with: CGRect(x: codeX, y: top, width: side.codeWidth, height: height), options: .usesLineFragmentOrigin)
-
-            if cell.line.ending == .none {
-                let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                let origin = CGPoint(x: codeX, y: top + height + NoNewlineNote.spacing)
-                NoNewlineNote.image(isDark: isDark, scale: scale)?.draw(
-                    in: CGRect(origin: origin, size: NoNewlineNote.size), from: .zero, operation: .sourceOver, fraction: 1,
-                    respectFlipped: true, hints: nil
-                )
-            }
-            if let badge = marks.badge { drawBadge(badge, in: badgeRect(side, badge)) }
+            if let badge = marks.badge { LineRowPainter.drawBadge(badge, in: badgeRect(side, badge), metrics: metrics) }
             // The "+" stays on the line a drag started from while the pointer is over other rows.
             if model?.review != nil, hover?.side == index || marks.isDragOrigin { drawPlus(in: plusRect(side)) }
             if let hover, hover.side == index, let underline = hover.underline, let layout = layout(side: index) {
@@ -296,7 +202,7 @@ final class NativeLineCell: NSView {
     }
 
     private func drawPlus(in rect: CGRect) {
-        let configuration = NSImage.SymbolConfiguration(pointSize: metrics.nsFont.pointSize, weight: .regular)
+        let configuration = NSImage.SymbolConfiguration(pointSize: metrics.codeFont.pointSize, weight: .regular)
             .applying(NSImage.SymbolConfiguration(paletteColors: [.white, .controlAccentColor]))
         guard let image = NSImage(systemSymbolName: "plus.square.fill", accessibilityDescription: nil)?
             .withSymbolConfiguration(configuration)
