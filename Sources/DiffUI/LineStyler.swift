@@ -2,14 +2,6 @@ import DiffKit
 import SwiftUI
 import SyntaxKit
 
-#if os(macOS)
-import AppKit
-private typealias PlatformColor = NSColor
-#else
-import UIKit
-private typealias PlatformColor = UIColor
-#endif
-
 /// A stretch of one line that is drawn with one set of attributes.
 struct StyledSpan: Hashable, Sendable {
     /// UTF-16 offsets within the line.

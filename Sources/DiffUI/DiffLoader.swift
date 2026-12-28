@@ -117,8 +117,11 @@ enum DiffLoader {
             message.isEmpty ? "GitHub answered with status \(status)." : message
         case GitHubError.graphQL(let errors):
             errors.first?.message ?? "GitHub could not answer the request."
+        case GitHubError.diffTooLarge:
+            // Only the iOS app shows this. The Mac computes the diff in its repository cache.
+            "This diff is too large for GitHub to send. Hermes on a Mac can show it."
         default:
-            error.localizedDescription
+            describe(error)
         }
     }
 }

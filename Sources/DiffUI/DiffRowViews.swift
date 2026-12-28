@@ -4,8 +4,6 @@ import DiffKit
 import HermesUI
 import SwiftUI
 
-// MARK: Hunk headers and notices
-
 struct HunkHeaderRow: View {
     let header: HunkHeader
     let file: FileModel
@@ -50,48 +48,6 @@ struct HunkHeaderRow: View {
             .buttonStyle(.borderless)
             .controlSize(.small)
             .help(title)
-    }
-}
-
-struct NoticeRow: View {
-    let notice: FileNotice
-    let loadLargeDiff: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Label(text, systemImage: symbol)
-                .foregroundStyle(.secondary)
-            if case .large = notice {
-                Button("Load Diff", action: loadLargeDiff)
-                    .controlSize(.small)
-            }
-            Spacer(minLength: 0)
-        }
-        .font(.callout)
-        .padding(.horizontal, DiffMetrics.headerPaddingHorizontal)
-        .padding(.vertical, 10)
-    }
-
-    private var text: String {
-        switch notice {
-        case .binary: "Binary file not shown."
-        case .renamed(let from, let to): "Renamed from \(from) to \(to) without changes."
-        case .copied(let from, let to): "Copied from \(from) to \(to) without changes."
-        case .modeChanged(let old, let new): "File mode changed from \(old) to \(new)."
-        case .empty: "Empty file."
-        case .large(let lines): "Large diffs are not shown by default (\(lines.formatted()) lines)."
-        }
-    }
-
-    private var symbol: String {
-        switch notice {
-        case .binary: "doc.zipper"
-        case .renamed: "arrow.right"
-        case .copied: "doc.on.doc"
-        case .modeChanged: "lock.open"
-        case .empty: "doc"
-        case .large: "doc.text.magnifyingglass"
-        }
     }
 }
 #endif

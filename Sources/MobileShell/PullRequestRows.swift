@@ -41,7 +41,7 @@ struct PullRequestRows: View {
         }
         .tint(.primary)
         // The open pull request's row stays highlighted while the pull request is on screen.
-        .listRowBackground(open == pullRequest.key ? Color.accentColor.opacity(0.12) : nil)
+        .listRowBackground(open == pullRequest.key ? Theme.openRowFill : nil)
     }
 }
 

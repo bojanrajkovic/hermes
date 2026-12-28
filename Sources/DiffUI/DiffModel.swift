@@ -338,7 +338,7 @@ final class DiffModel {
             let key = pullRequest.key
             await withTaskGroup(of: Void.self) { group in
                 if let review {
-                    group.addTask { await review.followThreads { [weak self] in self?.goToPendingTarget() } }
+                    group.addTask { [weak self] in await review.followThreads { self?.goToPendingTarget() } }
                 }
                 group.addTask { [weak self, store] in
                     for await revision in Observations({ @MainActor in store.revisions[key]?.value }) {
@@ -426,6 +426,16 @@ final class DiffModel {
         }
         startBackgroundWork()
     }
+
+    #if DEBUG
+    /// Shows `text` as the diff without loading from GitHub, and reads the viewed files and
+    /// review threads from the store. The iOS app's demo mode calls it, because GitHub rejects
+    /// the demo users' tokens.
+    func showInvented(text: String) async {
+        await show(text: text, viewedPaths: storedViewedPaths)
+        review?.show(diff: diff, head: head)
+    }
+    #endif
 
     /// Shows a parsed diff. Files that are unchanged keep their model and everything in it.
     private func apply(_ diff: Diff) {

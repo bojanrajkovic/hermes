@@ -1,5 +1,6 @@
 #if os(iOS)
 import AccountsUI
+import DiffUI
 import Foundation
 import GitHubKit
 import os
@@ -78,13 +79,23 @@ final class UserModel {
             open = [:]
         }
     }
-    /// The pull request that each tab has open.
-    var open: [AppTab: ItemKey] = [:]
+    /// The pull request that each tab has open. When a tab opens another pull request or closes
+    /// its pull request, the tab's changed files close too.
+    var open: [AppTab: ItemKey] = [:] {
+        didSet {
+            for (tab, shown) in files where open[tab] != shown.pullRequest { files[tab] = nil }
+        }
+    }
+    /// The changed files that each tab shows, for the pull request that the tab has open.
+    var files: [AppTab: ChangedFiles] = [:]
 
     private let client: GitHubClient
     private let defaults: UserDefaults
     @ObservationIgnored private var isLoadingOwners = false
     private var ownerKey: String { "selectedOwner.\(login)" }
+    /// The user defaults key of a dictionary that maps a pull request's ID to the time of the
+    /// user's last visit to its files.
+    private var visitsKey: String { "filesVisits.\(login)" }
 
     /// The owners the user can pick: the user, then their organizations. Empty until the
     /// user's profile loads.
@@ -107,10 +118,40 @@ final class UserModel {
 
         #if DEBUG
         if Demo.isOn { Demo.fill(github, viewer: login) }
-        if ["pull-request", "timeline", "checks"].contains(Demo.screen) {
+        if ["pull-request", "timeline", "checks"].contains(Demo.screen) || Demo.showsFiles {
             open[.inbox] = github.lists(of: owner).openPullRequests.first
         }
+        if Demo.showsFiles, let pullRequest = open[.inbox].flatMap({ github.pullRequest($0) }) {
+            showFiles(of: pullRequest, in: .inbox)
+            if Demo.screen != "files" { files[.inbox]?.selection = Demo.file }
+        }
         #endif
+    }
+
+    /// When the user last visited each pull request's files, by the pull request's ID.
+    private var filesVisits: [String: Date] { defaults.dictionary(forKey: visitsKey) as? [String: Date] ?? [:] }
+
+    /// Opens the changed files of `pullRequest` in `tab`. The files mark a comment as new when
+    /// somebody else added it after the user's last visit.
+    func showFiles(of pullRequest: PullRequest, in tab: AppTab) {
+        var lastVisit = filesVisits[pullRequest.id]
+        #if DEBUG
+        // The invented visit is between the two comments of the demo's open thread, so the later comment is new.
+        if Demo.isOn { lastVisit = pullRequest.createdAt.addingTimeInterval(12 * 3600) }
+        #endif
+        let shown = ChangedFiles(pullRequest: pullRequest, store: github, lastVisit: lastVisit)
+        #if DEBUG
+        if Demo.isOn { shown.inventedDiff = Demo.diff }
+        #endif
+        files[tab] = shown
+    }
+
+    /// Saves the current time as the user's last visit to the files that `tab` shows.
+    func saveFilesVisit(in tab: AppTab) {
+        guard let pullRequest = files[tab].flatMap({ github.pullRequest($0.pullRequest) }) else { return }
+        var visits = filesVisits
+        visits[pullRequest.id] = .now
+        defaults.set(visits, forKey: visitsKey)
     }
 
     /// Loads the user's organizations for the owner picker, unless they're already loaded. If

@@ -12,6 +12,11 @@ enum Demo {
     static let isOn = ProcessInfo.processInfo.environment["HERMES_DEMO"] == "1"
     /// The screen that the app starts on, from `HERMES_SCREEN`.
     static let screen = ProcessInfo.processInfo.environment["HERMES_SCREEN"]
+    /// True when `screen` shows a pull request's changed files.
+    static let showsFiles = ["files", "diff", "threads"].contains(screen)
+    /// The path of the file whose diff the `diff` and `threads` screens show, from `HERMES_FILE`.
+    /// The default is the file that the demo's review threads are on.
+    static let file = ProcessInfo.processInfo.environment["HERMES_FILE"] ?? "Sources/Hermes/Relays.swift"
     #else
     static let isOn = false
     static let screen: String? = nil
@@ -23,7 +28,7 @@ extension Demo {
     /// Fills `viewer`'s lists with invented pull requests in two repositories. Every Inbox
     /// filter lists at least one of the pull requests, and three of them form a stack. Each
     /// pull request's page has a description, comments, a review, two review threads,
-    /// commits, and checks.
+    /// commits, and checks. The threads and the viewed files use paths from `Demo.diff`.
     @MainActor
     static func fill(_ store: GitHubStore, viewer: String) {
         let now = Date.now
@@ -45,7 +50,7 @@ extension Demo {
                 author: user(author, bot: author == "renovate"), isDraft: draft,
                 createdAt: updated.addingTimeInterval(-2 * 86400), updatedAt: updated, headRefName: "branch-\(number)",
                 baseRefName: "main", headOID: "head-\(number)", reviewDecision: review, additions: lines.added,
-                deletions: lines.deleted, changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: checks,
+                deletions: lines.deleted, changedFileCount: 8, mergeable: .mergeable, labels: [], checkState: checks,
                 stack: stack, closingIssueNumbers: [], requestedReviewers: requested, viewerReviewedCommit: reviewed
             )
         }
@@ -55,7 +60,7 @@ extension Demo {
         )
         let pullRequests = [
             pullRequest(
-                236, "Reload review threads when a delivery names them", by: "octocat", hoursAgo: 0.2, lines: (214, 38),
+                236, "Reload review threads when a delivery names them", by: "octocat", hoursAgo: 0.2, lines: (226, 56),
                 review: .reviewRequired, requested: [.user(login: viewer)]
             ),
             pullRequest(
@@ -88,7 +93,7 @@ extension Demo {
         for pullRequest in pullRequests {
             store.fill(
                 pullRequest, detail: detail(of: pullRequest, viewer: user(viewer), reviewer: user("hubot")),
-                checks: checks(of: pullRequest), viewedPaths: ["Sources/StateKit/GitHubStore.swift", "PROGRESS.md"]
+                checks: checks(of: pullRequest), viewedPaths: ["PROGRESS.md", "Sources/StateKit/GitHubStore+Loading.swift"]
             )
         }
     }
@@ -105,7 +110,7 @@ extension Demo {
         }
         func thread(_ id: String, line: Int, resolved: Bool, _ comments: [Comment]) -> ReviewThread {
             ReviewThread(
-                id: "\(pullRequest.id)_\(id)", path: "Sources/StateKit/GitHubStore+PullRequest.swift", line: line, startLine: nil,
+                id: "\(pullRequest.id)_\(id)", path: "Sources/Hermes/Relays.swift", line: line, startLine: nil,
                 diffSide: .right, startDiffSide: nil, isResolved: resolved, isOutdated: false, comments: comments
             )
         }
@@ -139,11 +144,11 @@ extension Demo {
                 Commit(oid: "07c6f9d21be8", headline: "Reload only while a screen shows the pull request"),
             ],
             reviewThreads: [
-                thread("t1", line: 142, resolved: false, [
-                    comment("t1a", by: reviewer, hours: 5, "Should this wait until a screen shows the pull request?"),
-                    comment("t1b", by: pullRequest.author, hours: 20, "It does now: `isShowing` is checked first, and a test covers it."),
+                thread("t1", line: 485, resolved: false, [
+                    comment("t1a", by: reviewer, hours: 5, "Should this also run on the tenant's first session?"),
+                    comment("t1b", by: pullRequest.author, hours: 20, "No. The first session has no earlier list to compare with, and a test covers it."),
                 ]),
-                thread("t2", line: 88, resolved: true, [
+                thread("t2", line: 106, resolved: true, [
                     comment("t2a", by: reviewer, hours: 5.5, "This comment is out of date."),
                 ]),
             ]

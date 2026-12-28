@@ -1,20 +1,25 @@
-#if os(macOS)
-import AppKit
 import SwiftUI
 
-/// User defaults the diff viewer remembers across launches.
+/// The code font's size. The Mac stores the size and the layout in user defaults. On iOS
+/// the size follows the system's text size.
 enum DiffDefaults {
+    #if os(macOS)
     static let layoutKey = "DiffUI.layout"
     static let fontSizeKey = "DiffUI.codeFontSize"
     static let fontSize = 12.0
+    #else
+    /// The size of the smallest caption text style, which grows and shrinks with the system's
+    /// text size. The size is small because a phone's diff is narrow, and fewer lines wrap in a small font.
+    static var fontSize: Double { UIFont.preferredFont(forTextStyle: .caption2).pointSize }
+    #endif
     static let fontSizeRange = 9.0...24.0
 }
 
 /// Sizes that follow the code font size.
 struct DiffMetrics: Equatable {
     let font: Font
-    /// The same font, for the code lines the table draws itself.
-    let nsFont: NSFont
+    /// The same font, for the code lines that a cell draws itself.
+    let codeFont: PlatformFont
     /// The advance of one character of the code font.
     let characterWidth: CGFloat
     /// The height of one line of code. String drawing without font leading gives the height SwiftUI gives a `Text`.
@@ -38,12 +43,16 @@ struct DiffMetrics: Equatable {
 
     init(fontSize: Double = DiffDefaults.fontSize) {
         let size = min(max(fontSize, DiffDefaults.fontSizeRange.lowerBound), DiffDefaults.fontSizeRange.upperBound)
-        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = PlatformFont.monospacedSystemFont(ofSize: size, weight: .regular)
         self.font = Font(font)
-        nsFont = font
+        codeFont = font
+        #if os(macOS)
         characterWidth = font.maximumAdvancement.width
+        #else
+        characterWidth = NSAttributedString(string: "0", attributes: [.font: font]).size().width
+        #endif
         lineHeight = NSAttributedString(string: "x", attributes: [.font: font])
-            .boundingRect(with: CGSize(width: 1_000, height: 1_000), options: .usesLineFragmentOrigin).height.rounded(.up)
+            .boundingRect(with: CGSize(width: 1_000, height: 1_000), options: .usesLineFragmentOrigin, context: nil).height.rounded(.up)
     }
 
     /// The width of a gutter that shows `columns` line numbers of up to `digits` digits each.
@@ -60,6 +69,7 @@ extension EnvironmentValues {
     @Entry var diffMetrics = DiffMetrics()
 }
 
+#if os(macOS)
 extension FocusedValues {
     /// The diff on screen in the focused window, for ``DiffCommands``.
     @Entry var diffModel: DiffModel?

@@ -79,66 +79,6 @@ struct DiffContent: View {
     }
 }
 
-/// `+12 −3`. The signs carry the meaning; the colors repeat it.
-struct ChangeCounts: View {
-    let additions: Int
-    let deletions: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(verbatim: "+\(additions)").foregroundStyle(DiffColors.addedText)
-            Text(verbatim: "−\(deletions)").foregroundStyle(DiffColors.removedText)
-        }
-        .monospacedDigit()
-        .lineLimit(1)
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(additions) additions, \(deletions) deletions")
-    }
-}
-
-/// The icon for what happened to a file. Each kind has its own shape.
-struct ChangeIcon: View {
-    let change: FileChange
-
-    var body: some View {
-        Image(systemName: symbol)
-            .foregroundStyle(tint)
-            .help(label)
-            .accessibilityLabel(label)
-    }
-
-    private var symbol: String {
-        switch change {
-        case .added: "plus.square.fill"
-        case .deleted: "minus.square.fill"
-        case .modified: "dot.square.fill"
-        case .renamed: "arrow.right.square.fill"
-        case .copied: "plus.square.on.square.fill"
-        }
-    }
-
-    private var label: String {
-        switch change {
-        case .added: "Added"
-        case .deleted: "Deleted"
-        case .modified: "Modified"
-        case .renamed: "Renamed"
-        case .copied: "Copied"
-        }
-    }
-
-    private var tint: Color {
-        switch change {
-        case .added: DiffColors.addedText
-        case .deleted: DiffColors.removedText
-        case .modified: .orange
-        case .renamed: .blue
-        case .copied: .teal
-        }
-    }
-}
-
 /// Files changed, total additions and deletions, and whether the diff was just refreshed.
 struct SummaryBar: View {
     let model: DiffModel

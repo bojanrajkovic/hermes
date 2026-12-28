@@ -50,12 +50,12 @@ The `Hermes` and `HermesUI` targets also import `GitHubKit` directly, and
 | `TreeSitterScanners` | C sources of four grammar scanners that their packages do not compile as dependencies. See [PROBLEMS.md](../PROBLEMS.md). |
 | `MarkdownUI` | GitHub-flavored Markdown in a `WKWebView`, including Mermaid, and a rendered ("rich") diff of two Markdown versions. Clicking an image opens it in a lightbox window. |
 | `HermesUI`   | `Theme` (type scale and metrics), small shared views, the pull request rows, stack rows, and header badges that both apps show, and the `.showing` modifier that tells the store what a view shows. |
-| `DiffUI`     | The diff viewer: file list, unified and split layouts, review comments, definition lookup. |
+| `DiffUI`     | The diff viewer: file list, unified and split layouts, review comments, definition lookup. The target also has the iOS app's file list and unified diff. |
 | `ChecksUI`   | CI check lists and the log viewer. |
 | `SessionsUI` | The embedded terminal and Claude Code session launching. |
 | `Hermes`     | Window, navigation, account picker, PR and issue lists, command palette, settings. |
 | `AccountsUI` | The iOS app's sign-in screens and account menu, and the model of who is signed in. |
-| `MobileShell` | The iOS app's window, tabs, pull request lists, and pull request page, and the code that decides what a link opens. It is the place features meet on iOS. |
+| `MobileShell` | The iOS app's window, tabs, pull request lists, pull request page, changed-files page, and diff page, plus the code that decides what a link opens. It is the place features meet on iOS. |
 
 A `*UI` target never imports another feature's `*UI` target, except
 `MarkdownUI` and `HermesUI`. The app target is the only place features meet.

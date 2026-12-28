@@ -67,6 +67,7 @@ All values are points, from `Theme`.
 | Rows | `rowMetaSpacing` (items on the second line) | 6 |
 | Rows | `stackIndent` (a stack's pull requests under its row) | 18 |
 | iOS list pane | `listPaneWidth` (the lists beside an open pull request) | 320 |
+| iOS list pane | `openRowFill` (behind the row of the open pull request or file) | accent color at 12% |
 | Detail panes | `detailInset` | 20 |
 | Detail panes | `cardCornerRadius`, `cardPadding` | 8, 12 |
 | Detail panes | `conversationMaxWidth` | 860 |
@@ -85,7 +86,9 @@ prose column, to fit code blocks and tables.
 - **Diff viewer.** `DiffMetrics` in `Sources/DiffUI/DiffMetrics.swift` derives
   the gutter and marker widths from the code font. The code font is the
   system monospaced font at 12 points by default, adjustable from 9 to 24
-  with ⌘+ and ⌘-. The size is stored in user defaults.
+  with ⌘+ and ⌘-. The size is stored in user defaults. On iOS the code font
+  has the size of the `caption2` text style, so only the system's text size
+  changes it.
 - **Checks.** `Metrics` in `Sources/ChecksUI/CheckListViews.swift` holds the
   list and detail widths of the checks screen.
 
