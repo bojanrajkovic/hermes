@@ -63,7 +63,8 @@ private final class DiffCollection: UICollectionView {
 }
 
 @MainActor
-final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout,
+    UIGestureRecognizerDelegate {
     let collectionView: UICollectionView
     var topRowChanged: (RowID) -> Void = { _ in }
     var loadLargeDiff: () -> Void = {}
@@ -73,7 +74,9 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     /// Row heights at `heightsWidth`. A notice's height is measured, so it is computed once per width.
     private var heights: [RowID: CGFloat] = [:]
     private var heightsWidth: CGFloat = 0
-    /// The row that the view scrolls to after its first layout with rows.
+    /// The view's width when it last laid out its rows.
+    private var laidOutWidth: CGFloat = 0
+    /// The row that the view scrolls to after its next layout with rows.
     private var firstRow: RowID?
     private var topRow: RowID?
 
@@ -94,21 +97,23 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
         collectionView.dataSource = self
         collectionView.delegate = self
-        collectionView.didLayout = { [weak self] in self?.scrollToStart() }
-        collectionView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        collectionView.didLayout = { [weak self] in self?.didLayout() }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.delegate = self
+        collectionView.addGestureRecognizer(tap)
     }
 
     // MARK: Updating
 
-    /// Shows `new`. Rows that only changed their text redraw in place, so syntax colors arrive
+    /// Shows `new`. Rows that only changed their colors redraw in place, so syntax colors arrive
     /// without moving the scroll position. Any other change reloads the rows, because it can
     /// change their heights.
     func show(_ new: DiffCollectionContent) {
         guard new != content else { return }
         let old = content
         content = new
-        guard old.rows.map(\.id) == new.rows.map(\.id), old.metrics == new.metrics, old.digits == new.digits,
-              old.badges == new.badges
+        guard old.rows.count == new.rows.count, zip(old.rows, new.rows).allSatisfy({ $0.id == $1.id && $0.hasHeight(of: $1) }),
+              old.metrics == new.metrics, old.digits == new.digits, old.badges == new.badges
         else {
             heights = [:]
             collectionView.reloadData()
@@ -158,6 +163,13 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return cell
     }
 
+    /// The collection view builds a cell before its row scrolls in, and `show(_:)` redraws only
+    /// the rows on screen. So a cell takes the current content again as it scrolls in.
+    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        guard content.rows.indices.contains(indexPath.item) else { return }
+        configure(cell, with: content.rows[indexPath.item])
+    }
+
     func collectionView(
         _ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath
     ) -> CGSize {
@@ -189,6 +201,19 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     // MARK: Scroll position
 
+    /// A flow layout keeps its rows' sizes when the view's width changes, as it does when the
+    /// device rotates. So a new width lays the rows out again, and the row that was at the top
+    /// stays there.
+    private func didLayout() {
+        let width = collectionView.bounds.width
+        if width != laidOutWidth {
+            if laidOutWidth > 0 { firstRow = topRow }
+            laidOutWidth = width
+            collectionView.collectionViewLayout.invalidateLayout()
+        }
+        scrollToStart()
+    }
+
     /// Scrolls to the starting row, once the view has a size and rows.
     private func scrollToStart() {
         guard let firstRow, !content.rows.isEmpty, collectionView.bounds.height > 0 else { return }
@@ -209,13 +234,24 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     // MARK: Taps
 
-    /// Shows the threads of the tapped line. A tap on a line without threads does nothing.
-    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        guard let indexPath = collectionView.indexPathForItem(at: recognizer.location(in: collectionView)),
+    /// The threads of the line at `point`. Nil when the row there isn't a line with threads.
+    private func threads(at point: CGPoint) -> [ReviewThread]? {
+        // Until the next layout after a reload, the collection view can still name a row that is gone.
+        guard let indexPath = collectionView.indexPathForItem(at: point), content.rows.indices.contains(indexPath.item),
               case .unified(let line) = content.rows[indexPath.item].kind,
               let threads = content.items[line.line.numbers]?.threads, !threads.isEmpty
-        else { return }
-        showThreads(threads)
+        else { return nil }
+        return threads
+    }
+
+    /// Shows the threads of the tapped line.
+    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
+        if let threads = threads(at: recognizer.location(in: collectionView)) { showThreads(threads) }
+    }
+
+    /// The tap recognizer takes only a touch on a line with threads, so a notice's button gets its own taps.
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        threads(at: touch.location(in: collectionView)) != nil
     }
 }
 

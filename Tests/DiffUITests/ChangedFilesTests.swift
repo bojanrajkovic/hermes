@@ -1,6 +1,7 @@
 import DiffKit
 import Foundation
 import GitHubKit
+import SwiftUI
 import Testing
 @testable import DiffUI
 
@@ -84,6 +85,26 @@ struct FileCommentTests {
         )
         let lines = layout.lines(in: file) { isNew($0, since: lastVisit, viewer: "monalisa") }
         #expect(lines == [.addition(new: 5)])
+    }
+}
+
+struct RowHeightChangeTests {
+    private let file = Diff(parsing: sample).files[0]
+
+    private func row(_ line: DiffLine, color: Bool = false) -> DiffRow {
+        var text = AttributedString(line.text)
+        if color { text.foregroundColor = .red }
+        return DiffRow(id: RowID(file: file.id, item: .line(line.numbers)), kind: .unified(LineCell(line: line, text: text)))
+    }
+
+    @Test func aRowKeepsItsHeightWhenOnlyItsColorsChange() {
+        let line = file.hunks[0].lines[0]
+        #expect(row(line).hasHeight(of: row(line, color: true)))
+    }
+
+    @Test func aRowWithOtherTextCanHaveAnotherHeight() {
+        let lines = file.hunks[0].lines
+        #expect(!row(lines[0]).hasHeight(of: row(lines[1])))
     }
 }
 

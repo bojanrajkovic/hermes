@@ -149,6 +149,15 @@ func lineRowHeight(_ sides: [LineSide], metrics: DiffMetrics) -> CGFloat {
     return (max(heights.max() ?? 0, metrics.lineHeight) + 2 * DiffMetrics.rowPadding).rounded(.up)
 }
 
+extension DiffRow {
+    /// Whether this row is as tall as `other` at every width. A unified row keeps its height
+    /// when only its colors change, as they do when syntax highlighting arrives.
+    func hasHeight(of other: DiffRow) -> Bool {
+        if case .unified(let cell) = kind, case .unified(let otherCell) = other.kind { return cell.line == otherCell.line }
+        return kind == other.kind
+    }
+}
+
 /// The review marks in one line's gutter.
 struct LineMarks: Equatable {
     /// The line is in the range being selected or commented on.
