@@ -1,9 +1,8 @@
 import Foundation
 import GitHubKit
-import StateKit
 
 /// Why a pull request needs the viewer's attention, strongest first.
-enum AttentionReason: Int, Comparable, Hashable, Sendable {
+public enum AttentionReason: Int, Comparable, Hashable, Sendable {
     /// The viewer is asked to review, by name.
     case reviewRequested
     /// The viewer's pull request has a review asking for changes.
@@ -26,7 +25,7 @@ enum AttentionReason: Int, Comparable, Hashable, Sendable {
     case openedRecently
 
     /// Failing checks, conflicts, and a needed rebase are one rank: each blocks the viewer's own pull request.
-    var rank: Int {
+    public var rank: Int {
         switch self {
         case .reviewRequested: 0
         case .changesRequested: 1
@@ -39,7 +38,7 @@ enum AttentionReason: Int, Comparable, Hashable, Sendable {
         }
     }
 
-    var label: String {
+    public var label: String {
         switch self {
         case .reviewRequested: "Review requested"
         case .changesRequested: "Changes requested"
@@ -54,11 +53,11 @@ enum AttentionReason: Int, Comparable, Hashable, Sendable {
         }
     }
 
-    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
 /// The strongest reason `pullRequest` needs the viewer's attention, or nil when it does not.
-func attentionReason(for pullRequest: PullRequest, viewer: String, signals: AttentionSignals, now: Date) -> AttentionReason? {
+public func attentionReason(for pullRequest: PullRequest, viewer: String, signals: AttentionSignals, now: Date) -> AttentionReason? {
     let isMine = pullRequest.author?.login == viewer
     var reasons: [AttentionReason] = []
 
@@ -89,7 +88,7 @@ func attentionReason(for pullRequest: PullRequest, viewer: String, signals: Atte
 
 /// The pull requests that need the viewer's attention, each with its strongest reason, ranked by
 /// reason and then most recently updated first.
-func attentionList(
+public func attentionList(
     _ pullRequests: [PullRequest], viewer: String, signals: AttentionSignals, now: Date
 ) -> [(pullRequest: PullRequest, reason: AttentionReason)] {
     pullRequests

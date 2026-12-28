@@ -1,9 +1,8 @@
 import Foundation
 import GitHubKit
-import StateKit
 import TestSupport
 import Testing
-@testable import Hermes
+@testable import StateKit
 
 @Suite struct AttentionTests {
     private let now = Date(timeIntervalSince1970: 2_000_000_000)
