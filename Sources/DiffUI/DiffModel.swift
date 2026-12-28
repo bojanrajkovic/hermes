@@ -297,7 +297,12 @@ final class DiffModel {
         } else {
             review = nil
         }
+        #if os(macOS)
         let fetchStatus = review == nil ? "Reading the files…" : "Fetching the commit from GitHub…"
+        #else
+        // The iOS app waits only when the user asked it to search the whole repository.
+        let fetchStatus = "Downloading the repository…"
+        #endif
         definitions = DefinitionModel(fetchStatus: fetchStatus)
         peek = DefinitionModel(fetchStatus: fetchStatus)
         let tree: @MainActor () async throws -> any SourceTree = { [weak self] in

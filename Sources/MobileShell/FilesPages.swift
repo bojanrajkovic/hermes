@@ -44,10 +44,10 @@ struct FilesChangedPage: View {
     }
 }
 
-/// The page that shows one file's diff. A tap on a line that has review threads shows the
-/// threads in a sheet.
+/// The page that shows one file's diff. A tap on an identifier shows its definition in a
+/// sheet, and a tap elsewhere on a line that has review threads shows the threads in a sheet.
 struct FileDiffPage: View {
-    let files: ChangedFiles
+    @Bindable var files: ChangedFiles
     let store: GitHubStore
     @State private var shownThreads: LineThreads?
 
@@ -58,8 +58,13 @@ struct FileDiffPage: View {
     }
 
     var body: some View {
-        FileDiffView(files: files) { shownThreads = LineThreads(id: $0.map(\.id)) }
+        FileDiffView(files: files) {
+            // The diff stays usable above the definition sheet, and a page shows one sheet at a time.
+            files.showsDefinition = false
+            shownThreads = LineThreads(id: $0.map(\.id))
+        }
             .showing(.pullRequest(files.pullRequest), in: store)
+            .sheet(isPresented: $files.showsDefinition) { DefinitionSheet(files: files) }
             .sheet(item: $shownThreads) { shown in
                 if let url = store.pullRequest(files.pullRequest)?.url {
                     let threads = store.details[files.pullRequest]?.reviewThreads.filter { shown.id.contains($0.id) } ?? []

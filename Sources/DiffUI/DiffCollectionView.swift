@@ -2,11 +2,14 @@
 import DiffKit
 import GitHubKit
 import SwiftUI
+import SyntaxKit
 import UIKit
 
 /// The values that the collection view shows for one file. `FileDiffView` reads them from the
 /// models in its `body`, so SwiftUI calls `updateUIView` when a value changes.
 struct DiffCollectionContent: Equatable {
+    /// The file's path, which names its language.
+    var path = ""
     var rows: [DiffRow] = []
     /// How many digits a line number is padded to.
     var digits = 3
@@ -17,11 +20,14 @@ struct DiffCollectionContent: Equatable {
     var badges: [DiffLine.Numbers: LineBadge] = [:]
     /// The lines with a comment added since the user's last visit.
     var newLines: Set<DiffLine.Numbers> = []
+    /// The identifier to mark, when it is on one of the rows.
+    var mark: SymbolMark?
 }
 
 /// One file's diff in a `UICollectionView`, in the unified layout. A code line is a
 /// `LineRowCell`, which draws itself as the Mac's `NativeLineCell` does. A hunk header is a
-/// label, and a notice is a SwiftUI view in a hosting cell.
+/// label, and a notice is a SwiftUI view in a hosting cell. A tap on an identifier looks it
+/// up, and a tap elsewhere on a line that has review threads shows the threads.
 ///
 /// The layout computes every row's height without building the row's cell. So the scroll
 /// indicator's size stays the same during a scroll, and the view builds about a screenful of cells.
@@ -34,6 +40,8 @@ struct DiffCollectionView: UIViewRepresentable {
     let loadLargeDiff: () -> Void
     /// Called with a line's threads when the user taps the line.
     let showThreads: ([ReviewThread]) -> Void
+    /// Called with an identifier's name and its place in the diff when the user taps it.
+    let lookUp: (String, SymbolMark) -> Void
 
     func makeCoordinator() -> DiffCollectionCoordinator {
         DiffCollectionCoordinator(firstRow: firstRow)
@@ -48,6 +56,7 @@ struct DiffCollectionView: UIViewRepresentable {
         coordinator.topRowChanged = topRowChanged
         coordinator.loadLargeDiff = loadLargeDiff
         coordinator.showThreads = showThreads
+        coordinator.lookUp = lookUp
         coordinator.show(content)
     }
 }
@@ -69,6 +78,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     var topRowChanged: (RowID) -> Void = { _ in }
     var loadLargeDiff: () -> Void = {}
     var showThreads: ([ReviewThread]) -> Void = { _ in }
+    var lookUp: (String, SymbolMark) -> Void = { _, _ in }
 
     private var content = DiffCollectionContent()
     /// Row heights at `heightsWidth`. Measuring a notice's height builds a hosting controller, so
@@ -130,10 +140,14 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         switch row.kind {
         case .unified(let line):
             let numbers = line.line.numbers
-            (cell as? LineRowCell)?.show(
-                row, digits: content.digits, metrics: content.metrics, badge: content.badges[numbers],
-                hasNewComments: content.newLines.contains(numbers)
+            guard let cell = cell as? LineRowCell else { break }
+            cell.show(
+                row, path: content.path, digits: content.digits, metrics: content.metrics, badge: content.badges[numbers],
+                hasNewComments: content.newLines.contains(numbers), mark: content.mark?.row == row.id ? content.mark?.range : nil
             )
+            cell.lookUp = { [weak self] identifier in
+                self?.lookUp(identifier.name, SymbolMark(row: row.id, range: identifier.range))
+            }
         case .hunk(let header):
             (cell as? HunkRowCell)?.show(header, font: content.metrics.codeFont)
         case .notice(let notice):
@@ -192,7 +206,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         switch row.kind {
         case .unified, .split:
             let badge = row.cells.first.flatMap { content.badges[$0.line.numbers] }
-            return lineRowHeight(sides(of: row, badge: badge, digits: content.digits, width: width, metrics: metrics), metrics: metrics)
+            return lineRowHeight(rowSides(of: row, badge: badge, digits: content.digits, width: width, metrics: metrics), metrics: metrics)
         case .hunk:
             return HunkRowCell.height(metrics: metrics)
         case .notice(let notice):
@@ -246,20 +260,43 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return threads
     }
 
-    /// Shows the threads of the tapped line.
-    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        if let threads = threads(at: recognizer.location(in: collectionView)) { showThreads(threads) }
+    /// The identifier that a code line draws at `point`, and the line's cell. Nil when no identifier is there.
+    private func identifier(at point: CGPoint) -> (identifier: Identifier, cell: LineRowCell, row: RowID)? {
+        guard let indexPath = collectionView.indexPathForItem(at: point), content.rows.indices.contains(indexPath.item),
+              let cell = collectionView.cellForItem(at: indexPath) as? LineRowCell,
+              let identifier = cell.identifier(at: collectionView.convert(point, to: cell))
+        else { return nil }
+        return (identifier, cell, content.rows[indexPath.item].id)
     }
 
-    /// Lets the tap recognizer receive a touch only on a line with threads, so a notice's button handles its own taps.
+    /// Looks up the tapped identifier. A tap elsewhere on a line shows the line's threads.
+    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
+        let point = recognizer.location(in: collectionView)
+        guard let (identifier, cell, row) = identifier(at: point) else {
+            if let threads = threads(at: point) { showThreads(threads) }
+            return
+        }
+        lookUp(identifier.name, SymbolMark(row: row, range: identifier.range))
+        // The definition sheet covers the lower half of the diff, so a line there moves up to stay in view.
+        let height = collectionView.bounds.height
+        let lowest = collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - height
+        let offset = min(cell.frame.minY - height * 0.2, lowest)
+        if cell.frame.minY - collectionView.contentOffset.y > height * 0.35, offset > collectionView.contentOffset.y {
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: true)
+        }
+    }
+
+    /// Lets the tap recognizer receive a touch only on an identifier or on a line with threads,
+    /// so a notice's button handles its own taps.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        threads(at: touch.location(in: collectionView)) != nil
+        let point = touch.location(in: collectionView)
+        return threads(at: point) != nil || identifier(at: point) != nil
     }
 }
 
 /// The sides of a code-line row. The code of a line that has a badge wraps before the badge.
 @MainActor
-private func sides(of row: DiffRow, badge: LineBadge?, digits: Int, width: CGFloat, metrics: DiffMetrics) -> [LineSide] {
+private func rowSides(of row: DiffRow, badge: LineBadge?, digits: Int, width: CGFloat, metrics: DiffMetrics) -> [LineSide] {
     let badgeRoom = badge.map { LineRowPainter.badgeRoom(of: $0, metrics: metrics) } ?? 0
     return lineSides(of: row.kind, digits: digits, width: width, metrics: metrics, trailingInset: badgeRoom)
 }
@@ -269,16 +306,25 @@ private func sides(of row: DiffRow, badge: LineBadge?, digits: Int, width: CGFlo
 /// It draws itself with `LineRowPainter`, because a SwiftUI view per row would lay out a
 /// screenful of hosting views on every frame of a scroll.
 private final class LineRowCell: UICollectionViewCell {
+    /// Looks up an identifier of the line. VoiceOver's actions call it.
+    var lookUp: ((Identifier) -> Void)?
+
     private var row: DiffRow?
+    private var path = ""
     private var digits = 0
     private var metrics = DiffMetrics()
     private var badge: LineBadge?
     private var hasNewComments = false
+    /// The identifier to mark, as UTF-16 offsets in the line's text.
+    private var mark: Range<Int>?
     /// The line numbers and code, ready to draw. Built on the first draw and after the appearance changes.
     private var texts: [LineText?]?
 
     /// The diameter of the dot on the badge of a line that has new comments.
     private static let newDotSize: CGFloat = 6
+    /// How far to the side of an identifier a tap still counts as a tap on it. A character of
+    /// the code font is narrower than a fingertip.
+    private static let tapSlop: CGFloat = 5
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -297,11 +343,15 @@ private final class LineRowCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func show(_ row: DiffRow, digits: Int, metrics: DiffMetrics, badge: LineBadge?, hasNewComments: Bool) {
-        guard row != self.row || digits != self.digits || metrics != self.metrics || badge != self.badge
-            || hasNewComments != self.hasNewComments
+    func show(
+        _ row: DiffRow, path: String, digits: Int, metrics: DiffMetrics, badge: LineBadge?, hasNewComments: Bool, mark: Range<Int>?
+    ) {
+        guard row != self.row || path != self.path || digits != self.digits || metrics != self.metrics || badge != self.badge
+            || hasNewComments != self.hasNewComments || mark != self.mark
         else { return }
         self.row = row
+        self.path = path
+        self.mark = mark
         self.digits = digits
         self.metrics = metrics
         self.badge = badge
@@ -315,14 +365,62 @@ private final class LineRowCell: UICollectionViewCell {
             if hasNewComments { label += ", with new comments" }
         }
         accessibilityLabel = label
-        // A tap on the line shows its threads, and VoiceOver's double tap sends that tap.
+        // A tap on the badge shows the line's threads, and VoiceOver's double tap sends that tap.
         accessibilityHint = badge == nil ? nil : "Shows the comments"
+    }
+
+    private var sides: [LineSide] {
+        row.map { rowSides(of: $0, badge: badge, digits: digits, width: bounds.width, metrics: metrics) } ?? []
+    }
+
+    private var identifiers: [Identifier] {
+        guard let line = row?.cells.first?.line else { return [] }
+        return Syntax.identifiers(in: line.text, language: Language(path: path)).lines.first ?? []
+    }
+
+    /// The identifier at `point`, in the cell's coordinates, or within `tapSlop` to its left or right.
+    func identifier(at point: CGPoint) -> Identifier? {
+        guard let side = sides.first, let cell = side.cell else { return nil }
+        let identifiers = identifiers
+        guard !identifiers.isEmpty else { return nil }
+        let layout = CodeLayout(LineRowPainter.codeString(cell.text, metrics: metrics), width: side.codeWidth, metrics: metrics)
+        let local = CGPoint(x: point.x - side.codeX, y: point.y - DiffMetrics.rowPadding)
+        return [0, -Self.tapSlop, Self.tapSlop].lazy
+            .compactMap { layout.identifier(at: CGPoint(x: local.x + $0, y: local.y), of: cell.line, among: identifiers) }
+            .first
+    }
+
+    /// VoiceOver's double tap lands on the badge, which shows the line's threads. On a line
+    /// without a badge it lands on the line numbers, where a tap does nothing, so that it never
+    /// looks up whichever identifier is in the middle of the line.
+    override var accessibilityActivationPoint: CGPoint {
+        get {
+            var rect = CGRect(x: 0, y: 0, width: 2, height: bounds.height)
+            if let badge, let side = sides.first { rect = LineRowPainter.badgeRect(of: badge, side: side, metrics: metrics) }
+            let onScreen = UIAccessibility.convertToScreenCoordinates(rect, in: self)
+            return CGPoint(x: onScreen.midX, y: onScreen.midY)
+        }
+        set { super.accessibilityActivationPoint = newValue }
+    }
+
+    /// One action for each identifier of the line, so VoiceOver can look up a definition.
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get {
+            var seen: Set<String> = []
+            return identifiers.filter { seen.insert($0.name).inserted }.map { identifier in
+                UIAccessibilityCustomAction(name: "Go to Definition of \(identifier.name)") { [weak self] _ in
+                    self?.lookUp?(identifier)
+                    return true
+                }
+            }
+        }
+        set { super.accessibilityCustomActions = newValue }
     }
 
     override func draw(_ rect: CGRect) {
         LineRowPainter.fill(.systemBackground, bounds)
         guard let row else { return }
-        let sides = sides(of: row, badge: badge, digits: digits, width: bounds.width, metrics: metrics)
+        let sides = sides
         let texts = texts ?? LineRowPainter.texts(of: sides, metrics: metrics)
         self.texts = texts
         let scale = traitCollection.displayScale
@@ -331,6 +429,19 @@ private final class LineRowCell: UICollectionViewCell {
         LineRowPainter.drawTints(of: row, sides: sides, height: bounds.height)
         for (index, side) in sides.enumerated() {
             guard let cell = side.cell, let text = texts[index] else { continue }
+            if let mark {
+                // A tinted box behind the marked identifier, on each line that it wraps onto.
+                let layout = CodeLayout(text.code, width: side.codeWidth, metrics: metrics)
+                for rect in layout.rects(of: NSRange(displayRange(of: mark, in: cell.line.text))) {
+                    let box = UIBezierPath(
+                        roundedRect: rect.offsetBy(dx: side.codeX, dy: DiffMetrics.rowPadding).insetBy(dx: -2, dy: 0), cornerRadius: 3
+                    )
+                    UIColor.tintColor.withAlphaComponent(0.22).setFill()
+                    box.fill()
+                    UIColor.tintColor.setStroke()
+                    box.stroke()
+                }
+            }
             LineRowPainter.drawText(text, of: cell.line, side: side, metrics: metrics, scale: scale, isDark: isDark)
             guard let badge else { continue }
             let badgeRect = LineRowPainter.badgeRect(of: badge, side: side, metrics: metrics)
