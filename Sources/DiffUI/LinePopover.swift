@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SwiftUI
 
@@ -57,3 +58,4 @@ final class LinePopover: NSObject, NSPopoverDelegate {
         onClose?()
     }
 }
+#endif

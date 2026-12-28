@@ -66,6 +66,7 @@ func markdownAnchor(file: FileDiff, lines: ClosedRange<Int>) -> Result<CommentAn
     return .success(CommentAnchor(path: file.path, start: first.position == last.position ? nil : first.position, end: last.position))
 }
 
+#if os(macOS)
 /// A Markdown file's diff as rendered blocks.
 struct RenderedMarkdown: View {
     let file: FileModel
@@ -137,3 +138,4 @@ struct RenderedCommentDock: View {
         .overlay(alignment: .top) { Divider() }
     }
 }
+#endif

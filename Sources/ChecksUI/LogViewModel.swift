@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import Observation
 
@@ -115,3 +116,4 @@ final class LogViewModel {
         }
     }
 }
+#endif

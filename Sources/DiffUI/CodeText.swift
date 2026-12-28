@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 import SyntaxKit
 
@@ -113,3 +114,4 @@ private struct IdentifierLayer: View {
         return identifiers.first { displayRange(of: $0.range, in: source).contains(offset) }
     }
 }
+#endif

@@ -11,8 +11,10 @@ extension DiffSource {
     var key: String {
         switch self {
         case .pullRequest(let pullRequest): "pr:\(pullRequest.repository)#\(pullRequest.number)"
+        #if os(macOS)
         case .workingTree(let directory, let baseRef): "tree:\(directory.path):\(baseRef)"
         case .localBranch(let checkout, let branch): "branch:\(checkout.directory.path):\(branch.parent)...\(branch.name)"
+        #endif
         }
     }
 }
@@ -31,28 +33,35 @@ enum DiffLoader {
 
     /// Loads the source's unified diff text.
     ///
-    /// A pull request's diff comes from GitHub. When GitHub refuses a large
-    /// diff, it is computed in the repository cache instead.
+    /// A pull request's diff comes from GitHub. When GitHub rejects a diff as
+    /// too large, `fetch` computes it in the repository cache on macOS and
+    /// throws `GitHubError.diffTooLarge` on iOS.
     static func fetch(_ source: DiffSource, client: GitHubClient, repoCache: RepoCache) async throws -> Fetched {
         switch source {
         case .pullRequest(let pullRequest):
             let repository = pullRequest.repository
             let revision = try await client.pullRequestRevision(repository: repository, number: pullRequest.number)
             let head = revision.headOID
+            let text: String
             do {
-                let text = try await client.pullRequestDiff(repository: repository, number: pullRequest.number)
-                return Fetched(text: text, head: head, updatedAt: revision.updatedAt, viewedPaths: revision.viewedPaths)
+                text = try await client.pullRequestDiff(repository: repository, number: pullRequest.number)
             } catch GitHubError.diffTooLarge {
-                let text = try await repoCache.diff(
+                #if os(macOS)
+                text = try await repoCache.diff(
                     repo: RepoID(owner: repository.owner, name: repository.name), pullRequestNumber: pullRequest.number,
                     baseRef: pullRequest.baseRefName, headOid: head
                 )
-                return Fetched(text: text, head: head, updatedAt: revision.updatedAt, viewedPaths: revision.viewedPaths)
+                #else
+                throw GitHubError.diffTooLarge
+                #endif
             }
+            return Fetched(text: text, head: head, updatedAt: revision.updatedAt, viewedPaths: revision.viewedPaths)
+        #if os(macOS)
         case .workingTree(let directory, let baseRef):
             return Fetched(text: try await WorkingTree(directory: directory).diff(against: baseRef), head: nil)
         case .localBranch(let checkout, let branch):
             return Fetched(text: try await checkout.diff(of: branch), head: nil)
+        #endif
         }
     }
 
@@ -60,8 +69,10 @@ enum DiffLoader {
     ///
     /// A pull request's head commit is fetched into the repository cache,
     /// which can take a while. A local branch is readable only while one of
-    /// the checkout's worktrees has it checked out.
+    /// the checkout's worktrees has it checked out. On iOS, `tree` always
+    /// returns `nil`, because `RepoCache` can't fetch commits there.
     static func tree(for source: DiffSource, head: String?, repoCache: RepoCache) async throws -> (any SourceTree)? {
+        #if os(macOS)
         switch source {
         case .pullRequest(let pullRequest):
             guard let head else { return nil }
@@ -73,6 +84,9 @@ enum DiffLoader {
             let worktree = try await checkout.worktrees().first { $0.branch == branch.name }
             return worktree.map { WorkingTree(directory: $0.directory) }
         }
+        #else
+        nil
+        #endif
     }
 
     /// The unchanged lines a file's diff leaves out, and every line styled from

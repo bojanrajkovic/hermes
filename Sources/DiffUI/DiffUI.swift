@@ -7,14 +7,17 @@ import SwiftUI
 public enum DiffSource: Hashable, Sendable {
     /// A pull request on GitHub. Supports review comments.
     case pullRequest(PullRequest)
+    #if os(macOS)
     /// Uncommitted and committed work in a local worktree, compared with the
     /// merge base of `baseRef`. Reloads as files change.
     case workingTree(directory: URL, baseRef: String)
     /// One branch of a local stack, compared with its parent branch.
     /// Reloads as the branch or its parent gains commits.
     case localBranch(checkout: Checkout, branch: LocalStack.Branch)
+    #endif
 }
 
+#if os(macOS)
 /// The diff viewer for one source: a file navigator beside every changed file in one scrolling list.
 ///
 /// The screen loads the diff when it appears and keeps it current while it is
@@ -136,3 +139,4 @@ public struct DiffCommands: Commands {
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import DiffKit
 import HermesUI
@@ -367,3 +368,4 @@ private struct DiscardConfirmation: ViewModifier {
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import HermesUI
 import SwiftUI
 import SyntaxKit
@@ -294,3 +295,4 @@ private struct CodeFileLine: View {
         .onHover { isHovered = $0 }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import GitHubKit
 import HermesUI
 import SwiftUI
@@ -218,3 +219,4 @@ struct OffDiffList: View {
         draft.anchor.map { "\($0.path), \(lineRangeLabel($0))" } ?? "Reply to a thread that no longer exists"
     }
 }
+#endif

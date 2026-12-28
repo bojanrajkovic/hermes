@@ -1,3 +1,4 @@
+#if os(macOS)
 import GitHubKit
 import HermesUI
 import MarkdownUI
@@ -251,3 +252,4 @@ struct LogView: View {
         }
     }
 }
+#endif

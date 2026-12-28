@@ -1,4 +1,7 @@
+#if os(macOS)
 import AppKit
+#endif
+import Foundation
 import Observation
 import RepoKit
 
@@ -54,10 +57,12 @@ final class DefinitionModel {
         case definition
         case references
 
+        #if os(macOS)
         /// Maps ⌘-click to `.references` and a plain click to `.definition`.
         init(_ modifiers: NSEvent.ModifierFlags) {
             self = modifiers.contains(.command) ? .references : .definition
         }
+        #endif
     }
 
     /// Looks up `name`, clicked in the file at `origin`, on a new page.

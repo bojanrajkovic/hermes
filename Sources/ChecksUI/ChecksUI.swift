@@ -1,3 +1,4 @@
+#if os(macOS)
 import GitHubKit
 import HermesUI
 import StateKit
@@ -268,3 +269,4 @@ private struct ChecksLoadingView<Content: View>: View {
         }
     }
 }
+#endif

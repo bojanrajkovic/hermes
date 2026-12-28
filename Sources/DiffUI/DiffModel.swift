@@ -346,11 +346,13 @@ final class DiffModel {
                     }
                 }
             }
+        #if os(macOS)
         case .workingTree(let directory, _):
             for await _ in WorkingTree(directory: directory).changes() { await reload() }
         case .localBranch(let checkout, _):
             // Branch refs are shared by all of the checkout's worktrees, so watching its main one sees every commit.
             for await _ in WorkingTree(directory: checkout.directory).changes() { await reload() }
+        #endif
         }
     }
 
@@ -677,11 +679,13 @@ final class DiffModel {
         }
     }
 
+    #if os(macOS)
     /// The directory of a file in a local source, so a rendered Markdown file finds its images.
     func baseURL(for file: FileDiff) -> URL? {
         guard case .workingTree(let directory, _) = source else { return nil }
         return directory.appending(path: file.path).deletingLastPathComponent()
     }
+    #endif
 
     // MARK: Definitions
 

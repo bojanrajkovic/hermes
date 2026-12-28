@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import DiffKit
 import HermesUI
@@ -93,3 +94,4 @@ struct NoticeRow: View {
         }
     }
 }
+#endif

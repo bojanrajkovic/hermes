@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import DiffKit
 import SwiftUI
@@ -119,3 +120,4 @@ struct RowHeightEstimator: Equatable {
         }
     }
 }
+#endif

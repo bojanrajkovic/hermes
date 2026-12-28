@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import DiffKit
 import SwiftUI
@@ -549,3 +550,4 @@ final class NativeLineCell: NSView {
         return comment + show
     }
 }
+#endif
