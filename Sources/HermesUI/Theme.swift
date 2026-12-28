@@ -39,6 +39,12 @@ public enum Theme {
     /// The width of the iOS app's list pane, which is beside the open pull request on an unfolded phone or an iPad.
     public static let listPaneWidth: CGFloat = 320
 
+    // MARK: Motion
+    /// Matches the slide of a page that an iOS navigation stack pushes or pops.
+    public static let pushSpring = Spring(mass: 3, stiffness: 1000, damping: 500)
+    /// How long one page takes to fade into another, in seconds.
+    public static let crossfadeDuration = 0.2
+
     // MARK: Rows
     public static let avatarSize: CGFloat = 16
     /// Vertical padding inside a two-line pull request or issue row.

@@ -10,12 +10,8 @@ import SwiftUI
 struct IssuePage: View {
     let key: ItemKey
     let store: GitHubStore
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.isDemo) private var isDemo
     @Environment(\.openURL) private var openURL
-
-    /// True in the pane beside the lists, where the title row has room for the Open on GitHub button.
-    private var isDetailPane: Bool { sizeClass == .regular }
 
     var body: some View {
         Group {
@@ -37,8 +33,6 @@ struct IssuePage: View {
         }
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
         .refreshable { await Task { await refresh() }.value }
-        // In the detail pane the button is in the title row, so the page hides its navigation bar.
-        .toolbar(isDetailPane ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { OpenOnGitHub(url: issue.url) }
         }
@@ -50,15 +44,9 @@ struct IssuePage: View {
 
     private func header(_ issue: Issue) -> some View {
         VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-            HStack(alignment: .top, spacing: Theme.cardPadding) {
-                Text("\(Text(issue.title)) \(Text(verbatim: "#\(issue.number)").foregroundStyle(.secondary))")
-                    .font(Theme.Fonts.detailTitle)
-                    .textSelection(.enabled)
-                if isDetailPane {
-                    Spacer(minLength: 0)
-                    OpenOnGitHub(url: issue.url).font(Theme.Fonts.paneHeading)
-                }
-            }
+            Text("\(Text(issue.title)) \(Text(verbatim: "#\(issue.number)").foregroundStyle(.secondary))")
+                .font(Theme.Fonts.detailTitle)
+                .textSelection(.enabled)
 
             HStack(spacing: Theme.rowMetaSpacing) {
                 Text(key.repository.description).truncationMode(.middle)

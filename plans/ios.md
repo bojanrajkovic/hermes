@@ -499,7 +499,8 @@ graph LR
   the tab bar under the list, and the open item's page fills the rest of the
   screen.
   The open item's row is highlighted. The pane's rows leave out the line
-  counts.
+  counts. The user can hide the pane. See
+  [Hiding the list pane](#hiding-the-list-pane).
 
 `MainView` calls `TabPage.path` to compute the path of each tab's navigation
 stack. The path depends on the tab's open item, the screen's width, and
@@ -518,6 +519,51 @@ A page opens another item through the `openURL` action, with the item's
 requests, and a Search row for a number that isn't loaded all open an item
 with this link, so the app handles the item as it handles the target of any
 other link. See [Links](#links).
+
+### Hiding the list pane
+
+On a wide screen, a sidebar button hides or shows the list pane. The button is
+at the top left of the open item's page and of its changed files. While the
+pane is hidden, the tab bar is hidden too, and the page fills the screen.
+`ListPane.isHidden` decides whether the pane is hidden:
+
+| Selected tab | Window | Pane |
+|---|---|---|
+| Nothing open | Any shape | Shown, without a sidebar button |
+| An item or its files open | Portrait | Hidden, unless the user showed it |
+| An item or its files open | Landscape | Shown, unless the user hid it |
+
+A window is in portrait when it is taller than it is wide, whatever the
+device's orientation is.
+
+The app clears the user's choice when the window changes between portrait and
+landscape. In portrait, it also clears the choice when the user opens another
+item or the files, so the pane hides again. When the user selects a tab, the
+pane stays visible, even if that tab has an item open. The choice is lost when the app
+quits.
+
+The hidden pane stays in the view hierarchy, past the leading edge of the
+window. The tabs therefore keep their navigation stacks, their scroll
+positions, and the Inbox filter.
+
+The sidebar button is on the first page of the navigation stack. Pages pushed
+after the first, such as the checks or a whole file, have the Back button
+there instead.
+
+### Animations beside the list pane
+
+On a wide screen, `MainView` animates these changes:
+
+| Change | Animation | With Reduce Motion |
+|---|---|---|
+| The files open or close | The files slide in from the trailing edge over the item's page, and slide back out when they close | Crossfade |
+| Another item opens | Crossfade | Crossfade |
+| The list pane hides or shows | The page slides with the pane | None |
+
+Both slides use `Theme.pushSpring`, which matches the animation that a
+navigation stack uses to push a page. When the files open or close, the list
+pane pushes or pops the pull request's page at the same time, so the files and
+that page move together.
 
 ### Issues
 
@@ -587,9 +633,8 @@ graph TD
   by date. A thread is sorted by the date of its first comment, and a resolved
   thread starts collapsed. The timeline is read-only: the user replies to a
   thread from its line in the diff.
-- **The Open on GitHub button** opens the pull request in the browser. It is
-  in the navigation bar on a narrow screen. Beside the lists the page hides
-  the navigation bar, and the button is next to the title.
+- **The Open on GitHub button** is in the navigation bar. It opens the pull
+  request in the browser.
 
 The store polls GitHub for the pull request while the page is on screen,
 because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull
