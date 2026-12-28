@@ -14,12 +14,13 @@ extension GitHubStore {
 
     /// Loads the members of `pullRequest`'s stack from GitHub, for the iOS app's stack page.
     ///
-    /// The account's refresh keeps the members in its open list current. `loadStack` sends one
-    /// request for each other member, all at the same time. The other members are:
+    /// The account's refresh already reloads the members that are in its open list. `loadStack`
+    /// sends one request for each of the remaining members, all at the same time. The remaining
+    /// members are:
     ///
-    /// - a closed member;
-    /// - a merged member that the store doesn't have;
-    /// - every member of a stack that the account's lists don't have.
+    /// - the closed members;
+    /// - the merged members that the store doesn't have;
+    /// - the open members that aren't in the account's open list.
     public func loadStack(of pullRequest: PullRequest) async {
         guard let entry = pullRequest.stack else { return }
         let repository = pullRequest.repository

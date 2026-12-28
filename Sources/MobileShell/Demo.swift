@@ -53,11 +53,12 @@ enum Demo {
 
 #if DEBUG
 extension Demo {
-    /// Fills `viewer`'s lists with invented pull requests in two repositories, and every Inbox
-    /// filter lists at least one of them. Three form a stack with a fourth pull request, which
-    /// is merged. Each pull request's page has a description, comments, a review, two review
-    /// threads, commits, and checks. The threads and the viewed files use paths from
-    /// `Demo.diff`. One repository also has open issues, each with a description and comments.
+    /// Fills `viewer`'s lists with invented pull requests in two repositories. Every Inbox
+    /// filter lists at least one of the pull requests. Three of them form a stack with a fourth
+    /// pull request, which is merged. Each pull request's page has a description, comments, a
+    /// review, two review threads, commits, and checks. The threads and the viewed files use
+    /// paths from `Demo.diff`. One repository also has open issues, each with a description and
+    /// comments.
     @MainActor
     static func fill(_ store: GitHubStore, viewer: String) {
         let now = Date.now

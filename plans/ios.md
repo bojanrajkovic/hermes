@@ -552,7 +552,7 @@ graph TD
   many files the user has marked as viewed and the line counts. Checks shows
   how many checks passed, failed, or are still running. Stack shows the pull
   request's position in its stack, and only a stacked pull request has it.
-  `PullRequestRoute` lists the pages that Checks and Stack push, and
+  `PullRequestRoute` lists the pages that Checks and Stack push.
   [The stack page](#the-stack-page) describes `StackPage`. Files changed opens
   the changed files: see [Files and diff](#files-and-diff).
 - **The timeline** is `PullRequestTimeline`. It shows, in the order of the

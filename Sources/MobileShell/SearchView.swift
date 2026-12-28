@@ -107,14 +107,14 @@ struct SearchView: View {
             ContentUnavailableView(
                 "No Results", systemImage: "number",
                 description: Text(
-                    verbatim: "No loaded pull request or issue has the number \(number). Type a repository first, such as repo#\(number), to load it from GitHub."
+                    verbatim: "No loaded pull request or issue has the number \(number). To load a pull request or issue from GitHub, type its repository before the number, as in repo#\(number)."
                 )
             )
         case .reference(let name?, let number):
             ContentUnavailableView(
                 "No Results", systemImage: "book.closed",
                 description: Text(
-                    verbatim: "No repository of \(owner) matches \(name). Type the owner too, such as owner/\(name)#\(number)."
+                    verbatim: "None of \(owner)'s repositories match \(name). Type the owner too, as in owner/\(name)#\(number)."
                 )
             )
         case .link:

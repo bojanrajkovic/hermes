@@ -229,8 +229,9 @@ What is built and works, and what is known not to work or is unverified.
   A draft shows a Ready for Review button in place of the menu. The iOS app
   doesn't merge a stacked pull request. See [plans/ios.md](plans/ios.md#merging).
 - The Checks row opens the checks, grouped by workflow. A tap on a check opens
-  it on github.com. The Stack row opens the stack's pull requests, merged and
-  closed ones included, and a tap on one shows its page.
+  it on github.com. The Stack row opens a list of the stack's pull requests,
+  including the merged and closed pull requests. A tap on a pull request shows
+  its page.
 - The Files changed row opens a list of the pull request's changed files. Each
   file shows its kind of change, line counts, review comment count, pending
   comment count, and a circle that marks it as viewed on GitHub. A tap on a

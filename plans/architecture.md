@@ -55,7 +55,7 @@ The `Hermes` and `HermesUI` targets also import `GitHubKit` directly, and
 | `SessionsUI` | The embedded terminal and Claude Code session launching. |
 | `Hermes`     | Window, navigation, account picker, PR and issue lists, command palette, settings. |
 | `AccountsUI` | The iOS app's sign-in screens and account menu, and the model of who is signed in. |
-| `MobileShell` | The iOS app's window, tabs, lists, and Search, its pages for a pull request, an issue, a stack, the changed files, and a diff, and the code that decides what a link opens. It is the place features meet on iOS. |
+| `MobileShell` | The iOS app's window, tabs, lists, and Search. Its pages for a pull request, an issue, a stack, the changed files, and a diff. The code that decides what a link opens. `MobileShell` is where features meet on iOS. |
 
 A `*UI` target never imports another feature's `*UI` target, except
 `MarkdownUI` and `HermesUI`. The app target is the only place features meet.
