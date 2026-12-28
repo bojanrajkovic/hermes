@@ -2,6 +2,7 @@
 import AccountsUI
 import Foundation
 import GitHubKit
+import os
 import StateKit
 
 /// A debug build's launch switches. Launched with `HERMES_DEMO=1`, the app shows invented
@@ -85,6 +86,8 @@ extension Demo {
 extension Demo {
     /// Creates the app's `AccountsModel` as the launch switches say:
     /// - `HERMES_DEMO=1` signs in two invented users.
+    /// - `HERMES_TOKEN` signs in the user that the token belongs to, in memory, so the
+    ///   Keychain isn't read or written.
     /// - `HERMES_SCREEN=sign-in` starts a sign-in at launch.
     @MainActor
     static func accounts() -> AccountsModel {
@@ -92,6 +95,23 @@ extension Demo {
         let accounts: AccountsModel
         if isOn {
             accounts = AccountsModel(storage: MemoryStorage(demoUsers), defaults: UserDefaults(suiteName: "hermes-demo")!)
+        } else if let token = environment["HERMES_TOKEN"], !token.isEmpty {
+            let storage = MemoryStorage([])
+            accounts = AccountsModel(storage: storage)
+            Task {
+                // A token from `gh` has no refresh token and doesn't expire.
+                let pair = UserToken(
+                    accessToken: token, accessTokenExpiresAt: .distantFuture, refreshToken: "", refreshTokenExpiresAt: .distantFuture
+                )
+                do {
+                    let signIn = try await DeviceSignIn.signIn(with: pair)
+                    storage.save(signIn)
+                    accounts.show(signIn.login)
+                } catch {
+                    Logger(subsystem: "com.coderinserepeat.hermes", category: "sign-in")
+                        .error("HERMES_TOKEN didn't sign in: \(error, privacy: .public)")
+                }
+            }
         } else {
             accounts = AccountsModel()
         }
