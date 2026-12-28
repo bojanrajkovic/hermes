@@ -659,7 +659,8 @@ graph LR
 `ChangedFilesList` lists the files in the diff's order, without folders. A row
 shows the kind of change, the file's name and directory, the counts of added
 and deleted lines, how many review comments the file's diff has, and how many
-of the user's pending comments. The field above the list filters the files by
+of the user's pending comments. The row of a file at the repository's root
+omits the directory. The field above the list filters the files by
 path, and the subtitle shows the viewed count and the pull request's line
 counts. The Review button in the navigation bar opens the sheet that submits
 the review.

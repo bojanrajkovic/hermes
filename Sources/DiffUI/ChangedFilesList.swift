@@ -103,16 +103,20 @@ private struct FileRow: View {
                     .foregroundStyle(file.isViewed ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                HStack(spacing: Theme.rowMetaSpacing) {
-                    Text(verbatim: path.directory ?? "Repository root").lineLimit(1).truncationMode(.head)
-                    // In the narrow pane, the counts go on the second line, because they don't fit beside the name.
-                    if isInListPane {
-                        Text(verbatim: "·")
-                        counts
+                // `path.directory` is nil for a file at the repository's root. The file's row is one line, or two in the
+                // narrow pane, where the second line shows only the counts.
+                if path.directory != nil || isInListPane {
+                    HStack(spacing: Theme.rowMetaSpacing) {
+                        if let directory = path.directory {
+                            Text(verbatim: directory).lineLimit(1).truncationMode(.head)
+                            if isInListPane { Text(verbatim: "·") }
+                        }
+                        // In the narrow pane, the counts go on the second line, because they don't fit beside the name.
+                        if isInListPane { counts }
                     }
+                    .font(Theme.Fonts.rowMeta)
+                    .foregroundStyle(.secondary)
                 }
-                .font(Theme.Fonts.rowMeta)
-                .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             if commentCount > 0 { CommentCount(count: commentCount, hasNew: hasNewComments) }
