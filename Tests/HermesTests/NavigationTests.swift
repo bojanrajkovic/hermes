@@ -6,24 +6,6 @@ import TestSupport
 import Testing
 @testable import Hermes
 
-@Suite struct TimelineTests {
-    @Test func mergesCommentsAndReviewsByDateAndDropsEmptyOnes() {
-        func date(_ offset: TimeInterval) -> Date { Date(timeIntervalSince1970: offset) }
-        let detail = PullRequestDetail(
-            id: "PR", body: "",
-            comments: [Comment(id: "c1", databaseID: 1, author: user("alice"), body: "First", createdAt: date(10))],
-            reviews: [
-                Review(id: "r1", author: user("bob"), state: .approved, body: "", submittedAt: date(30)),
-                Review(id: "r2", author: user("bob"), state: .commented, body: "", submittedAt: date(5)),
-                Review(id: "r3", author: user("bob"), state: .commented, body: "A summary", submittedAt: date(20)),
-                Review(id: "r4", author: user("bojan"), state: .pending, body: "Draft", submittedAt: nil),
-            ],
-            requestedReviewers: [], commits: [], reviewThreads: []
-        )
-        #expect(timeline(of: detail).map(\.id) == ["c1", "r3", "r1"])
-    }
-}
-
 @Suite struct SharedViewLogicTests {
     @Test(arguments: [
         (30.0, "now"), (5 * 60, "5m"), (3 * 3600, "3h"), (2 * 86400, "2d"), (20 * 86400, "2w"),

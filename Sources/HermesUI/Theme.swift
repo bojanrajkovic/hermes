@@ -54,6 +54,8 @@ public enum Theme {
     public static let detailInset: CGFloat = 20
     public static let cardCornerRadius: CGFloat = 8
     public static let cardPadding: CGFloat = 12
+    /// The fill behind a card's header line, such as "octocat commented 2 hours ago".
+    public static var cardHeaderFill: some ShapeStyle { .quaternary.opacity(0.5) }
     /// Width cap for a conversation: wider than prose, for code blocks and tables.
     public static let conversationMaxWidth: CGFloat = 860
     /// A comment editor's box: the inset around its text and the box's corner radius.
@@ -109,6 +111,17 @@ public enum Theme {
         public static let paneHeading = Font.headline
         /// Branch names and commit SHAs.
         public static let code = Font.callout.monospaced()
+        /// A branch name in a chip beside the badges, and a file path in a card's header. iOS's
+        /// callout font is much larger than its badge text, so the chip uses the footnote font on iOS.
+        #if os(macOS)
+        public static let chip = code
+        #else
+        public static let chip = Font.footnote.monospaced()
+        #endif
+        /// The line under the title and a card's header line on the iOS pull request page.
+        public static let pageMeta = Font.footnote
+        /// The summary at the trailing edge of a row on the iOS pull request page.
+        public static let rowSummary = Font.subheadline
         /// The code that a user copies to GitHub at sign-in.
         public static let signInCode = Font.largeTitle.monospaced().weight(.semibold)
     }

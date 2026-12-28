@@ -104,6 +104,21 @@ public enum DeepLink: Sendable, Hashable {
         return Int(fragment.dropFirst(prefix.count))
     }
 
+    /// Converts a github.com link to the `hermes://` link that opens the same page in Hermes.
+    /// The result has the same path and fragment, and drops the query. Returns nil when `url`
+    /// isn't a github.com link, or when `init(url:)` can't parse the result.
+    public static func appURL(forGitHub url: URL) -> URL? {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              ["http", "https"].contains(parts.scheme?.lowercased()), parts.host?.lowercased() == "github.com"
+        else { return nil }
+        // The path starts with a slash, so the owner becomes the URL's host.
+        let fragment = parts.percentEncodedFragment.map { "#\($0)" } ?? ""
+        guard let appURL = URL(string: "hermes:/\(parts.percentEncodedPath)\(fragment)"), DeepLink(url: appURL) != nil else {
+            return nil
+        }
+        return appURL
+    }
+
     /// The hash GitHub names a file by in a `#diff-<hash>` anchor: the SHA-256 of its path, in hex.
     public static func pathHash(_ path: String) -> String {
         SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()

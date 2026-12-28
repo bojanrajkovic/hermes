@@ -1,4 +1,3 @@
-#if os(macOS)
 import GitHubKit
 import HermesUI
 import SwiftUI
@@ -72,6 +71,7 @@ extension TimingText {
     }
 }
 
+#if os(macOS)
 /// The checks grouped by workflow, with a selection.
 struct CheckListView: View {
     let groups: [CheckGroup]
@@ -119,6 +119,7 @@ struct CheckMenu: View {
         }
     }
 }
+#endif
 
 /// A check in the full list: glyph, name over the reporting app, and timing.
 struct CheckRow: View {
@@ -148,6 +149,7 @@ struct CheckRow: View {
     }
 }
 
+#if os(macOS)
 /// The bar under the list: the rollup and a refresh button. While the latest
 /// refresh has failed, the reason replaces the rollup, which may be out of date.
 struct CheckListFooter: View {
@@ -240,6 +242,7 @@ struct AwaitingApprovalRow: View {
         }
     }
 }
+#endif
 
 /// Shows a workflow run that GitHub could not start, with a button that opens the run's page,
 /// where GitHub shows the reason.
@@ -283,6 +286,7 @@ struct RefreshErrorLabel: View {
     }
 }
 
+#if os(macOS)
 /// The compact list for an overview page: a rollup line, then one line per
 /// check with failed checks first.
 struct CheckSummaryList: View {

@@ -43,6 +43,28 @@ import Testing
         #expect(link("hermes://octo/app/pull/12#top") == .pullRequest(repo, number: 12, target: nil))
     }
 
+    @Test func aGitHubLinkBecomesAHermesLink() {
+        func appURL(_ string: String) -> String? { DeepLink.appURL(forGitHub: URL(string: string)!)?.absoluteString }
+
+        #expect(appURL("https://github.com/octo/app/pull/12") == "hermes://octo/app/pull/12")
+        #expect(appURL("https://GitHub.com/octo/app/pull/12/files?diff=split#diff-\(hash)R45")
+            == "hermes://octo/app/pull/12/files#diff-\(hash)R45")
+        #expect(appURL("http://github.com/octo/app") == "hermes://octo/app")
+        // `DeepLink` parses the result to the same value as the github.com link.
+        #expect(link("hermes://octo/app/issues/5#issuecomment-123")
+            == DeepLink.appURL(forGitHub: URL(string: "https://github.com/octo/app/issues/5#issuecomment-123")!).flatMap(DeepLink.init))
+    }
+
+    @Test func returnsNilForOtherPages() {
+        func appURL(_ string: String) -> URL? { DeepLink.appURL(forGitHub: URL(string: string)!) }
+
+        #expect(appURL("https://github.com/") == nil)
+        #expect(appURL("https://github.com/octo") == nil)
+        #expect(appURL("https://github.com/octo/app/actions/runs/1") == nil)
+        #expect(appURL("https://example.com/octo/app/pull/12") == nil)
+        #expect(appURL("hermes://octo/app/pull/12") == nil)
+    }
+
     @Test func aPathHashIsTheSHA256OfThePath() {
         #expect(DeepLink.pathHash("a") == "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb")
     }

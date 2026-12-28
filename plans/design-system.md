@@ -30,6 +30,9 @@ and every `*UI` target except `MarkdownUI` depend on it.
 | `tableCell` | `.body` | A check's name in the checks list. |
 | `body` | `.body` | Body text in the session launch sheet. |
 | `code` | `.callout` monospaced | Branch names and commit SHAs. |
+| `chip` | `code` on macOS, `.footnote` monospaced on iOS | A branch name beside the badges, and a review thread's file path on iOS. iOS's callout font is much larger than its badge text, so the chip uses the footnote font there. |
+| `rowSummary` | `.subheadline` | The summary at the trailing edge of a row on the iOS pull request page. |
+| `pageMeta` | `.footnote` | The line under the title and a card's header line on the iOS pull request page. |
 | `rowMeta` | `.caption` | A row's second line: number, author, counts, age. |
 | `meta` | `.caption` | Timestamps, counts, and footers outside list rows. |
 | `badge` | `.caption` medium | `Badge` and `LabelChip` text. |
@@ -97,6 +100,8 @@ prose column, to fit code blocks and tables.
 | `RelativeTime` | A compact age such as `5m` or `17h`. |
 | `PullRequestRow` | A pull request in a list: its checks, title, and age, then the author, number, attention reason, and line counts. |
 | `StackRow` | A stack's row above its pull requests: the size, the base branch, and each pull request's checks. |
+| `PullRequestBadges` | The badges of a pull request's header: its state, its branches as `BranchChips`, the review decision, and whether it can merge. `body` returns sibling views, and the parent view lays them out. |
+| `FlowLayout` | A layout that puts views in a row and starts a new row when the next view doesn't fit. The iOS pull request page wraps its badges with it. |
 | `FindField` | The search part of a find bar: a field, "3 of 12", and previous and next buttons on ⇧⌘G and ⌘G. The log viewer and the diff use it. |
 | `mainAction(isDisabled:)` | A modifier for a form's main button: prominent while it can be pressed, an ordinary disabled button otherwise, so a disabled one doesn't read as the thing to press. |
 | `commentEditor(placeholder:isEmpty:)` | A modifier for a comment's `TextEditor`: inset body text in a bordered box, with a placeholder while empty. The review summary, the line comment composer, and the conversation's comment box use it. |

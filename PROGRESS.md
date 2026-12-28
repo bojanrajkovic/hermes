@@ -213,8 +213,15 @@ What is built and works, and what is known not to work or is unverified.
   one of the user's organizations. The app saves the selection for the next launch.
 - The app saves the lists when it goes to the background, and shows them at
   the next launch before GitHub responds.
-- A tap on a pull request opens a placeholder with its title and number. On
-  an unfolded phone or an iPad, the lists are in a pane beside the placeholder.
+- A tap on a pull request opens its page. The page shows the title, author,
+  and badges. Under them are rows for the changed files, the checks, and the
+  stack, then the description and a read-only timeline with review threads.
+  On an unfolded phone or an iPad, the lists are in a pane beside the page.
+- The Checks row opens the checks, grouped by workflow. A tap on a check opens
+  it on github.com. The Files changed and Stack rows open placeholders.
+- The app opens `hermes://` links, and a link in a comment that points to a
+  pull request. "Open in Hermes" in the share sheet opens a github.com link in
+  the app. See [plans/ios.md](plans/ios.md#links).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.
 
@@ -259,6 +266,16 @@ What is built and works, and what is known not to work or is unverified.
   them were checked in the simulator, with invented pull requests and with
   lists that a debug build loaded from GitHub using `HERMES_TOKEN`. Nobody has
   used them on a phone or an iPad.
+- **Review threads and polling on the iOS pull request page.** The page was
+  checked with invented data. A debug build also loaded a pull request's
+  header, description, comments, and checks from GitHub using `HERMES_TOKEN`.
+  Nobody has loaded review threads from GitHub, or watched the page poll.
+- **Links to an issue or a stack on iOS.** The app loads both from GitHub
+  first, so they can't be checked with invented data. A pull request link, a
+  repository link, a link in a comment, and the share extension were checked
+  in the simulator.
+- **The share extension on a device.** It was checked in the simulator. It
+  opens the app in a way that Apple doesn't document.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
   the device from the command line. The screens were checked on its folded
   display and on an iPad.

@@ -18,14 +18,22 @@ enum AppTab: Hashable {
 struct MainView: View {
     private let accounts: AccountsModel
     @Bindable private var user: UserModel
+    /// A link that another app asked Hermes to open. The view follows it, then clears it.
+    @Binding private var link: URL?
     @State private var tab: AppTab
+    /// The navigation path of the Repositories tab. It is empty while the tab shows its list of
+    /// repositories, and otherwise contains the repository whose pull requests the tab shows.
+    @State private var repositoryPath: [RepositoryRef] = []
+    /// Why a link couldn't open.
+    @State private var linkError: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var store: GitHubStore { user.github }
 
-    init(accounts: AccountsModel, user: UserModel) {
+    init(accounts: AccountsModel, user: UserModel, link: Binding<URL?>) {
         self.accounts = accounts
         self.user = user
+        _link = link
         var tab = AppTab.inbox
         #if DEBUG
         if ProcessInfo.processInfo.environment["HERMES_SCREEN"] == "repositories" { tab = .repositories }
@@ -48,12 +56,30 @@ struct MainView: View {
                 Divider().ignoresSafeArea()
                 NavigationStack {
                     if let key = user.open[tab] {
-                        PullRequestPlaceholder(key: key, store: store)
+                        PullRequestPage(key: key, store: store)
                     } else {
                         ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
                     }
                 }
+                // When the open pull request changes, the stack resets to the new pull request's overview.
+                .id(user.open[tab])
             }
+        }
+        .environment(\.isDemo, Demo.isOn)
+        // A link in a comment opens in the app when the app has a page for the link's target.
+        .environment(\.openURL, OpenURLAction { url in
+            follow(url)
+            return .handled
+        })
+        .onChange(of: link, initial: true) { followIncomingLink() }
+        .onChange(of: store.lists(of: user.owner).hasLoaded) { followIncomingLink() }
+        // A change of owner rebuilds the tabs. The Repositories tab's path is stored outside the
+        // tabs, so `onChange` empties it.
+        .onChange(of: user.owner) { repositoryPath = [] }
+        .alert("Couldn't Open the Link", isPresented: Binding { linkError != nil } set: { if !$0 { linkError = nil } }) {
+            Button("OK") {}
+        } message: {
+            Text(linkError ?? "")
         }
     }
 
@@ -70,7 +96,8 @@ struct MainView: View {
                 }
             }
             Tab("Repositories", systemImage: "book.closed", value: .repositories) {
-                NavigationStack {
+                // The path is a binding so that a link can push a repository's list too.
+                NavigationStack(path: $repositoryPath) {
                     RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
                 }
             }
@@ -82,6 +109,78 @@ struct MainView: View {
         }
     }
 
+    // MARK: Links
+
+    /// Follows the link that another app opened, then clears it.
+    private func followIncomingLink() {
+        guard let url = link else { return }
+        // The app follows a repository link after the lists load, because the lists determine
+        // whether the Repositories tab shows the repository.
+        if case .repository = DeepLink(url: url), !store.lists(of: user.owner).hasLoaded { return }
+        link = nil
+        follow(url)
+    }
+
+    /// Opens the target of `url` in the app, on the tab and page that show it, or in the browser
+    /// when the app can't show it.
+    private func follow(_ url: URL) {
+        switch LinkRoute(url: url, open: user.open[tab], lists: { store.lists(of: user.owner).repositories.contains($0) }) {
+        case .pullRequest(let key):
+            if store.pullRequest(key) == nil { Task { await resolve(key) } } else { show(key) }
+        case .repository(let repository):
+            tab = .repositories
+            // Closes the pull request that the tab had open, so the repository's list shows.
+            user.open[.repositories] = nil
+            repositoryPath = [repository]
+        case .stack(let repository, let number):
+            Task { await showStack(number, in: repository) }
+        case .browser(let page):
+            // Opens the route's page instead of `url`, because iOS would send a `hermes://` link back to the app.
+            UIApplication.shared.open(page)
+        case .unreadable:
+            linkError = "Hermes can't open \(url.absoluteString)."
+        }
+    }
+
+    /// Opens a pull request's page in the current tab, or in the Inbox when the current tab
+    /// can't push a page.
+    private func show(_ key: ItemKey) {
+        // Only a list of pull requests pushes a page, and the Repositories tab starts on its repositories.
+        if tab == .search || (tab == .repositories && repositoryPath.isEmpty) { tab = .inbox }
+        user.open[tab] = key
+    }
+
+    /// Fetches the item for `key` from GitHub. Opens a pull request's page in the app, and opens
+    /// an issue in the browser.
+    private func resolve(_ key: ItemKey) async {
+        do {
+            let item = try await store.client.item(key)
+            switch item {
+            case .pullRequest(let pullRequest):
+                // Stores the pull request under the key that GitHub returned, because a link can write
+                // the repository's name in a different letter case.
+                store.store(item, for: pullRequest.key)
+                show(pullRequest.key)
+            case .issue(let issue):
+                await UIApplication.shared.open(issue.url)
+            }
+        } catch {
+            linkError = "Couldn't load \(key): \(describe(error))"
+        }
+    }
+
+    /// Opens the bottom pull request of a stack.
+    private func showStack(_ number: Int, in repository: RepositoryRef) async {
+        do {
+            guard let bottom = try await store.client.stackPullRequests(repository: repository, number: number).first else {
+                linkError = "Stack \(number) in \(repository) has no pull requests."
+                return
+            }
+            show(ItemKey(repository: repository, number: bottom))
+        } catch {
+            linkError = "Couldn't open stack \(number) in \(repository): \(describe(error))"
+        }
+    }
 }
 
 extension View {
@@ -102,24 +201,9 @@ private struct PushesOpenPullRequest: ViewModifier {
 
     func body(content: Content) -> some View {
         content.navigationDestination(item: isListPane ? .constant(nil) : $open) { key in
-            PullRequestPlaceholder(key: key, store: store)
+            // When the open pull request changes, the page drops the page that a row pushed.
+            PullRequestPage(key: key, store: store).id(key)
         }
-    }
-}
-
-/// A pull request's title and number. It stands in for the pull request page.
-private struct PullRequestPlaceholder: View {
-    let key: ItemKey
-    let store: GitHubStore
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(store.pullRequest(key)?.title ?? "Pull Request", systemImage: "arrow.triangle.pull")
-        } description: {
-            Text(verbatim: "\(key.repository.name)#\(key.number)")
-        }
-        .navigationTitle(Text(verbatim: "#\(key.number)"))
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

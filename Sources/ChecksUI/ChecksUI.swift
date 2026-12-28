@@ -1,9 +1,9 @@
-#if os(macOS)
 import GitHubKit
 import HermesUI
 import StateKit
 import SwiftUI
 
+#if os(macOS)
 /// The CI checks of one commit: a list of checks grouped by workflow, and the
 /// selected check's log, steps, or summary beside it.
 ///
@@ -176,6 +176,7 @@ private struct RunsWithoutJobs: View {
         }
     }
 }
+#endif
 
 extension CommitChecks {
     var hasRunsWithoutJobs: Bool { !awaitingApproval.isEmpty || !failedToStart.isEmpty }
@@ -188,6 +189,7 @@ extension CommitChecks {
     }
 }
 
+#if os(macOS)
 /// Approves workflow runs that wait for a maintainer, then reloads the commit's checks so the
 /// runs' jobs show. The reload runs after a refusal too, so the list shows what still waits.
 ///
@@ -209,10 +211,11 @@ private func approve(_ runs: [CheckRun.Workflow], on commit: CommitKey, in store
     await store.loadChecks(commit)
     if let refusal, store.checks[commit]?.awaitingApproval.isEmpty != true { throw refusal }
 }
+#endif
 
 /// Shows `content` once the checks have loaded and there are some; otherwise
 /// a loading, error, or empty state.
-private struct ChecksLoadingView<Content: View>: View {
+struct ChecksLoadingView<Content: View>: View {
     let state: CommitChecks?
     /// True when the commit has neither reported checks nor missing required checks.
     let isEmpty: Bool
@@ -269,4 +272,3 @@ private struct ChecksLoadingView<Content: View>: View {
         }
     }
 }
-#endif

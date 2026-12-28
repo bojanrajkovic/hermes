@@ -8,38 +8,6 @@ import SessionsUI
 import StateKit
 import SwiftUI
 
-/// One entry in a pull request's activity: a comment or a submitted review.
-struct TimelineEntry: Identifiable, Hashable {
-    enum Kind: Hashable {
-        case comment
-        case review(Review.State)
-    }
-
-    let id: String
-    let author: User?
-    let date: Date?
-    let kind: Kind
-    let body: String
-}
-
-/// A pull request's comments and reviews in the order they happened.
-///
-/// Pending reviews are left out, and so are reviews that only carry line
-/// comments: they have no summary to show, and their comments are in the diff.
-func timeline(of detail: PullRequestDetail) -> [TimelineEntry] {
-    let comments = detail.comments.map {
-        TimelineEntry(id: $0.id, author: $0.author, date: $0.createdAt, kind: .comment, body: $0.body)
-    }
-    let reviews = detail.reviews.compactMap { review -> TimelineEntry? in
-        if review.state == .pending { return nil }
-        if review.state == .commented, review.body.isEmpty { return nil }
-        return TimelineEntry(
-            id: review.id, author: review.author, date: review.submittedAt, kind: .review(review.state), body: review.body
-        )
-    }
-    return (comments + reviews).sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
-}
-
 // MARK: Detail
 
 struct PullRequestDetailView: View {
@@ -153,19 +121,7 @@ struct PullRequestHeader: View {
             .foregroundStyle(.secondary)
 
             HStack(spacing: 8) {
-                state
-                BranchChips(head: pullRequest.headRefName, base: pullRequest.baseRefName)
-                if let decision = pullRequest.reviewDecision {
-                    Badge(decision.label, systemImage: decision.symbol, tint: decision.tint)
-                }
-                switch pullRequest.mergeable {
-                case .conflicting: Badge("Conflicts", systemImage: "exclamationmark.triangle.fill", tint: .orange)
-                case .mergeable: Badge("No conflicts", systemImage: "arrow.triangle.merge")
-                case .unknown: EmptyView()
-                }
-                if let method = pullRequest.autoMergeMethod {
-                    Badge("Auto-merge: \(method.shortTitle)", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90", tint: .green)
-                }
+                PullRequestBadges(pullRequest: pullRequest)
                 Button {
                     model.pullRequestTab = .checks
                 } label: {
@@ -191,50 +147,6 @@ struct PullRequestHeader: View {
                 .labelsHidden()
             }
         }
-    }
-
-    @ViewBuilder
-    private var state: some View {
-        switch model.closedState(of: pullRequest.key) {
-        case .merged: Badge("Merged", systemImage: "arrow.triangle.merge", tint: .purple)
-        case .closed: Badge("Closed", systemImage: "xmark.circle", tint: .red)
-        case .open, nil:
-            if pullRequest.isDraft {
-                Badge("Draft", systemImage: "pencil.line")
-            } else {
-                Badge("Open", systemImage: "arrow.triangle.pull", tint: .green)
-            }
-        }
-    }
-}
-
-/// `head → base`, with long branch names truncated in the middle.
-struct BranchChips: View {
-    let head: String
-    let base: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            chip(head)
-            Image(systemName: "arrow.right")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("into")
-            chip(base)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func chip(_ name: String) -> some View {
-        Text(name)
-            .font(Theme.Fonts.code)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.badgeCornerRadius))
-            .help(name)
-            .textSelection(.enabled)
     }
 }
 
@@ -619,25 +531,6 @@ struct ConversationView: View {
     }
 }
 
-extension TimelineEntry.Kind {
-    var verb: String {
-        switch self {
-        case .comment, .review(.commented), .review(.pending): "commented"
-        case .review(.approved): "approved these changes"
-        case .review(.changesRequested): "requested changes"
-        case .review(.dismissed): "left a review that was dismissed"
-        }
-    }
-
-    var badge: (symbol: String, tint: Color)? {
-        switch self {
-        case .review(.approved): ("person.fill.checkmark", .green)
-        case .review(.changesRequested): ("person.fill.xmark", .red)
-        default: nil
-        }
-    }
-}
-
 /// Scrolls to the comment a link named (`WindowModel.commentToShow`) once the
 /// comments are loaded. Each comment's view must have its node ID as its `id`.
 struct ScrollsToLinkedComment: ViewModifier {
@@ -699,7 +592,7 @@ struct CommentCard: View {
             .font(.callout)
             .padding(.horizontal, Theme.cardPadding)
             .padding(.vertical, 8)
-            .background(.quaternary.opacity(0.5))
+            .background(Theme.cardHeaderFill)
 
             if markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if badge == nil {

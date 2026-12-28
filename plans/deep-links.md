@@ -134,6 +134,13 @@ switches to that account first. Any other owner opens in the current account,
 loaded from GitHub the way ⌘K loads an item outside the lists. A link that
 arrives while Hermes starts waits for the accounts to load.
 
+## iPhone and iPad
+
+The iOS app opens the same links, and its share extension turns a github.com
+link into a `hermes://` link. The app shows a pull request's overview and
+ignores the link's comment, file, or line. It opens an issue in the browser.
+[ios.md](ios.md#links) lists what each link does.
+
 ## How it works
 
 ```mermaid

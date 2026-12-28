@@ -1,0 +1,216 @@
+#if os(iOS)
+import ChecksUI
+import GitHubKit
+import HermesUI
+import StateKit
+import SwiftUI
+
+/// The pages that a row of the pull request page opens.
+enum PullRequestRoute: Hashable {
+    case files, checks, stack
+}
+
+/// A pull request's overview: its title and badges, the rows that open its files, checks, and
+/// stack, then its description and timeline. It reads everything it shows from the store.
+struct PullRequestPage: View {
+    let key: ItemKey
+    let store: GitHubStore
+    /// The page that a row pushed.
+    @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : nil
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.isDemo) private var isDemo
+
+    /// True in the pane beside the lists, where the title row has room for the Open on GitHub button.
+    private var isDetailPane: Bool { sizeClass == .regular }
+
+    var body: some View {
+        Group {
+            // The store contains every pull request that the user opens from a list or a link.
+            if let pullRequest = store.pullRequest(key) { page(pullRequest) }
+        }
+        .showing(.pullRequest(key), in: store)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $pushed) { route in
+            if let pullRequest = store.pullRequest(key) {
+                switch route {
+                case .files:
+                    FilesChangedPage(pullRequest: pullRequest, store: store)
+                case .checks:
+                    ChecksList(
+                        repository: key.repository, commitOID: pullRequest.headOID,
+                        requiredChecks: store.requiredChecks(of: pullRequest), store: store
+                    )
+                case .stack:
+                    StackPage(pullRequest: pullRequest, store: store)
+                }
+            }
+        }
+    }
+
+    private func page(_ pullRequest: PullRequest) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.cardPadding) {
+                header(pullRequest)
+                rows(pullRequest)
+                PullRequestTimeline(pullRequest: pullRequest, store: store)
+            }
+            .padding()
+            .frame(maxWidth: Theme.conversationMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(Demo.screen == "timeline" ? .bottom : .top)
+        // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
+        .refreshable { await Task { await refresh() }.value }
+        // In the detail pane the button is in the title row, so the root page hides its navigation bar.
+        .toolbar(isDetailPane ? .hidden : .visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { OpenOnGitHub(url: pullRequest.url) }
+        }
+    }
+
+    private func header(_ pullRequest: PullRequest) -> some View {
+        VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
+            HStack(alignment: .top, spacing: Theme.cardPadding) {
+                Text("\(Text(pullRequest.title)) \(Text(verbatim: "#\(pullRequest.number)").foregroundStyle(.secondary))")
+                    .font(Theme.Fonts.detailTitle)
+                    .textSelection(.enabled)
+                if isDetailPane {
+                    Spacer(minLength: 0)
+                    OpenOnGitHub(url: pullRequest.url).font(Theme.Fonts.paneHeading)
+                }
+            }
+
+            HStack(spacing: Theme.rowMetaSpacing) {
+                Text(pullRequest.repository.description).truncationMode(.middle)
+                Text(verbatim: "·")
+                AvatarView(url: pullRequest.author?.avatarURL)
+                Text(pullRequest.author?.login ?? "ghost")
+                Text(verbatim: "·")
+                TimelineView(.periodic(from: .now, by: 60)) { _ in
+                    Text("updated \(pullRequest.updatedAt.formatted(.relative(presentation: .named, unitsStyle: .narrow)))")
+                }
+                .layoutPriority(1)
+            }
+            .lineLimit(1)
+            .font(Theme.Fonts.pageMeta)
+            .foregroundStyle(.secondary)
+
+            FlowLayout(spacing: Theme.rowMetaSpacing) {
+                PullRequestBadges(pullRequest: pullRequest)
+                let checks = StatusKind(pullRequest.checkState)
+                Badge(checks.label, systemImage: checks.symbol, tint: checks.tint)
+            }
+        }
+    }
+
+    private func rows(_ pullRequest: PullRequest) -> some View {
+        VStack(spacing: 0) {
+            row("Files changed", opens: .files) {
+                let counts = DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions)
+                // A row that can't fit the viewed count shows only the additions and deletions.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.rowGlyphSpacing) {
+                        if let viewed = store.viewedPaths(of: key) {
+                            Text("\(viewed.count) of \(pullRequest.changedFileCount) viewed")
+                        }
+                        counts
+                    }
+                    counts
+                }
+            }
+            Divider().padding(.leading, Theme.cardPadding)
+            row("Checks", opens: .checks) {
+                ChecksCount(
+                    repository: key.repository, commitOID: pullRequest.headOID,
+                    requiredChecks: store.requiredChecks(of: pullRequest), store: store
+                )
+            }
+            if let stack = pullRequest.stack {
+                Divider().padding(.leading, Theme.cardPadding)
+                row("Stack \(stack.position) of \(stack.size)", opens: .stack) {
+                    Text(verbatim: "→ \(stack.baseRefName)").truncationMode(.middle)
+                }
+            }
+        }
+        .card()
+    }
+
+    private func row(
+        _ title: String, opens route: PullRequestRoute, @ViewBuilder summary: () -> some View
+    ) -> some View {
+        Button {
+            pushed = route
+        } label: {
+            HStack(spacing: Theme.rowGlyphSpacing) {
+                // The title always shows in full, so in a narrow row the summary truncates or shows fewer values.
+                Text(title).font(Theme.Fonts.rowTitle).fixedSize()
+                Spacer(minLength: Theme.rowGlyphSpacing)
+                HStack(spacing: Theme.rowGlyphSpacing) { summary() }
+                    .font(Theme.Fonts.rowSummary)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(Theme.Fonts.pageMeta.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(Theme.cardPadding)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func refresh() async {
+        if isDemo { return }
+        await store.refetch(key)
+        await store.loadDetail(key)
+        if let head = store.pullRequest(key)?.headOID {
+            await store.loadChecks(CommitKey(repository: key.repository, oid: head))
+        }
+    }
+}
+
+/// Opens the pull request's page on github.com.
+private struct OpenOnGitHub: View {
+    let url: URL
+
+    var body: some View {
+        // Calls `UIApplication.open` instead of `openURL`, because the app's `openURL` action opens a
+        // pull request link in the app.
+        Button("Open on GitHub", systemImage: "arrow.up.forward.square") { UIApplication.shared.open(url) }
+            .labelStyle(.iconOnly)
+    }
+}
+
+/// The page that the Files changed row opens. It will list the pull request's changed files.
+struct FilesChangedPage: View {
+    let pullRequest: PullRequest
+    let store: GitHubStore
+
+    var body: some View {
+        ContentUnavailableView(
+            "Files Changed", systemImage: "doc.on.doc", description: Text("This build can't show a diff yet.")
+        )
+    }
+}
+
+/// The page that the Stack row opens. It will list the pull requests of the stack.
+struct StackPage: View {
+    let pullRequest: PullRequest
+    let store: GitHubStore
+
+    var body: some View {
+        ContentUnavailableView(
+            "Stack", systemImage: "square.stack.3d.up", description: Text("This build can't show a stack yet.")
+        )
+    }
+}
+
+extension View {
+    /// Clips the view to a rounded rectangle and draws a hairline border around it.
+    func card() -> some View {
+        clipShape(RoundedRectangle(cornerRadius: Theme.cardCornerRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardCornerRadius).strokeBorder(.separator))
+    }
+}
+#endif
