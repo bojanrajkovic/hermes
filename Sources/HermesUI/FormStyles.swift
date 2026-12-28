@@ -13,6 +13,7 @@ extension View {
         }
     }
 
+    #if os(macOS)
     /// Styles a `TextEditor` for writing a comment: body text inset in a bordered box, with
     /// `placeholder` shown while `isEmpty`. Give the result its frame: the editor fills it.
     public func commentEditor(placeholder: String? = nil, isEmpty: Bool = false) -> some View {
@@ -32,4 +33,5 @@ extension View {
                 }
             }
     }
+    #endif
 }

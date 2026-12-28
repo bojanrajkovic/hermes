@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// A find bar's search field, match count, and previous and next buttons. ⌘G and ⇧⌘G step through the matches, and Return moves to the next one.
@@ -68,3 +69,4 @@ public struct FindField: View {
         return "\((current ?? 0) + 1) of \(matchCount)"
     }
 }
+#endif
