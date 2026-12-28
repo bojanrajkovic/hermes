@@ -19,8 +19,19 @@ struct InboxView: View {
         let list = filter.list(pullRequests, viewer: login, attention: attention, now: now, showingAllBots: false)
 
         List {
-            RefreshError(store: store, login: login)
-            PullRequestRows(groups: list.groups, open: $open, reasons: list.reasons, showsRepository: true)
+            // The chips are the list's pinned header, not a bar above the list. A scroll view in
+            // a bar insets its content by the navigation bar's safe area, which pushes the chips
+            // out of the bar.
+            Section {
+                RefreshError(store: store, login: login)
+                PullRequestRows(groups: list.groups, open: $open, reasons: list.reasons, showsRepository: true)
+            } header: {
+                FilterChips(selection: $filter) { filter in
+                    pullRequests.count {
+                        filter.matches($0, viewer: login, attention: attention, now: now, showingAllBots: false)
+                    }
+                }
+            }
         }
         .listStyle(.plain)
         .overlay {
@@ -28,13 +39,6 @@ struct InboxView: View {
                 ContentUnavailableView(
                     "No Pull Requests", systemImage: filter.symbol, description: Text(filter.emptyDescription)
                 )
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            FilterChips(selection: $filter) { filter in
-                pullRequests.count {
-                    filter.matches($0, viewer: login, attention: attention, now: now, showingAllBots: false)
-                }
             }
         }
         .navigationTitle("Inbox")
@@ -61,7 +65,8 @@ private struct FilterChips: View {
                     if filter == selection {
                         chip.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
                     } else {
-                        chip.buttonStyle(.bordered).foregroundStyle(.primary)
+                        // A list header dims `.primary`, so the label color is named outright.
+                        chip.buttonStyle(.bordered).foregroundStyle(Color(.label))
                     }
                 }
             }
@@ -70,7 +75,11 @@ private struct FilterChips: View {
             .padding(.vertical, Theme.rowGlyphSpacing)
         }
         .scrollIndicators(.hidden)
-        .background(.bar, ignoresSafeAreaEdges: [])
+        .font(.body)
+        .textCase(nil)
+        // Rows scroll under the pinned header, so its background hides them.
+        .background(Color(.systemBackground))
+        .listRowInsets(EdgeInsets())
     }
 }
 #endif
