@@ -57,7 +57,7 @@ struct IssueRows: View {
                 if list.error == nil, !isDemo { Task { await store.loadMoreIssues(of: repository) } }
             }
         } else if let total, total > 0 {
-            Text("All \(total) issues loaded")
+            Text(total == 1 ? "1 issue loaded" : "All \(total) issues loaded")
                 .font(Theme.Fonts.rowMeta)
                 .foregroundStyle(.tertiary)
         }
