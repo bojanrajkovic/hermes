@@ -223,17 +223,29 @@ What is built and works, and what is known not to work or is unverified.
   and badges. Under them are rows for the changed files, the checks, and the
   stack, then the description and a read-only timeline with review threads.
   On an unfolded phone or an iPad, the lists are in a pane beside the page.
+- An open pull request's page has a Review button and a Merge menu. The menu
+  offers the merge methods that the repository allows, merging past unmet
+  requirements, and auto-merge. The app asks for confirmation before a merge.
+  A draft shows a Ready for Review button in place of the menu. The iOS app
+  doesn't merge a stacked pull request. See [plans/ios.md](plans/ios.md#merging).
 - The Checks row opens the checks, grouped by workflow. A tap on a check opens
   it on github.com. The Stack row opens the stack's pull requests, merged and
   closed ones included, and a tap on one shows its page.
 - The Files changed row opens a list of the pull request's changed files. Each
-  file shows its kind of change, line counts, review comment count, and
-  whether the user marked it as viewed. A tap on a file shows its diff in the
-  unified layout, with syntax colors and the changed words emphasized. A tap
-  on a line with review threads shows the threads. A comment that somebody
-  else added since the user's last visit has a "New" badge. On an unfolded
-  phone or an iPad, the file list is in the pane beside the diff. The files
-  and the diff are read-only. See [plans/ios.md](plans/ios.md#files-and-diff).
+  file shows its kind of change, line counts, review comment count, pending
+  comment count, and a circle that marks it as viewed on GitHub. A tap on a
+  file shows its diff in the unified layout, with syntax colors and the
+  changed words emphasized. A comment that somebody else added since the
+  user's last visit has a "New" badge. On an unfolded phone or an iPad, the
+  file list is in the pane beside the diff. See
+  [plans/ios.md](plans/ios.md#files-and-diff).
+- A tap on a line with comments shows its threads and the user's pending
+  comments. A long press on a line starts a comment, and a drag extends it
+  over a range of lines. The user can reply to a thread, and edit or delete a
+  pending comment. Pending comments and unfinished text are saved on the
+  device. The Review button submits the pending comments as one review with a
+  summary and a verdict: comment, approve, or request changes. See
+  [plans/ios.md](plans/ios.md#comments).
 - A tap on an identifier in a diff opens a sheet with its definition, and the
   sheet lists the lines that use the name. The app downloads the repository at
   the head commit and searches it. It downloads on Wi-Fi, and on cellular data
@@ -285,8 +297,19 @@ What is built and works, and what is known not to work or is unverified.
   has:
   - folded or unfolded a phone while the files were open
   - changed the system's text size
-  - loaded from GitHub a diff that has review threads
   - used VoiceOver on a diff
+- **Writing to GitHub from the iOS app.** In the simulator, on the folded
+  phone, a debug build using `HERMES_TOKEN` wrote to pull requests in the
+  playground repository. It marked a file as viewed, added a line comment, a
+  range comment, and a reply, submitted two reviews, and merged with two
+  methods. When GitHub refused a merge, the app showed GitHub's reason. Nobody
+  has:
+  - approved or requested changes, because the test pull requests were the
+    viewer's own
+  - turned auto-merge on or off, marked a draft ready, or merged past unmet
+    requirements
+  - seen GitHub refuse a viewed mark or a review, outside the tests' stub
+  - written to GitHub from an iPad or from a physical device
 - **A whole sign-in on iOS, and a token refresh.** In the simulator, the app
   gets a code from GitHub and polls for approval. Nobody has approved a code,
   so the app has never saved a real token to the Keychain or run a refresh

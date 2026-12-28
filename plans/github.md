@@ -217,6 +217,10 @@ it to keep showing a pull request after it is merged or closed.
 
 ## Merging
 
+`MergeChoices` in `GitHubKit` decides what a Merge menu offers and writes its
+confirmation, for the Mac and for the iOS app. The iOS app doesn't merge a
+stacked pull request. The rest of this section describes the Mac.
+
 The Merge button in a pull request's header is enabled when
 `MergeReadiness.blocker` is nil: GitHub's merge state is clean, has hooks, or
 unstable (a check that is not required fails or still runs), the pull request

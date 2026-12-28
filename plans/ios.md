@@ -4,9 +4,10 @@ Hermes for iPhone and iPad shares this package with the Mac app. The app signs
 in to GitHub, lists the signed-in user's open pull requests, and shows a pull
 request's overview: its state, description, timeline, checks, and stack. It
 lists a pull request's changed files and shows each file's diff with its
-review threads. It lists a repository's issues, shows an issue, and searches
-the loaded pull requests and issues. It opens `hermes://` links, and its share
-extension opens github.com links.
+review threads. The user can mark a file as viewed, comment on lines, reply to
+threads, submit a review, and merge. The app lists a repository's issues,
+shows an issue, and searches the loaded pull requests and issues. It opens
+`hermes://` links, and its share extension opens github.com links.
 
 ## What builds for iOS
 
@@ -186,21 +187,29 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=checks` | Opens the checks of the first pull request in the Inbox. |
 | `HERMES_SCREEN=files` | Opens the changed files of the first pull request in the Inbox. |
 | `HERMES_SCREEN=diff` | Opens one file's diff in the first pull request in the Inbox. |
-| `HERMES_SCREEN=threads` | Opens the same diff, with the sheet that shows a line's review threads. |
+| `HERMES_SCREEN=threads` | Opens the same diff, with the sheet that shows a line's comments. |
+| `HERMES_SCREEN=composer` | Opens the same diff, with a reply to a review thread being written. |
+| `HERMES_SCREEN=review` | Opens the first pull request in the Inbox, with the sheet that submits a review. |
 | `HERMES_SCREEN=definition` | Opens a file's diff with the definition sheet over it, showing the definition of an identifier. Invented files stand in for the repository's archive. |
 | `HERMES_SCREEN=references` | The same, with the sheet listing the lines that use the identifier. |
 | `HERMES_SCREEN=definition-partial` | The same, without the invented files, so the sheet shows a search of the diff's lines and the Search Whole Repository button. |
-| `HERMES_FILE=<path>` | The file that the `diff`, `threads`, and definition screens open. The default is the file that has the invented review threads. |
+| `HERMES_FILE=<path>` | The file that the `diff`, `threads`, `composer`, and definition screens open. The default is the file that has the invented review threads. |
 | `HERMES_SCREEN=stack` | Opens the stack page of the first stacked pull request in the Inbox. |
 | `HERMES_SCREEN=issues` | Opens the issues of the invented `hermes` repository. |
 | `HERMES_SCREEN=issue` | Opens the first issue of the invented `hermes` repository. |
 | `HERMES_SCREEN=search` | Starts on the Search tab with a query typed. |
 
 The invented pull requests each have a description, comments, review threads,
-commits, and checks. They share one invented diff: Markdown, Swift, and
-TypeScript changes, a long added file, a renamed file, and a deleted file. One
-repository has invented issues, and four of the pull requests form a stack
-whose bottom pull request is merged.
+commits, checks, and a merge state. They share one invented diff: Markdown,
+Swift, and TypeScript changes, a long added file, a renamed file, and a
+deleted file. One repository has invented issues, and four of the pull
+requests form a stack whose bottom pull request is merged. The invented review
+has two pending comments, saved in a temporary directory that each launch
+creates.
+
+GitHub rejects the invented users' tokens. A control that writes to GitHub,
+such as a viewed circle or Submit, sends a request with an invented token. The
+app then signs that user out, as it does after any rejected token.
 
 To load the lists with the token that `gh` has, without printing the token:
 
@@ -208,8 +217,9 @@ To load the lists with the token that `gh` has, without printing the token:
 SIMCTL_CHILD_HERMES_TOKEN="$(gh auth token)" xcrun simctl launch booted com.coderinserepeat.hermes
 ```
 
-A build launched this way sends only read requests to GitHub, like a build
-after a normal sign-in.
+A build launched this way writes to GitHub as that user, like a build after a
+normal sign-in. When you test it, open a pull request in
+`bojanrajkovic/hermes-playground` by its link, and write only there.
 
 ### Versions
 
@@ -506,7 +516,8 @@ request, its detail, and its checks from the store.
 
 ```mermaid
 graph TD
-    Page["PullRequestPage<br/>title, author, badges"] --> Rows
+    Page["PullRequestPage<br/>title, author, badges"] --> Buttons["ReviewAndMerge<br/>Review button, Merge menu"]
+    Page --> Rows
     subgraph Rows["Rows"]
         Files["Files changed"]
         Checks["Checks"]
@@ -524,6 +535,9 @@ graph TD
   branches, the review decision, and whether the pull request can merge. A
   badge for the checks follows. `FlowLayout` moves the badges that don't fit
   onto a new row.
+- **The Review button and the Merge menu** are under the badges of an open
+  pull request. See [Finishing a review](#finishing-a-review) and
+  [Merging](#merging).
 - **The rows** each show a summary and open a page. Files changed shows how
   many files the user has marked as viewed and the line counts. Checks shows
   how many checks passed, failed, or are still running. Stack shows the pull
@@ -536,7 +550,8 @@ graph TD
   activity, and the commits. `activity(of:)` in `GitHubKit` returns the
   activity, which is the comments, the reviews, and the review threads, sorted
   by date. A thread is sorted by the date of its first comment, and a resolved
-  thread starts collapsed. The timeline is read-only.
+  thread starts collapsed. The timeline is read-only: the user replies to a
+  thread from its line in the diff.
 - **The Open on GitHub button** opens the pull request in the browser. It is
   in the navigation bar on a narrow screen. Beside the lists the page hides
   the navigation bar, and the button is next to the title.
@@ -593,9 +608,13 @@ sequenceDiagram
 
 The Files changed row opens the pull request's changed files. `ChangedFiles` in
 `DiffUI` is their model. It stores the `DiffModel` that the Mac uses and the
-ID of the file whose diff is open. `UserModel` stores one `ChangedFiles` for
-each tab, and the pages read it through the `tabFiles` environment value. The
-screen's width decides where the file list and the diff show:
+ID of the file whose diff is open. `UserModel` creates one `ChangedFiles` for
+the pull request that a tab has open, and the pages read it through the
+`tabFiles` environment value. The pull request's page and its files share
+that instance, and two tabs that have the same pull request open share it too.
+The review's pending comments then have one model, and only that model writes
+the file that stores them.
+The screen's width decides where the file list and the diff show:
 
 ```mermaid
 graph LR
@@ -629,10 +648,18 @@ graph LR
 
 `ChangedFilesList` lists the files in the diff's order, without folders. A row
 shows the kind of change, the file's name and directory, the counts of added
-and deleted lines, and how many review comments the file's diff has. A file
-that the user marked as viewed on GitHub has a dimmed name and a
-checkmark. The field above the list filters the files by path, and the
-subtitle shows the viewed count and the pull request's line counts.
+and deleted lines, how many review comments the file's diff has, and how many
+of the user's pending comments. The field above the list filters the files by
+path, and the subtitle shows the viewed count and the pull request's line
+counts. The Review button in the navigation bar opens the sheet that submits
+the review.
+
+A tap on the circle at the end of a row marks the file as viewed on GitHub, and
+a second tap removes the mark. A viewed file has a dimmed name and a filled
+circle. The diff has the same circle in its navigation bar. `DiffModel` sends
+the mark through the store, as on the Mac. When GitHub refuses a mark, the
+store takes it back, and a bar at the bottom of the screen shows GitHub's
+reason for three seconds.
 
 ### The diff
 
@@ -673,13 +700,54 @@ graph TD
 The iOS diff doesn't reveal hidden lines, and it has no side-by-side layout
 or find bar.
 
-### Review threads
+### Comments
 
-A line with review threads shows the Mac's badge with the thread count. The
-code of that line wraps before the badge. A tap on the line, anywhere but on
-an identifier, shows its threads in a sheet, as `ThreadCard`s with every thread expanded. The sheet reads the
-threads from the store, so it shows a reply that arrives while it is open.
-The threads are read-only.
+The iOS views use the Mac's `ReviewModel`: its threads, its pending comments,
+and the comment being written. [diff-viewer.md](diff-viewer.md) describes the
+model and where it saves the pending review.
+
+A line with review threads or pending comments shows the Mac's badge with
+their count: blue for open threads, gray when every thread is resolved, and
+orange when the user has a pending comment or is writing one. The code of
+that line wraps before the badge.
+
+```mermaid
+graph TD
+    Tap["Tap on a line with a badge"] --> Sheet["Line's sheet<br/>threads, pending comments"]
+    Press["Long press on a line,<br/>with or without a drag"] --> Editor["Editor in the line's sheet"]
+    Sheet -->|"Reply, Add Comment, Edit"| Editor
+    Editor -->|Add| Pending["Pending comment<br/>saved on the device"]
+    Pending --> Finish["Finish Your Review sheet"]
+    Finish -->|Submit| GitHub["One review on GitHub"]
+```
+
+- **A tap** on a line with a badge, anywhere but on an identifier, shows the
+  line's comments in a sheet. Each
+  thread shows every comment, the user's pending replies, and a Reply button.
+  The user's pending comments on the line follow, then the Add Comment button.
+  The sheet reads the threads from the store, so it shows a reply that arrives
+  while it is open.
+- **A long press** on a line starts a comment on it when the finger lifts. A
+  drag before the lift extends the comment over the lines that the finger
+  crosses, and the gutters of those lines are tinted. `DiffCollectionView`
+  passes the press to the drag methods of `ReviewModel` that the Mac's gutter
+  uses, so the same rules decide which lines a range can have. VoiceOver
+  offers "Add Comment" as an action of each line.
+- **The editor** replaces the sheet's content and the sheet grows to its large
+  size, so the keyboard doesn't cover the text. It has Write and Preview
+  modes. Add puts the comment in the pending review, and the sheet then shows
+  the pending comment. Cancel asks before it discards text.
+- **Unfinished text** is saved as the user types. The text is still there
+  after the sheet closes, and the line's badge shows a pencil until the comment
+  is added or discarded.
+- **A pending comment** has Edit and Delete buttons. Delete asks first.
+
+The line's sheet and the definition sheet never show together. A tap or a long
+press on a line closes the definition sheet first.
+
+`UserModel` saves each signed-in user's pending reviews in a separate
+directory, `users/<login>` in the app's Application Support directory, so two
+users on one device don't share a review.
 
 A comment is new when somebody else added it after the user's last visit to
 the pull request's files. A new comment has a "New" badge in the sheet. The
@@ -687,6 +755,62 @@ badge of the comment's line and the comment count of its file each have a red
 dot. Once the diff has loaded, `UserModel` saves the time of the visit in
 `UserDefaults`, in one dictionary for each signed-in user. On a first visit,
 no comment is new.
+
+### Finishing a review
+
+`FinishReviewSheet` in `DiffUI` submits the review. Both the Review button on
+the pull request's page and the Review button above the file list open it. The
+title of the button on the page shows the number of pending comments:
+"Review · 2 pending".
+
+The sheet has a summary field and the three verdicts: Comment, Approve, and
+Request Changes. On the user's own pull request, only Comment is enabled. Under the
+verdicts, the sheet says how many pending comments the review sends. Two
+lists follow, each with a Delete button for every comment, because these
+comments aren't on a line of the diff:
+
+- Replies to threads that are no longer on a line of the diff. The review
+  sends them.
+- Outdated drafts, whose lines are no longer in the diff. The review leaves
+  them out.
+
+Submit sends the summary, the verdict, and the pending comments as one review.
+The sheet is the confirmation step, so Submit sends the review without asking
+again. `ReviewModel` decides when Submit is enabled, as on the Mac. While the
+request runs, the sheet can't be closed. When GitHub accepts the review, the
+sheet closes, the app removes the sent comments from the pending review, and
+the store loads the pull request again. When GitHub refuses it, the sheet
+stays open and shows GitHub's reason, and the summary and every pending
+comment stay. Closing the sheet clears the reason.
+
+The review sends only the pending comments whose lines are in the diff, so the
+sheet needs the diff loaded. On the pull request's page the sheet runs
+`ChangedFiles.run()` itself, because `MainView` runs it only while the files
+are on screen.
+
+### Merging
+
+`ReviewAndMerge` in `MobileShell` shows the Merge menu. `MergeChoices` in
+`GitHubKit` decides what the menu offers and writes the confirmation's text,
+for this menu and for the Mac's. [github.md](github.md#merging) describes
+the rules.
+
+- The menu lists the merge methods that the repository allows. When the
+  viewer may bypass an unmet requirement, it offers "Merge Without
+  Requirements" instead. It also offers "Enable Auto-Merge" or "Disable
+  Auto-Merge" when GitHub allows them.
+- The app asks for confirmation before a merge, and the confirmation shows the
+  pull request's number and title and the base branch. Auto-merge and Ready
+  for Review skip the confirmation, because both can be undone.
+- A draft shows a Ready for Review button in the menu's place when the viewer
+  can push.
+- When the pull request can't merge, the menu is disabled and a line under
+  the buttons gives the reason.
+- The iOS app doesn't merge a stacked pull request, because that merge needs
+  the `gh stack` extension. The line under the buttons says to use a Mac.
+- After a merge the store loads the pull request and the owner's lists again.
+  When GitHub refuses a merge, an alert shows GitHub's reason, and the app
+  loads the merge state again.
 
 ## Code navigation
 
