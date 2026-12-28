@@ -5,9 +5,13 @@ import Foundation
 public struct DirectoryTree: SourceTree, Hashable {
     /// The tree's root directory.
     public let directory: URL
+    /// The file that `savePaths` writes, which lists the tree's paths. A tree with a path list
+    /// reads the list, because walking a large repository's directory takes seconds.
+    let pathList: URL?
 
-    public init(directory: URL) {
+    public init(directory: URL, pathList: URL? = nil) {
         self.directory = directory
+        self.pathList = pathList
     }
 
     public func readFile(_ path: String) async throws -> String {
@@ -21,23 +25,71 @@ public struct DirectoryTree: SourceTree, Hashable {
     public func grep(word: String) async throws -> [GrepMatch] {
         guard !word.isEmpty else { return [] }
         let word = Array(word.utf8)
+        let paths = try files(skipping: SourceTreeLimits.skippedDirectories)
+        // The search scans groups of files at the same time and joins the groups' matches in path
+        // order, so it returns the same matches in the same order as a search of one file after another.
+        let groups = stride(from: 0, to: paths.count, by: 64).map { paths[$0..<min($0 + 64, paths.count)] }
+
+        let matches = await withTaskGroup(of: (Int, [GrepMatch]).self) { tasks in
+            for (index, group) in groups.enumerated() {
+                tasks.addTask { (index, matches(of: word, in: group)) }
+            }
+            var found = [[GrepMatch]?](repeating: nil, count: groups.count)
+            // The matches of the groups before group `next`, which is the first that hasn't finished.
+            var matches: [GrepMatch] = []
+            var next = 0
+            for await (index, group) in tasks {
+                found[index] = group
+                while next < found.count, let finished = found[next] {
+                    matches += finished
+                    next += 1
+                }
+                // Later groups can't add a match before these, so the search can stop.
+                if matches.count >= SourceTreeLimits.matches {
+                    tasks.cancelAll()
+                    break
+                }
+            }
+            return Array(matches.prefix(SourceTreeLimits.matches))
+        }
+        // A cancelled search stops early, so its matches are incomplete.
+        try Task.checkCancellation()
+        return matches
+    }
+
+    /// Searches files one after another, and stops at `SourceTreeLimits.matches` matches or
+    /// when the task is cancelled.
+    private func matches(of word: [UInt8], in paths: ArraySlice<String>) -> [GrepMatch] {
         var matches: [GrepMatch] = []
-        for path in try files(skipping: SourceTreeLimits.skippedDirectories) {
+        for path in paths {
+            if Task.isCancelled || matches.count >= SourceTreeLimits.matches { break }
             // Skip a file that can't be read, as `git grep` does.
             guard let data = try? Data(contentsOf: directory.appending(path: path), options: .mappedIfSafe) else { continue }
             let limit = SourceTreeLimits.matches - matches.count
             matches += data.withUnsafeBytes { wordMatches(of: word, in: $0, path: path, limit: limit) }
-            if matches.count >= SourceTreeLimits.matches { break }
         }
         return matches
     }
 
+    /// Writes the tree's paths to `pathList`, sorted. A path can't contain a NUL, so NULs separate the paths.
+    func savePaths(_ paths: [String]) throws {
+        guard let pathList else { return }
+        try Data(paths.sorted().joined(separator: "\0").utf8).write(to: pathList)
+    }
+
     /// Lists the paths of the regular files under the root, sorted. A symbolic link isn't a regular file.
+    /// A tree with a path list reads the list, and a tree without one walks the directory.
     ///
     /// - Parameter skipping: Names of directories to leave out, at any depth.
-    /// - Throws: `CocoaError(.fileNoSuchFile)` when the root no longer exists, such as after the
-    ///   cache deletes the commit. A search then fails instead of finding nothing.
+    /// - Throws: A file error when the root or the path list no longer exists, such as after
+    ///   the cache deletes the commit. A search then fails instead of finding nothing.
     private func files(skipping skipped: [String]) throws -> [String] {
+        if let pathList {
+            let paths = String(decoding: try Data(contentsOf: pathList), as: UTF8.self).split(separator: "\0")
+            return paths.filter { path in
+                skipped.isEmpty || !path.split(separator: "/").dropLast().contains { skipped.contains(String($0)) }
+            }.map(String.init)
+        }
         // The enumerator's URLs start with the root's real path. The real path differs from
         // `directory.path` when part of that path is a symbolic link, as `/var` is on iOS.
         guard let real = realpath(directory.path, nil) else { throw CocoaError(.fileNoSuchFile) }

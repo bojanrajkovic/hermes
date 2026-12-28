@@ -123,8 +123,8 @@ final class UserModel {
         self.defaults = defaults
         github = GitHubStore(client: client)
         owner = defaults.string(forKey: "selectedOwner.\(login)") ?? login
-        archives = ArchiveCache { repository, commit in
-            try await client.downloadArchive(repository: RepositoryRef(owner: repository.owner, name: repository.name), commit: commit)
+        archives = ArchiveCache { repository, commit, progress in
+            try await client.downloadArchive(repository: RepositoryRef(owner: repository.owner, name: repository.name), commit: commit, progress: progress)
         }
 
         // `signedIn(as:)` clears a restored snapshot that belongs to another user.
@@ -139,7 +139,7 @@ final class UserModel {
         }
         if Demo.showsFiles, let pullRequest = open[.inbox].flatMap({ github.pullRequest($0) }) {
             showFiles(of: pullRequest, in: .inbox)
-            if Demo.screen != "files" { files[.inbox]?.selection = Demo.file }
+            if !["files", "downloading"].contains(Demo.screen) { files[.inbox]?.selection = Demo.file }
         }
         if Demo.screen == "stack" { open[.inbox] = github.openPullRequests(of: owner).first { $0.stack != nil }?.key }
         if Demo.screen == "issue" { open[.repositories] = github.issueLists.values.first?.keys.first }
@@ -191,7 +191,8 @@ final class UserModel {
         if Demo.isOn {
             files.inventedDiff = Demo.diff
             files.inventedDrafts = Demo.drafts
-            if Demo.screen != "definition-partial" { files.inventedFiles = Demo.repositoryFiles }
+            files.inventedProgress = Demo.archiveProgress
+            if Demo.screen != "definition-partial", Demo.archiveProgress == nil { files.inventedFiles = Demo.repositoryFiles }
             if Demo.showsDefinition { files.inventedLookup = (Demo.identifier, Demo.screen == "references") }
             files.inventedView = Demo.screen == "file" ? .wholeFile : Demo.screen == "rendered" ? .rendered : nil
             // The pull request's page shows the number of pending comments, and the invented comments are added only

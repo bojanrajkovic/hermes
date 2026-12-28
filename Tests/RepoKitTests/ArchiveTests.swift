@@ -53,20 +53,48 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
 
 // MARK: - Unpacking
 
-@Test func unpackingWritesTheFilesAndSkipsSymbolicLinks() throws {
+@Test func unpackingWritesTheFilesAndTheirPathsAndSkipsSymbolicLinks() throws {
     let scratch = try Scratch()
     try makeArchive(at: scratch("a.zip"), [
-        "demo-abc123/": "", "demo-abc123/README.md": "hello\n", "demo-abc123/src/deep/main.swift": "main()\n",
+        "demo-abc123/": "", "demo-abc123/src/deep/main.swift": "main()\n", "demo-abc123/README.md": "hello\n",
         "demo-abc123/link": nil,
     ])
+    let directory = scratch("octo/demo/abc123")
+    var progress: [[Int]] = []
+
+    try ArchiveCache.unpack(scratch("a.zip"), to: directory) { progress.append([$0, $1]) }
+
+    let files = directory.appending(path: "files")
+    #expect(try String(contentsOf: files.appending(path: "README.md"), encoding: .utf8) == "hello\n")
+    #expect(try String(contentsOf: files.appending(path: "src/deep/main.swift"), encoding: .utf8) == "main()\n")
+    #expect(!FileManager.default.fileExists(atPath: files.appending(path: "link").path))
+    #expect(try String(contentsOf: directory.appending(path: "paths"), encoding: .utf8) == "README.md\0src/deep/main.swift")
+    // The total counts only files, so it excludes the archive's directory entry and its symbolic link.
+    #expect(progress == [[0, 2], [1, 2]])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: scratch("octo/demo").path) == ["abc123"])
+}
+
+@Test func unpackingReplacesADirectoryWithoutAListOfPaths() throws {
+    let scratch = try Scratch()
+    try makeArchive(at: scratch("a.zip"), ["demo-abc123/README.md": "hello\n"])
+    let directory = scratch("octo/demo/abc123")
+    try write("old\n", to: directory.appending(path: "README.md"))
+
+    try ArchiveCache.unpack(scratch("a.zip"), to: directory)
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == ["files", "paths"])
+}
+
+@Test func pathsThatDifferOnlyInCaseBothUnpack() throws {
+    let scratch = try Scratch()
+    try makeArchive(at: scratch("a.zip"), ["demo-abc123/README.md": "upper\n", "demo-abc123/readme.md": "lower\n"])
     let directory = scratch("octo/demo/abc123")
 
     try ArchiveCache.unpack(scratch("a.zip"), to: directory)
 
-    #expect(try String(contentsOf: directory.appending(path: "README.md"), encoding: .utf8) == "hello\n")
-    #expect(try String(contentsOf: directory.appending(path: "src/deep/main.swift"), encoding: .utf8) == "main()\n")
-    #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "link").path))
-    #expect(try FileManager.default.contentsOfDirectory(atPath: scratch("octo/demo").path) == ["abc123"])
+    // A file system that ignores case keeps one file, with the later entry's text.
+    #expect(try String(contentsOf: directory.appending(path: "files/readme.md"), encoding: .utf8) == "lower\n")
+    #expect(try String(contentsOf: directory.appending(path: "paths"), encoding: .utf8) == "README.md\0readme.md")
 }
 
 @Test func anArchiveWithAnEntryOutsideItsFolderIsNotUnpacked() throws {
@@ -86,7 +114,7 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
 @Test func theCacheDownloadsACommitOnceAndKeepsOneCommitPerRepository() async throws {
     let scratch = try Scratch()
     let downloads = Downloads()
-    let cache = ArchiveCache(root: scratch("archives")) { _, commit in try await downloads.archive(in: scratch, commit: commit) }
+    let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in try await downloads.archive(in: scratch, commit: commit) }
     #expect(cache.tree(repo: repository, oid: "aaa") == nil)
 
     async let first = cache.ensureCommit(repo: repository, oid: "aaa")
@@ -112,7 +140,7 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     let downloads = Downloads()
     let (started, start) = AsyncStream.makeStream(of: Void.self)
     let (released, release) = AsyncStream.makeStream(of: Void.self)
-    let cache = ArchiveCache(root: scratch("archives")) { _, commit in
+    let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in
         if commit == "aaa" {
             start.yield()
             for await _ in released { break }
@@ -136,7 +164,7 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
 @Test func aFailedDownloadLeavesNoCommitAndTheNextCallTriesAgain() async throws {
     let scratch = try Scratch()
     let downloads = Downloads()
-    let cache = ArchiveCache(root: scratch("archives")) { _, commit in
+    let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in
         if await downloads.count == 0 {
             _ = try await downloads.archive(in: scratch, commit: commit)
             throw URLError(.networkConnectionLost)
@@ -188,6 +216,54 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     #expect(matches.count == SourceTreeLimits.matches)
     #expect(matches[0].text.count == SourceTreeLimits.lineLength)
     #expect(Set(matches.map(\.path)) == ["0.txt", "a.txt", "b.txt"])
+}
+
+@Test func aDirectoryTreeSearchesManyFilesInPathOrderUpToTheMatchLimit() async throws {
+    let scratch = try Scratch()
+    // Each of 300 files has three matching lines. The 300 files are more than the tree searches
+    // as one group. The 900 matches are more than the limit, so the search reaches the limit in
+    // the middle of a file.
+    let paths = (0..<300).map { String(format: "src/%03d.txt", $0) }
+    for path in paths { try write("total\nother\ntotal()\n  total\n", to: scratch("tree/\(path)")) }
+    let serial = paths.flatMap { path in
+        [GrepMatch(path: path, line: 1, text: "total"), GrepMatch(path: path, line: 3, text: "total()"), GrepMatch(path: path, line: 4, text: "  total")]
+    }
+
+    let matches = try await DirectoryTree(directory: scratch("tree")).grep(word: "total")
+
+    #expect(matches == Array(serial.prefix(SourceTreeLimits.matches)))
+}
+
+@Test func aCancelledSearchThrowsInsteadOfReturningSomeOfTheMatches() async throws {
+    let scratch = try Scratch()
+    try write("total\n", to: scratch("tree/a.txt"))
+    let tree = DirectoryTree(directory: scratch("tree"))
+
+    let search = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try await tree.grep(word: "total")
+    }
+
+    await #expect(throws: CancellationError.self) { try await search.value }
+}
+
+@Test func anUnpackedCommitIsListedAndSearchedFromItsSavedPaths() async throws {
+    let scratch = try Scratch()
+    try makeArchive(at: scratch("a.zip"), [
+        "demo-abc123/src/b.swift": "total()\n", "demo-abc123/node_modules/pkg/index.js": "total()\n", "demo-abc123/a.swift": "let total = 1\n",
+    ])
+    let cache = ArchiveCache(root: scratch("archives")) { _, _, _ in scratch("a.zip") }
+    let saved = try await cache.ensureCommit(repo: repository, oid: "abc123")
+    let walked = DirectoryTree(directory: saved.directory)
+
+    #expect(try await saved.listFiles() == ["a.swift", "node_modules/pkg/index.js", "src/b.swift"])
+    #expect(try await saved.listFiles() == walked.listFiles())
+    #expect(try await saved.grep(word: "total").map(\.path) == ["a.swift", "src/b.swift"])
+    #expect(try await saved.grep(word: "total") == walked.grep(word: "total"))
+
+    // A file that appears later isn't in the saved paths: the tree reads the list, not the directory.
+    try write("total\n", to: saved.directory.appending(path: "later.swift"))
+    #expect(try await saved.listFiles().count == 3)
 }
 
 @Test func aMemoryTreeGrepsWholeWords() async throws {

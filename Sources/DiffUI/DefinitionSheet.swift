@@ -88,7 +88,14 @@ public struct DefinitionSheet: View {
     private func content(_ page: DefinitionModel.Page, _ definitions: DefinitionModel) -> some View {
         switch page.phase {
         case .searching(let status):
-            ProgressView(status)
+            // A search of the whole repository waits for the download, so the sheet shows the
+            // download's progress. Any other search reads the changed files, and the sheet shows
+            // that search's status even during a download.
+            if files.wantsWholeRepository, case .inProgress(let progress) = files.archive {
+                ArchiveProgressLine(progress: progress).padding()
+            } else {
+                ProgressView(status)
+            }
         case .message(let title, let detail):
             ContentUnavailableView(title, systemImage: "questionmark.circle", description: Text(detail))
         case .choices(let locations):
@@ -175,10 +182,11 @@ private struct PartialSearchNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.readingHeadingSpacing) {
-            Text("Searched only this pull request's changed files. \(reason)")
+            Text(verbatim: ["Searched only this pull request's changed files.", reason].compactMap(\.self).joined(separator: " "))
                 .font(Theme.Fonts.pageMeta)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if case .inProgress(let progress) = archive { ArchiveProgressLine(progress: progress) }
             Button("Search Whole Repository", systemImage: "arrow.down.circle", action: searchWholeRepository)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -188,13 +196,14 @@ private struct PartialSearchNote: View {
         .padding(.vertical, Theme.cardPadding)
     }
 
-    /// Why the app doesn't have the rest of the repository.
-    private var reason: String {
+    /// Why the app doesn't have the rest of the repository. Nil during a download, when the
+    /// note shows the download's progress instead.
+    private var reason: String? {
         switch archive {
         case .waiting(.cellular): "Hermes downloads the rest of a repository on Wi-Fi."
         case .waiting(.lowDataMode): "Low Data Mode is on, so Hermes hasn't downloaded the rest of the repository."
         case .waiting(.offline): "The device is offline, so Hermes hasn't downloaded the rest of the repository."
-        case .downloading: "The rest of the repository is still downloading."
+        case .inProgress: nil
         case .failed(let message): "The rest of the repository didn't download: \(message)"
         case .ready: "The rest of the repository has downloaded since."
         }

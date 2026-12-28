@@ -97,7 +97,8 @@ public struct OpenedFile: Hashable, Sendable {
 public enum ArchiveStatus: Equatable, Sendable {
     /// The app is waiting for a network that allows the download.
     case waiting(ArchiveDownloadDecision.Reason)
-    case downloading
+    /// The archive is downloading or unpacking.
+    case inProgress(ArchiveProgress)
     case ready
     /// The download or the unpacking failed. The string is the error's message.
     case failed(String)
@@ -131,6 +132,8 @@ public final class ChangedFiles {
     /// Files that stand in for the repository's archive, by path. `inventedDiff` must be set
     /// too. When this is nil, a lookup searches only the invented diff's lines.
     @ObservationIgnored public var inventedFiles: [String: String]?
+    /// Progress that the model shows as if the archive were downloading or unpacking. `inventedDiff` must be set too.
+    @ObservationIgnored public var inventedProgress: ArchiveProgress?
     /// An identifier of the open file's diff to look up once the invented diff shows, and
     /// whether to list its references instead of its definition.
     @ObservationIgnored public var inventedLookup: (name: String, references: Bool)?
@@ -168,7 +171,7 @@ public final class ChangedFiles {
     @ObservationIgnored private var head: String
     @ObservationIgnored private var network: NetworkConditions?
     /// Whether the user asked to search the whole repository. A search then waits for the download.
-    @ObservationIgnored private var wantsWholeRepository = false
+    private(set) var wantsWholeRepository = false
 
     /// - Parameters:
     ///   - store: The app's store. The model reads the pull request's viewed files and
@@ -206,7 +209,7 @@ public final class ChangedFiles {
     public func run() async {
         #if DEBUG
         if let inventedDiff {
-            archive = inventedFiles == nil ? .waiting(.cellular) : .ready
+            archive = inventedProgress.map(ArchiveStatus.inProgress) ?? (inventedFiles == nil ? .waiting(.cellular) : .ready)
             await model.showInvented(text: inventedDiff)
             if let inventedLookup, let file = selectedFile,
                let index = file.rows.firstIndex(where: { $0.cells.first?.line.text.contains(inventedLookup.name) == true }) {
@@ -404,7 +407,8 @@ public final class ChangedFiles {
         case .download:
             Task { _ = try? await wholeRepository() }
         case .wait(let reason):
-            if archive != .downloading { archive = .waiting(reason) }
+            if case .inProgress = archive { break }
+            archive = .waiting(reason)
         }
     }
 
@@ -416,7 +420,15 @@ public final class ChangedFiles {
             archive = .ready
             return tree
         }
-        archive = .downloading
+        archive = .inProgress(archives.progress(repo: repository, oid: head) ?? .downloading(bytes: 0, total: nil))
+        // The cache may already be running this download for an earlier call, so this task polls
+        // the cache for the download's progress.
+        let progress = Task {
+            while (try? await Task.sleep(for: .milliseconds(200))) != nil {
+                if head == self.head, let progress = archives.progress(repo: repository, oid: head) { archive = .inProgress(progress) }
+            }
+        }
+        defer { progress.cancel() }
         do {
             let tree = try await archives.ensureCommit(repo: repository, oid: head)
             if head == self.head { archive = .ready }

@@ -4,13 +4,19 @@ extension GitHubClient {
     /// Downloads a repository's files at a commit as a zip archive. GitHub puts the files
     /// under one top directory, named after the repository and the commit.
     ///
-    /// - Parameter commit: The commit's full object ID.
+    /// - Parameters:
+    ///   - commit: The commit's full object ID.
+    ///   - progress: A closure that the client calls as the archive arrives. Its arguments are the
+    ///     number of bytes received so far and the archive's size, which is nil when GitHub
+    ///     doesn't send it.
     /// - Returns: The archive's URL in the temporary directory. The caller deletes the file.
     /// - Throws: `GitHubError.http` with status 404 when the user can't read the repository
     ///   or it doesn't have the commit.
-    public func downloadArchive(repository: RepositoryRef, commit: String) async throws -> URL {
+    public func downloadArchive(
+        repository: RepositoryRef, commit: String, progress: @escaping @Sendable (Int64, Int64?) -> Void = { _, _ in }
+    ) async throws -> URL {
         // GitHub redirects to a download URL that works for a few minutes, and the session follows the redirect.
-        try await download(URLRequest(url: Self.api.appending(path: "repos/\(repository.owner)/\(repository.name)/zipball/\(commit)")))
+        try await download(URLRequest(url: Self.api.appending(path: "repos/\(repository.owner)/\(repository.name)/zipball/\(commit)")), progress: progress)
     }
 }
 

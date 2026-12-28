@@ -1,6 +1,7 @@
 import DiffKit
 import Foundation
 import GitHubKit
+import os
 import RepoKit
 import SyntaxKit
 import Testing
@@ -228,46 +229,104 @@ struct CodeLayoutTests {
     }
 }
 
+@Test func theProgressLabelSaysHowMuchOfTheArchiveHasArrived() {
+    #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: 65_000_000)) == "Downloading 12 of 65 MB")
+    // The label for an archive under 10 MB has one decimal place, with the decimal separator of the Mac's region.
+    #expect(archiveProgressLabel(.downloading(bytes: 1_240_000, total: 2_644_487)) == "Downloading \(1.2.formatted()) of \(2.6.formatted()) MB")
+    #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: nil)) == "Downloading 12 MB")
+    #expect(archiveProgressLabel(.downloading(bytes: 0, total: nil)) == "Downloading")
+    #expect(archiveProgressLabel(.unpacking(files: 3, total: 9)) == "Unpacking")
+
+    #expect(archiveProgressFraction(.downloading(bytes: 13, total: 65)) == 0.2)
+    #expect(archiveProgressFraction(.downloading(bytes: 13, total: nil)) == nil)
+    #expect(archiveProgressFraction(.unpacking(files: 0, total: 0)) == 0)
+}
+
 /// Downloads a public repository's archive from GitHub, unpacks it, and searches it. It prints
-/// the archive's size, the unpacked size, and how long each step took:
+/// the archive's size, the unpacked size, how long each step took, and the Mac's load average:
 ///
 ///     HERMES_LIVE_ARCHIVE=apple/swift-argument-parser@<commit> HERMES_LIVE_SYMBOL=ParsableCommand \
 ///       swift test --filter DiffUITests.LiveArchiveTests
+///
+/// With `HERMES_LIVE_ZIP=<file>`, the test saves the downloaded archive to the file, and a
+/// later run unpacks the file instead of downloading. With `HERMES_LIVE_ROUNDS=<count>`, the
+/// test runs the searches that many times, so a profiler has time to sample them.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["HERMES_LIVE_ARCHIVE"] != nil))
 struct LiveArchiveTests {
+    private let clock = ContinuousClock()
+
+    /// Returns how long `work` took, as text in seconds.
+    private func seconds(_ work: () async throws -> Void) async rethrows -> String {
+        let started = clock.now
+        try await work()
+        let elapsed = (clock.now - started).components
+        return String(format: "%.2f s", Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
+    }
+
     @Test func anArchiveDownloadsUnpacksAndFindsADefinition() async throws {
         let environment = ProcessInfo.processInfo.environment
         let parts = try #require(environment["HERMES_LIVE_ARCHIVE"]).split(whereSeparator: { "/@".contains($0) }).map(String.init)
         try #require(parts.count == 3, "HERMES_LIVE_ARCHIVE is owner/name@commit")
         let symbol = try #require(environment["HERMES_LIVE_SYMBOL"])
-        let root = FileManager.default.temporaryDirectory.appending(path: "hermes-archive-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let client = GitHubClient()
-        let clock = ContinuousClock()
+        let saved = environment["HERMES_LIVE_ZIP"].map { URL(filePath: $0) }
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "hermes-archive-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
 
-        let downloadStarted = clock.now
-        let archive = try await client.downloadArchive(repository: RepositoryRef(owner: parts[0], name: parts[1]), commit: parts[2])
-        let downloaded = clock.now - downloadStarted
+        // The cache deletes the archive that it unpacks, so the test unpacks a copy of the saved archive.
+        var archive = files.temporaryDirectory.appending(path: "hermes-archive-\(UUID().uuidString).zip")
+        var downloaded = "none"
+        if let saved, files.fileExists(atPath: saved.path) {
+            try files.copyItem(at: saved, to: archive)
+        } else {
+            let reports = OSAllocatedUnfairLock(initialState: (count: 0, bytes: Int64(0), total: Int64?.none))
+            downloaded = try await seconds {
+                archive = try await GitHubClient().downloadArchive(repository: RepositoryRef(owner: parts[0], name: parts[1]), commit: parts[2]) { bytes, total in
+                    reports.withLock { $0 = ($0.count + 1, bytes, total) }
+                }
+            }
+            let last = reports.withLock { $0 }
+            downloaded += " (\(last.count) progress reports, the last \(last.bytes) of \(last.total.map(String.init) ?? "an unknown total"))"
+            if let saved { try files.copyItem(at: archive, to: saved) }
+        }
         let archiveBytes = try archive.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
 
-        let unpackStarted = clock.now
-        let tree = try await ArchiveCache(root: root) { _, _ in archive }.ensureCommit(repo: RepoID(owner: parts[0], name: parts[1]), oid: parts[2])
-        let unpacked = clock.now - unpackStarted
-        let files = try await tree.listFiles()
-        let bytes = try files.reduce(0) { try $0 + (tree.directory.appending(path: $1).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
-        let searchStarted = clock.now
-        let found = try await DefinitionSearch.find(name: symbol, origin: files[0], in: tree)
-        let searched = clock.now - searchStarted
-        let referencesStarted = clock.now
-        let references = try await ReferenceSearch.find(name: symbol, origin: files[0], in: tree)
-        let referenced = clock.now - referencesStarted
-
+        var tree = DirectoryTree(directory: root)
+        let unpacked = try await seconds { [archive] in
+            tree = try await ArchiveCache(root: root) { _, _, _ in archive }.ensureCommit(repo: RepoID(owner: parts[0], name: parts[1]), oid: parts[2])
+        }
+        let paths = try await tree.listFiles()
+        let bytes = try paths.reduce(0) { try $0 + (tree.directory.appending(path: $1).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
         print("""
-            archive \(parts[0])/\(parts[1]): \(archiveBytes) bytes zipped, \(bytes) bytes in \(files.count) files unpacked; \
-            download \(downloaded), unpack \(unpacked), definition search \(searched), reference search \(referenced) \
-            (\(references.locations.count) lines)
+            archive \(parts[0])/\(parts[1]): \(archiveBytes) bytes zipped, \(bytes) bytes in \(paths.count) files unpacked; \
+            download \(downloaded), unpack \(unpacked), load average \(loadAverage())
             """)
+
+        var found = DefinitionSearch.Outcome.notFound
+        for round in 1...(environment["HERMES_LIVE_ROUNDS"].flatMap(Int.init) ?? 1) {
+            let listed = try await seconds { _ = try await tree.listFiles() }
+            var matches: [GrepMatch] = []
+            let grepped = try await seconds { matches = try await tree.grep(word: symbol) }
+            let searched = try await seconds { found = try await DefinitionSearch.find(name: symbol, origin: paths[0], in: tree) }
+            var lines = 0
+            let referenced = try await seconds { lines = try await ReferenceSearch.find(name: symbol, origin: paths[0], in: tree).locations.count }
+            print("""
+                round \(round): list files \(listed), grep \(grepped), definition search \(searched), \
+                reference search \(referenced) (\(lines) lines), load average \(loadAverage())
+                """)
+            // Compare the digests of two builds to check that both find the same lines in the same order.
+            let digest = matches.reduce(into: 5381) { $0 = ($0 &* 33 &+ $1.line) &* 33 &+ $1.path.utf8.reduce(0) { $0 &* 31 &+ Int($1) } }
+            print("round \(round) results: \(matches.count) matches with digest \(digest), definitions \(found)")
+        }
         guard case .found(let locations) = found else { Issue.record("no definition of \(symbol)"); return }
         #expect(!locations.isEmpty)
+    }
+
+    /// Returns the Mac's one-minute load average. A high average means that other processes were
+    /// running during the measurement.
+    private func loadAverage() -> String {
+        var loads = [0.0]
+        getloadavg(&loads, 1)
+        return String(format: "%.0f", loads[0])
     }
 }
