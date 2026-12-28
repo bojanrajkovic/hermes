@@ -54,7 +54,7 @@ macOS:
 | Target | What compiles on iOS |
 |--------|----------------------|
 | `DiffKit`, `SyntaxKit`, `TreeSitterScanners`, `StateKit` | Everything. |
-| `GitHubKit` | Everything except the code that runs `gh`: reading the token, forwarding webhooks, and merging a whole stack. |
+| `GitHubKit` | Everything except the code that runs `gh`: reading the token and forwarding webhooks. |
 | `RepoKit` | The `SourceTree` protocol, `ArchiveCache`, and the trees that read files without `git`: `DirectoryTree`, `MemoryTree`, and `RemoteCommitTree`. The rest runs `git`. |
 | `HermesUI` | Everything except the code built on AppKit. |
 | `MarkdownUI` | `MarkdownView`, `MarkdownDiffView`, the web view that hosts the bundled page, and the page itself. The image viewer is Mac-only. |
@@ -813,13 +813,20 @@ the rules.
 - The app asks for confirmation before a merge, and the confirmation shows the
   pull request's number and title and the base branch. Auto-merge and Ready
   for Review skip the confirmation, because both can be undone.
+- A stacked pull request merges with the open pull requests below it in its
+  stack, all or nothing, and the confirmation lists every pull request that
+  merges. Before the app asks for confirmation, it loads the stack with
+  `GitHubStore.loadStack(of:)`, because the owner's open list may not have
+  every member. The menu doesn't offer "Merge Without Requirements" or
+  auto-merge for a stacked pull request. When a pull request below it is a
+  draft, GitHub refuses the merge, and an alert shows GitHub's reason. See
+  [Merging a stack](github.md#merging-a-stack).
 - A draft shows a Ready for Review button in the menu's place when the viewer
   can push.
 - When the pull request can't merge, the menu is disabled and a line under
   the buttons gives the reason.
-- The iOS app doesn't merge a stacked pull request, because that merge needs
-  the `gh stack` extension. The line under the buttons says to use a Mac.
-- After a merge the store loads the pull request and the owner's lists again.
+- After a merge the store loads each merged pull request and the owner's
+  lists again.
   When GitHub refuses a merge, an alert shows GitHub's reason, and the app
   loads the merge state again.
 

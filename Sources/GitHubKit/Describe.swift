@@ -11,7 +11,7 @@ public func describe(_ error: any Error) -> String {
         errors.first?.message ?? "GitHub could not answer the query."
     case GitHubError.decoding(let description):
         "GitHub's answer had an unexpected shape: \(description)"
-    case GitHubError.commandFailed(let message):
+    case GitHubError.commandFailed(let message), GitHubError.stackMergeFailed(let message):
         message
     case GitHubError.ghNotInstalled:
         "The GitHub CLI (gh) is not installed."

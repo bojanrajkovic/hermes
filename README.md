@@ -69,7 +69,7 @@ so it takes a few minutes. See [plans/build-system.md](plans/build-system.md).
 - Stacked pull requests are grouped, and you can move up and down a stack.
 - Merge a pull request when GitHub says it can merge, with the repository's
   default method or another it allows. A stacked pull request merges with the
-  ones below it, through the `gh stack` extension.
+  ones below it.
 - Bot pull requests are hidden unless their checks fail or they have merge
   conflicts.
 - A command palette jumps to a repository, a pull request, or an issue. It

@@ -299,6 +299,21 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         #expect(GitHubClient.error(for: response(502), body: Data("<html>".utf8), now: now) == .http(status: 502, message: ""))
     }
 
+    @Test func aRefusedStackMergeReportsTheReasonFromDetails() {
+        let draft = Data(#"{"status":"failed","details":{"message":"Pull request is in draft."}}"#.utf8)
+        #expect(GitHubClient.error(for: response(400), body: draft, now: now) == .http(status: 400, message: "Pull request is in draft."))
+
+        let running = Data("""
+            {"status":"pending","details":{"message":"A merge request already exists for this pull request.",\
+            "uuid":"1b575a6c-8d42-4906-ab5d-d7122de50b7f","merge_method":"rebase","merge_action":"default",\
+            "expected_head_sha":"cf0069b62a7fce3626d68b530e5d7802f8c8bd59","bypass_rules":false}}
+            """.utf8)
+        #expect(
+            GitHubClient.error(for: response(409), body: running, now: now)
+                == .http(status: 409, message: "A merge request already exists for this pull request.")
+        )
+    }
+
     @Test func primaryRateLimitReportsTheResetTime() {
         let limited = response(403, ["x-ratelimit-remaining": "0", "x-ratelimit-reset": "5000"])
         #expect(
@@ -342,6 +357,45 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
     @Test func unexpectedShapeIsADecodingError() {
         #expect {
             try GitHubClient.decodeGraphQL(SearchData<PullRequest>.self, from: Data(#"{"data": {}}"#.utf8), rateLimitReset: now)
+        } throws: { error in
+            if case GitHubError.decoding = error { true } else { false }
+        }
+    }
+}
+
+/// GitHub's answers to a request to merge a stack, and to the polls that follow it.
+@Suite struct StackMergeStateTests {
+    private func state(_ json: String) throws -> StackMergeState {
+        try GitHubClient.decode(StackMergeState.self, from: Data(json.utf8))
+    }
+
+    @Test func aPendingMergeIncludesTheIDToPollWith() throws {
+        let pending = try state("""
+            {"status":"pending","details":{"message":"Merge request enqueued.","uuid":"b4560615-89bd-4a8a-8a93-804cc24646be",\
+            "merge_method":"squash","merge_action":"default","expected_head_sha":"cf0069b62a7fce3626d68b530e5d7802f8c8bd59",\
+            "bypass_rules":false}}
+            """)
+        #expect(pending == .pending(id: "b4560615-89bd-4a8a-8a93-804cc24646be"))
+    }
+
+    @Test func aFailedMergeIncludesGitHubsReason() throws {
+        let failed = try state(
+            #"{"status":"failed","details":{"message":"Pull request must be open and not in draft mode in order to be merged."}}"#
+        )
+        #expect(failed == .failed(reason: "Pull request must be open and not in draft mode in order to be merged."))
+    }
+
+    @Test func aMergedOrQueuedStackIsFinished() throws {
+        let merged = #"{"status":"merged","details":{"message":"Pull request was merged.","sha":"6dcb09b5b57875f334f61aebed695e2e4193db5e"}}"#
+        #expect(try state(merged) == .merged)
+        #expect(try state(#"{"status":"enqueued","details":{"message":"Pull request was added to the merge queue."}}"#) == .enqueued)
+        // A finished merge decodes without `details`.
+        #expect(try state(#"{"status":"merged"}"#) == .merged)
+    }
+
+    @Test func aPendingMergeWithoutAnIDIsADecodingError() {
+        #expect {
+            try state(#"{"status":"pending","details":{"message":"Merge request is in progress."}}"#)
         } throws: { error in
             if case GitHubError.decoding = error { true } else { false }
         }

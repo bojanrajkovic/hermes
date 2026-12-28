@@ -255,8 +255,8 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
         )
     }
 
-    private func choices(_ readiness: MergeReadiness?, _ pullRequest: PullRequest, mergesStacks: Bool = false) -> MergeChoices {
-        MergeChoices(readiness: readiness, pullRequest: pullRequest, mergesStacks: mergesStacks)
+    private func choices(_ readiness: MergeReadiness?, _ pullRequest: PullRequest) -> MergeChoices {
+        MergeChoices(readiness: readiness, pullRequest: pullRequest)
     }
 
     @Test func aPullRequestThatCanMergeOffersTheMethodsThatTheRepositoryAllows() {
@@ -291,16 +291,15 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
         #expect(!on.canEnableAutoMerge && on.canDisableAutoMerge)
     }
 
-    @Test func onlyAnAppThatMergesStacksOffersToMergeAStackedPullRequest() {
-        let pullRequest = pullRequest(7, stack: stacked)
-        let onPhone = choices(readiness(), pullRequest)
-        #expect(!onPhone.canMerge)
-        #expect(onPhone.blocker == "Only Hermes on a Mac can merge a stacked pull request.")
-        #expect(choices(readiness(), pullRequest, mergesStacks: true).canMerge)
+    @Test func aStackedPullRequestThatCanMergeOffersTheMethodsThatTheRepositoryAllows() {
+        let offered = choices(readiness(), pullRequest(7, stack: stacked))
+        #expect(offered.canMerge)
+        #expect(offered.methods == [.merge, .squash])
+        #expect(offered.blocker == nil)
     }
 
     @Test func aStackedPullRequestOffersNeitherTheBypassNorAutoMerge() {
-        let offered = choices(readiness(.blocked, canBypass: true, autoMerge: true), pullRequest(7, stack: stacked), mergesStacks: true)
+        let offered = choices(readiness(.blocked, canBypass: true, autoMerge: true), pullRequest(7, stack: stacked))
         #expect(!offered.hasChoice)
         #expect(offered.blocker == "A required review or check is missing.")
     }
@@ -323,8 +322,26 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
 
     @Test func theConfirmationOfAStackListsEveryPullRequestThatMerges() {
         let top = pullRequest(8, stack: stacked)
-        let asked = choices(readiness(), top, mergesStacks: true).confirmation(of: .squash, bypassing: false, merging: [pullRequest(7), top])
+        let asked = choices(readiness(), top).confirmation(of: .squash, bypassing: false, merging: [pullRequest(7), top])
         #expect(asked.title == "Merge 2 pull requests into main?")
         #expect(asked.message.contains("#7 and #8 will be merged together, all or nothing."))
+    }
+}
+
+@Suite struct MergeSetTests {
+    private func stacked(_ number: Int, position: Int, stack: String = "S1") -> PullRequest {
+        pullRequest(number, stack: entry(stack, position: position))
+    }
+
+    @Test func aStackedPullRequestMergesWithTheOnesBelowIt() {
+        let all = [stacked(12, position: 3), stacked(10, position: 1), stacked(11, position: 2), stacked(20, position: 1, stack: "S2"), pullRequest(30)]
+        #expect(all[2].mergeSet(among: all).map(\.number) == [10, 11])
+        #expect(all[0].mergeSet(among: all).map(\.number) == [10, 11, 12])
+        #expect(all[1].mergeSet(among: all).map(\.number) == [10])
+    }
+
+    @Test func aPullRequestOutsideAStackMergesAlone() {
+        let single = pullRequest(30)
+        #expect(single.mergeSet(among: [single, stacked(10, position: 1)]).map(\.number) == [30])
     }
 }

@@ -63,7 +63,7 @@ public enum GitHubAuth {
     // shortcut: a background process the program leaves behind keeps the pipes
     // open and stalls the read; upgrade to non-blocking reads if that shows up.
     static func run(
-        _ executable: URL, _ arguments: [String], environment: [String: String] = [:], timeout: TimeInterval = 20
+        _ executable: URL, _ arguments: [String], timeout: TimeInterval = 20
     ) async throws -> (status: Int32, stdout: String, stderr: String) {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global().async {
@@ -72,9 +72,6 @@ public enum GitHubAuth {
                 let stderr = Pipe()
                 process.executableURL = executable
                 process.arguments = arguments
-                if !environment.isEmpty {
-                    process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
-                }
                 process.standardInput = FileHandle.nullDevice
                 process.standardOutput = stdout
                 process.standardError = stderr

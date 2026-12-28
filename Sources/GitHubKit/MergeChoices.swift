@@ -23,11 +23,8 @@ public struct MergeChoices: Hashable, Sendable {
     /// True when a check that isn't required is failing or still running. GitHub allows the merge anyway.
     private let hasUnfinishedCheck: Bool
 
-    /// - Parameters:
-    ///   - readiness: What GitHub says about merging the pull request. Nil until it loads.
-    ///   - mergesStacks: Whether this app can merge a stacked pull request. GitHub refuses the
-    ///     ordinary merge call for a stacked pull request, and only the Mac can run `gh stack merge`.
-    public init(readiness: MergeReadiness?, pullRequest: PullRequest, mergesStacks: Bool) {
+    /// - Parameter readiness: What GitHub says about merging the pull request. Nil until it loads.
+    public init(readiness: MergeReadiness?, pullRequest: PullRequest) {
         let isStacked = pullRequest.stack != nil
         self.pullRequest = pullRequest
         isLoaded = readiness != nil
@@ -35,13 +32,13 @@ public struct MergeChoices: Hashable, Sendable {
         defaultMethod = readiness?.defaultMethod
         hasUnfinishedCheck = readiness?.state == .unstable
 
-        let needsMac = isStacked && !mergesStacks
-        canMerge = readiness?.canMerge == true && !needsMac
-        // `gh stack merge` can't bypass a rule or wait until a rule is met, so a stacked pull request offers no bypass and no auto-merge.
+        canMerge = readiness?.canMerge == true
+        // The bypass and auto-merge are off for a stacked pull request. GitHub doesn't auto-merge
+        // a stack, and it bypasses rules only when the stack's bottom pull request merges alone.
         canBypass = readiness?.canBypass == true && !isStacked
         canEnableAutoMerge = readiness?.canEnableAutoMerge == true && !isStacked && pullRequest.autoMergeMethod == nil
         canDisableAutoMerge = pullRequest.autoMergeMethod != nil && readiness?.viewerCanDisableAutoMerge == true
-        blocker = readiness?.blocker ?? (needsMac && isLoaded ? "Only Hermes on a Mac can merge a stacked pull request." : nil)
+        blocker = readiness?.blocker
     }
 
     /// Whether the control has a choice to offer.
@@ -94,5 +91,20 @@ public struct MergeChoices: Hashable, Sendable {
             message: "This pull request is part of a stack. \(numbers) will be merged together, all or nothing. This can't be undone.\(warning)",
             action: method.title
         )
+    }
+}
+
+extension PullRequest {
+    /// Returns the pull requests that merge when this pull request merges, bottom first.
+    /// For a stacked pull request, they are the open stack members below it and then the pull
+    /// request itself. Any other pull request merges alone.
+    ///
+    /// - Parameter pullRequests: The open pull requests to search for the stack's members.
+    public func mergeSet(among pullRequests: [PullRequest]) -> [PullRequest] {
+        guard let entry = stack else { return [self] }
+        let below = pullRequests
+            .filter { $0.stack?.stackID == entry.stackID && ($0.stack?.position ?? 0) < entry.position }
+            .sorted { ($0.stack?.position ?? 0) < ($1.stack?.position ?? 0) }
+        return below + [self]
     }
 }

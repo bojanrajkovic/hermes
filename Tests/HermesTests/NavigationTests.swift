@@ -1,8 +1,6 @@
 import Foundation
-import GitHubKit
 import HermesUI
 import StateKit
-import TestSupport
 import Testing
 @testable import Hermes
 
@@ -31,23 +29,5 @@ import Testing
         #expect(navy.legible(onDark: false) == navy)
         #expect(yellow.legible(onDark: false).luminance < 0.4)
         #expect(yellow.legible(onDark: true) == yellow)
-    }
-}
-
-@Suite struct MergeSetTests {
-    private func stacked(_ number: Int, position: Int, stack: String = "S1") -> PullRequest {
-        pullRequest(number, stack: StackEntry(stackID: stack, stackNumber: 9, size: 3, baseRefName: "main", position: position))
-    }
-
-    @Test func aStackedPullRequestMergesWithTheOnesBelowIt() {
-        let all = [stacked(12, position: 3), stacked(10, position: 1), stacked(11, position: 2), stacked(20, position: 1, stack: "S2"), pullRequest(30)]
-        #expect(all[2].mergeSet(among: all).map(\.number) == [10, 11])
-        #expect(all[0].mergeSet(among: all).map(\.number) == [10, 11, 12])
-        #expect(all[1].mergeSet(among: all).map(\.number) == [10])
-    }
-
-    @Test func aPullRequestOutsideAStackMergesAlone() {
-        let single = pullRequest(30)
-        #expect(single.mergeSet(among: [single, stacked(10, position: 1)]).map(\.number) == [30])
     }
 }
