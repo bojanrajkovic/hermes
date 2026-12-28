@@ -123,8 +123,8 @@ final class UserModel {
         self.defaults = defaults
         github = GitHubStore(client: client)
         owner = defaults.string(forKey: "selectedOwner.\(login)") ?? login
-        archives = ArchiveCache { repository, commit in
-            try await client.downloadArchive(repository: RepositoryRef(owner: repository.owner, name: repository.name), commit: commit)
+        archives = ArchiveCache { repository, commit, progress in
+            try await client.downloadArchive(repository: RepositoryRef(owner: repository.owner, name: repository.name), commit: commit, progress: progress)
         }
 
         // `signedIn(as:)` clears a restored snapshot that belongs to another user.

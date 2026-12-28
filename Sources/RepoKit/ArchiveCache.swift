@@ -1,4 +1,5 @@
 import Foundation
+import os
 import ZIPFoundation
 
 /// An error from unpacking a repository's archive.
@@ -13,11 +14,20 @@ public enum ArchiveError: Error, Equatable, LocalizedError {
     }
 }
 
+/// How far the cache has got with a commit's archive.
+public enum ArchiveProgress: Equatable, Sendable {
+    /// The archive is downloading. `total` is nil when GitHub doesn't send the archive's size.
+    case downloading(bytes: Int64, total: Int64?)
+    /// The archive's files are unpacking.
+    case unpacking(files: Int, total: Int)
+}
+
 /// Unpacked archives of commits, kept so the iOS app can read and search a pull request's
 /// repository, which it can't clone. It is the iOS counterpart of `RepoCache`.
 ///
-/// Each commit's files are in `<root>/<owner>/<name>/<commit>`. The cache keeps one commit per
-/// repository: unpacking a commit deletes the repository's other commits. Calls for the same
+/// Each commit has a directory, `<root>/<owner>/<name>/<commit>`. Its `files` directory has the
+/// commit's files, and its `paths` file lists them, so a search doesn't walk the directory. The
+/// cache keeps one commit per repository: unpacking a commit deletes the repository's other commits. Calls for the same
 /// repository run one at a time, and calls for different repositories run concurrently.
 public actor ArchiveCache {
     /// `Library/Caches/Hermes/archives`. iOS can delete it while the app isn't running.
@@ -26,15 +36,21 @@ public actor ArchiveCache {
     }
 
     private let root: URL
-    private let download: @Sendable (RepoID, String) async throws -> URL
+    private let download: Download
+    /// The progress of each commit that is downloading or unpacking, by the commit's directory.
+    private nonisolated let progress = OSAllocatedUnfairLock(initialState: [URL: ArchiveProgress]())
     /// The commit that the cache is downloading and unpacking for each repository, by the repository's key.
     private var running: [String: (oid: String, task: Task<DirectoryTree, any Error>)] = [:]
 
+    /// Downloads a repository's zip archive at a commit and returns the file's URL. It calls its
+    /// last parameter as the download proceeds, with the bytes received so far and the archive's
+    /// size, which is nil when the server doesn't send it.
+    public typealias Download = @Sendable (RepoID, String, @escaping @Sendable (Int64, Int64?) -> Void) async throws -> URL
+
     /// - Parameters:
     ///   - root: The directory that contains the unpacked commits. The cache creates it on first use.
-    ///   - download: Downloads a repository's zip archive at a commit and returns the file's
-    ///     URL. The cache deletes the file after unpacking it.
-    public init(root: URL = ArchiveCache.defaultRoot, download: @escaping @Sendable (RepoID, String) async throws -> URL) {
+    ///   - download: Downloads a commit's archive. The cache deletes the file after unpacking it.
+    public init(root: URL = ArchiveCache.defaultRoot, download: @escaping Download) {
         self.root = root
         self.download = download
     }
@@ -42,8 +58,15 @@ public actor ArchiveCache {
     /// Returns the files of a commit that the cache has already unpacked, or nil when the cache
     /// doesn't have the commit.
     public nonisolated func tree(repo: RepoID, oid: String) -> DirectoryTree? {
+        let tree = Self.tree(in: directory(repo: repo, oid: oid))
+        return FileManager.default.fileExists(atPath: tree.directory.path) ? tree : nil
+    }
+
+    /// Returns how far the download and the unpacking of a commit have got. Nil when the cache
+    /// isn't working on the commit, or hasn't received any of its archive yet.
+    public nonisolated func progress(repo: RepoID, oid: String) -> ArchiveProgress? {
         let directory = directory(repo: repo, oid: oid)
-        return FileManager.default.fileExists(atPath: directory.path) ? DirectoryTree(directory: directory) : nil
+        return progress.withLock { $0[directory] }
     }
 
     /// Returns a commit's files. It downloads and unpacks the commit's archive first, unless the
@@ -65,12 +88,17 @@ public actor ArchiveCache {
             return try await ensureCommit(repo: repo, oid: oid)
         }
 
-        let (directory, download) = (directory(repo: repo, oid: oid), download)
+        let (directory, download, progress) = (directory(repo: repo, oid: oid), download, progress)
         let task = Task {
-            let archive = try await download(repo, oid)
+            defer { progress.withLock { $0[directory] = nil } }
+            let archive = try await download(repo, oid) { bytes, total in
+                progress.withLock { $0[directory] = .downloading(bytes: bytes, total: total) }
+            }
             defer { try? FileManager.default.removeItem(at: archive) }
-            try Self.unpack(archive, to: directory)
-            return DirectoryTree(directory: directory)
+            try Self.unpack(archive, to: directory) { files, total in
+                progress.withLock { $0[directory] = .unpacking(files: files, total: total) }
+            }
+            return Self.tree(in: directory)
         }
         running[repo.key] = (oid, task)
         // A call that waited for this task may have removed it and started the next one.
@@ -82,24 +110,50 @@ public actor ArchiveCache {
         root.appending(path: "\(repo.key)/\(oid)", directoryHint: .isDirectory)
     }
 
-    /// Unpacks a zip archive's files into `directory`, then deletes everything else in the
-    /// directory's parent: the repository's other commits, and what a failed unpack left.
+    /// The tree of a commit's directory: its files, and the list of their paths.
+    private static func tree(in directory: URL) -> DirectoryTree {
+        DirectoryTree(directory: directory.appending(path: "files", directoryHint: .isDirectory), pathList: directory.appending(path: "paths"))
+    }
+
+    /// Unpacks a zip archive's files into `directory` and lists their paths there, then deletes
+    /// everything else in the directory's parent: the repository's other commits, and what a
+    /// failed unpack left.
     ///
     /// The files unpack into a temporary directory that is renamed at the end, so `directory`
     /// exists only when it has every file.
-    static func unpack(_ archive: URL, to directory: URL) throws {
+    ///
+    /// - Parameter progress: Called before each file unpacks, with the number of files unpacked
+    ///   so far and the number of files in the archive.
+    static func unpack(_ archive: URL, to directory: URL, progress: (Int, Int) -> Void = { _, _ in }) throws {
         let files = FileManager.default
         let parent = directory.deletingLastPathComponent()
         let partial = parent.appending(path: "\(directory.lastPathComponent).partial", directoryHint: .isDirectory)
         try? files.removeItem(at: partial)
-        try files.createDirectory(at: partial, withIntermediateDirectories: true)
+        let unpacked = tree(in: partial)
+        try files.createDirectory(at: unpacked.directory, withIntermediateDirectories: true)
 
         let zip = try Archive(url: archive, accessMode: .read)
         // A symbolic link is skipped, so no later entry can be written through one to a place outside the directory.
-        for entry in zip where entry.type == .file {
+        let entries = zip.filter { $0.type == .file }
+        var paths: [String] = []
+        var parents: Set<URL> = []
+        for (index, entry) in entries.enumerated() {
+            progress(index, entries.count)
             guard let path = try archiveEntryDestination(entry.path) else { continue }
-            _ = try zip.extract(entry, to: partial.appending(path: path))
+            let file = unpacked.directory.appending(path: path)
+            let parent = file.deletingLastPathComponent()
+            if parents.insert(parent).inserted { try files.createDirectory(at: parent, withIntermediateDirectories: true) }
+            // Writing the file here instead of with `extract(_:to:)` leaves out that method's check
+            // for an existing file and its file attributes, which took a third of the unpack's time.
+            // A file whose path differs from an earlier one only in case replaces it on a file
+            // system that ignores case.
+            let descriptor = open(file.path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
+            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            _ = try zip.extract(entry) { try handle.write(contentsOf: $0) }
+            paths.append(path)
         }
+        try unpacked.savePaths(paths)
         try files.moveItem(at: partial, to: directory)
 
         for other in try files.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil) where other.lastPathComponent != directory.lastPathComponent {

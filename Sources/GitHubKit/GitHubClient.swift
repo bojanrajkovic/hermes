@@ -155,11 +155,13 @@ public actor GitHubClient {
 
     /// Sends a request and saves the response body to a file, for a body too large to hold in memory.
     ///
+    /// - Parameter progress: Called as the body arrives, with the bytes received so far and the
+    ///   body's size, which is nil when the server doesn't send it.
     /// - Returns: The file's URL in the temporary directory. The caller deletes the file.
     /// - Throws: As `get(_:accept:)`.
-    func download(_ original: URLRequest) async throws -> URL {
+    func download(_ original: URLRequest, progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws -> URL {
         try await perform(original) { request in
-            let (file, response) = try await self.session.download(for: request)
+            let (file, response) = try await self.session.download(for: request, delegate: DownloadProgress(report: progress))
             // GitHub sends an error as a short JSON body, which `error(for:body:now:)` reads.
             let isError = (response as? HTTPURLResponse).map { !(200..<300).contains($0.statusCode) } ?? true
             defer { if isError { try? FileManager.default.removeItem(at: file) } }
@@ -366,4 +368,24 @@ extension Connection: Encodable where Node: Encodable {
 /// GraphQL's `{ totalCount }`.
 struct TotalCount: Codable {
     let totalCount: Int
+}
+
+/// Reports how many bytes of a download have arrived. `URLSession.download(for:delegate:)` doesn't
+/// call a delegate's download methods, so this observes the task's byte counts instead.
+private final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Int64, Int64?) -> Void
+    /// Written once, when the session creates the task, which is before the task starts.
+    private var observation: NSKeyValueObservation?
+
+    init(report: @escaping @Sendable (Int64, Int64?) -> Void) {
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.observe(\.countOfBytesReceived) { [report] task, _ in
+            // The expected count is -1 when the server doesn't send a length.
+            let total = task.countOfBytesExpectedToReceive
+            report(task.countOfBytesReceived, total > 0 ? total : nil)
+        }
+    }
 }
