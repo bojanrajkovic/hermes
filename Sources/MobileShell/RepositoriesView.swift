@@ -69,6 +69,7 @@ private struct RepositoryPullRequests: View {
         }
         .navigationTitle(repository.name)
         .navigationBarTitleDisplayMode(.inline)
+        .pushing($open, in: store)
     }
 
     private var emptyDescription: String {

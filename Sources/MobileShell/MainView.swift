@@ -50,7 +50,7 @@ struct MainView: View {
     var body: some View {
         let isWide = sizeClass == .regular
         HStack(spacing: 0) {
-            tabs(pushing: !isWide)
+            tabs
                 .frame(maxWidth: isWide ? Theme.listPaneWidth : .infinity)
                 // The pane is narrow on any screen, and a compact tab view puts its tab bar at the bottom.
                 .environment(\.horizontalSizeClass, .compact)
@@ -69,10 +69,10 @@ struct MainView: View {
         }
     }
 
-    private func tabs(pushing: Bool) -> some View {
+    private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Inbox", systemImage: "tray", value: .inbox) {
-                stack(.inbox, pushing: pushing) {
+                NavigationStack {
                     InboxView(store: store, login: login, open: $open[.inbox])
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) { AccountMenu(model: accounts) }
@@ -80,7 +80,7 @@ struct MainView: View {
                 }
             }
             Tab("Repositories", systemImage: "book.closed", value: .repositories) {
-                stack(.repositories, pushing: pushing) {
+                NavigationStack {
                     RepositoriesView(store: store, login: login, open: $open[.repositories])
                 }
             }
@@ -92,12 +92,27 @@ struct MainView: View {
         }
     }
 
-    /// A tab's navigation stack. When `pushing`, the stack pushes the tab's open pull request.
-    private func stack(_ tab: AppTab, pushing: Bool, @ViewBuilder root: () -> some View) -> some View {
-        NavigationStack {
-            root().navigationDestination(item: pushing ? $open[tab] : .constant(nil)) { key in
-                PullRequestPlaceholder(key: key, store: store)
-            }
+}
+
+extension View {
+    /// Pushes the tab's open pull request above this list of pull requests. In the list pane
+    /// nothing is pushed, because the pull request shows beside the pane.
+    ///
+    /// The list itself declares the push, so the pull request lands above the list at any depth
+    /// of the tab's navigation stack.
+    func pushing(_ open: Binding<ItemKey?>, in store: GitHubStore) -> some View {
+        modifier(PushesOpenPullRequest(open: open, store: store))
+    }
+}
+
+private struct PushesOpenPullRequest: ViewModifier {
+    @Binding var open: ItemKey?
+    let store: GitHubStore
+    @Environment(\.isListPane) private var isListPane
+
+    func body(content: Content) -> some View {
+        content.navigationDestination(item: isListPane ? .constant(nil) : $open) { key in
+            PullRequestPlaceholder(key: key, store: store)
         }
     }
 }
@@ -142,7 +157,8 @@ private struct Refreshing: ViewModifier {
             content
         } else {
             content
-                .refreshable { await store.refresh(login, everything: true) }
+                // The reload runs in its own task, so a pull that SwiftUI cancels doesn't fail it.
+                .refreshable { await Task { await store.refresh(login, everything: true) }.value }
                 .showing(.account(login), in: store)
                 .onChange(of: phase) {
                     if phase == .active { Task { await store.refreshIfStale(login) } }

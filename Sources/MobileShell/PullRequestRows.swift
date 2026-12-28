@@ -44,8 +44,14 @@ struct PullRequestRows: View {
     }
 }
 
-/// What covers a list of the account's pull requests or repositories: a spinner during the
-/// first load, the error when that load fails, and `empty` when the loaded list has no rows.
+extension AccountLists {
+    /// True once the account has pull requests to list. The first load fills the list in
+    /// batches, so the list has rows before the load ends.
+    fileprivate var hasRows: Bool { hasLoaded || !openPullRequests.isEmpty }
+}
+
+/// What covers a list of the account's pull requests or repositories: a spinner until the
+/// first load brings rows, the error when that load fails, and `empty` when the list has no rows.
 struct LoadState<Empty: View>: View {
     let store: GitHubStore
     let login: String
@@ -54,7 +60,7 @@ struct LoadState<Empty: View>: View {
 
     var body: some View {
         let lists = store.lists(of: login)
-        if lists.hasLoaded {
+        if lists.hasRows {
             if isEmpty { empty }
         } else if let error = lists.listError {
             ContentUnavailableView {
@@ -77,7 +83,7 @@ struct RefreshError: View {
 
     var body: some View {
         let lists = store.lists(of: login)
-        if lists.hasLoaded, let error = lists.listError {
+        if lists.hasRows, let error = lists.listError {
             Label(error, systemImage: "exclamationmark.triangle")
                 .font(Theme.Fonts.rowMeta)
                 .foregroundStyle(.secondary)

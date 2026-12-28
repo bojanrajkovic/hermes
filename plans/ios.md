@@ -325,7 +325,7 @@ The log never contains a token.
 
 ## Lists
 
-After sign-in, `RootView` shows `MainView`, which has three tabs:
+After sign-in, `RootView` shows `MainView`, which has these tabs:
 
 | Tab | What it shows |
 |-----|---------------|
@@ -350,10 +350,14 @@ The lists come from the code that builds the Mac's lists:
 - `PullRequestRow` and `StackRow` in `HermesUI` draw the rows. On iOS a title
   wraps to two lines and the attention reason's capsule has the reason's color.
 
-The iOS lists differ from the Mac's in three ways. They hide Renovate's and
-Dependabot's pull requests outside the Bots filter, and the app has no setting
-to show them. They don't read the Mac's list of ignored repositories, which
-the Mac keeps in its own settings. A stack doesn't collapse.
+The iOS lists differ from the Mac's:
+
+- They hide a bot's pull request outside the Bots filter, unless it has a
+  failed check or conflicts. The app has no setting that shows every bot's
+  pull requests.
+- They don't read the Mac's list of ignored repositories, which the Mac keeps
+  in its own settings.
+- A stack doesn't collapse.
 
 ### Keeping the lists fresh
 
@@ -379,7 +383,9 @@ graph LR
     end
 ```
 
-- **Compact width.** The tab's navigation stack pushes the pull request.
+- **Compact width.** The tab's navigation stack pushes the pull request above
+  the list that was tapped. Each list of pull requests declares the push with
+  `.pushing(_:in:)`.
 - **Regular width.** The tabs sit in a pane `Theme.listPaneWidth` wide, with
   the tab bar under the list, and the open pull request fills the rest of the
   screen. The open pull request's row is highlighted. The pane's rows leave
