@@ -1,4 +1,3 @@
-#if os(macOS)
 import SwiftUI
 
 /// Renders the new version of a Markdown file with the changes from the old
@@ -20,7 +19,7 @@ import SwiftUI
 /// Rendering, sanitizing, links, and appearance work as in ``MarkdownView``.
 public struct MarkdownDiffView: View {
     private let payload: MarkdownPayload
-    private let onStartComment: @MainActor (ClosedRange<Int>) -> Void
+    private let onStartComment: (@MainActor (ClosedRange<Int>) -> Void)?
     private let onSelectMarker: @MainActor (Int) -> Void
 
     /// - Parameters:
@@ -34,7 +33,8 @@ public struct MarkdownDiffView: View {
     ///     above it. Changing the markers redraws only the badges.
     ///   - sizing: Whether the view scrolls or sizes itself to its content.
     ///   - onStartComment: Called when the user clicks a block's "+" button,
-    ///     with the block's 1-based, inclusive line range in `new`.
+    ///     with the block's 1-based, inclusive line range in `new`. When it's
+    ///     `nil`, the view hides the "+" button.
     ///   - onSelectMarker: Called when the user clicks a badge, with the lowest
     ///     line number from `commentMarkers` that the badge stands for.
     public init(
@@ -43,17 +43,17 @@ public struct MarkdownDiffView: View {
         baseURL: URL? = nil,
         commentMarkers: [Int: Int] = [:],
         sizing: MarkdownView.Sizing = .fill,
-        onStartComment: @escaping @MainActor (ClosedRange<Int>) -> Void,
+        onStartComment: (@MainActor (ClosedRange<Int>) -> Void)?,
         onSelectMarker: @escaping @MainActor (Int) -> Void
     ) {
         payload = MarkdownPayload(
-            content: .diff(old: old, new: new, markers: commentMarkers), baseURL: baseURL, sizing: sizing)
+            content: .diff(old: old, new: new, markers: commentMarkers), baseURL: baseURL, sizing: sizing,
+            takesComments: onStartComment != nil)
         self.onStartComment = onStartComment
         self.onSelectMarker = onSelectMarker
     }
 
     public var body: some View {
-        SizedMarkdownWebView(payload: payload, onStartComment: onStartComment, onSelectMarker: onSelectMarker)
+        SizedMarkdownWebView(payload: payload, onStartComment: onStartComment ?? { _ in }, onSelectMarker: onSelectMarker)
     }
 }
-#endif

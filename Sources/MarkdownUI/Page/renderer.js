@@ -8,6 +8,7 @@
 //   baseURL,             // string or null; relative links and images resolve against it
 //                        // (images under a file: base load from local/, see BundleSchemeHandler)
 //   markers,             // diff mode: {line: comment count}
+//   comments,            // diff mode: false hides the "+" button that starts a comment
 //   fit                  // true when the host sizes the view to its content
 // }
 //
@@ -185,7 +186,7 @@ var Hermes = (function () {
   }
 
   content.addEventListener('mouseover', function (event) {
-    if (!document.body.classList.contains('diff')) return;
+    if (!document.body.classList.contains('diff') || lastPayload.comments === false) return;
     var unit = event.target.closest('[data-start]');
     if (unit && addButton.parentNode !== unit) unit.appendChild(addButton);
   });

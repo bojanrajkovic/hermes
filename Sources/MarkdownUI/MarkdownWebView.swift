@@ -19,11 +19,14 @@ struct MarkdownPayload: Equatable {
     var content: Content
     var baseURL: URL?
     var sizing: MarkdownView.Sizing
+    /// Whether a diff's blocks show the "+" button that starts a comment.
+    var takesComments = true
 
     var json: [String: Any] {
         var json: [String: Any] = [
             "baseURL": baseURL?.absoluteString ?? NSNull(),
             "fit": sizing == .fitContent,
+            "comments": takesComments,
         ]
         switch content {
         case .document(let markdown):

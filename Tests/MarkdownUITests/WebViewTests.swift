@@ -25,13 +25,15 @@ struct Page {
         controller.openURL = { [openedURLs] in openedURLs.value.append($0) }
     }
 
-    func render(_ content: MarkdownPayload.Content, baseURL: URL? = nil, sizing: MarkdownView.Sizing = .fill) async throws {
+    func render(
+        _ content: MarkdownPayload.Content, baseURL: URL? = nil, sizing: MarkdownView.Sizing = .fill, takesComments: Bool = true
+    ) async throws {
         let deadline = ContinuousClock.now + .seconds(20)
         while !controller.isReady {
             try #require(ContinuousClock.now < deadline, "the page never became ready")
             try await Task.sleep(for: .milliseconds(20))
         }
-        controller.update(MarkdownPayload(content: content, baseURL: baseURL, sizing: sizing))
+        controller.update(MarkdownPayload(content: content, baseURL: baseURL, sizing: sizing, takesComments: takesComments))
         await controller.push()
     }
 
@@ -262,6 +264,18 @@ struct Page {
 
         #expect(markers == [4])
         #expect(comments == [3...4])
+    }
+
+    @Test func aDiffWithCommentsOffHidesTheAddButton() async throws {
+        let page = Page()
+        try await page.render(.diff(old: "Keep.", new: "Keep.\n\nNew para.", markers: [:]), takesComments: false)
+
+        let hasButton = try await page.evaluate("""
+            const block = document.querySelector('.md-added');
+            block.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+            return block.querySelector('.md-add') !== null;
+            """)
+        #expect(hasButton as? Bool == false)
     }
 
     @Test func reportsContentHeightWhenItGrowsAndShrinks() async throws {
