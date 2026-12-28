@@ -109,6 +109,9 @@ final class ReviewModel {
 
     /// Called after a review is sent, so the app can load the pull request again.
     @ObservationIgnored var onSubmitted: @MainActor () -> Void = {}
+    /// Loads the diff again and calls `show(diff:head:)` with it. `DiffModel` sets it, and
+    /// `submit(_:)` calls it when the pull request has a new head commit.
+    @ObservationIgnored var reloadDiff: @MainActor () async -> Void = {}
     @ObservationIgnored private let store: GitHubStore
     @ObservationIgnored private let draftsURL: URL
     @ObservationIgnored private var diff = Diff(parsing: "")
@@ -491,23 +494,32 @@ final class ReviewModel {
         return event == .approve || hasText || !layout.submittable.isEmpty
     }
 
-    /// Sends every draft that still has a place as one review. A draft that is
-    /// open for editing is updated from the composer first. On success the
+    /// Sends every draft that still has a place as one review, on the pull request's current head
+    /// commit. A draft that is open for editing is updated from the composer first. On success the
     /// sent drafts are removed and the threads reloaded; on failure everything stays.
+    ///
+    /// If someone has pushed since the diff loaded, this method reloads the diff first. Drafts
+    /// whose lines are gone from the new diff become outdated, and the review omits them. If the
+    /// review is then empty, the method returns `false` without sending it.
+    ///
     /// - Returns: Whether the review was submitted.
     @discardableResult
     func submit(_ event: ReviewSubmission.Event) async -> Bool {
-        guard let pullRequestID, let head, submission != .sending else { return false }
+        guard let pullRequestID, submission != .sending else { return false }
         // An edit that is still open is part of the review, so the draft goes out with the text on screen.
         if case .edit = composer?.target { addComposerToReview() }
-        let sent = layout.submittable
-        let request = ReviewSubmission(
-            pullRequestID: pullRequestID, commitOID: head, event: event,
-            body: summary.trimmingCharacters(in: .whitespacesAndNewlines), drafts: sent
-        )
         submission = .sending
+        let sent: [DraftComment]
         do {
-            _ = try await store.client.submitReview(request)
+            let head = try await currentHead()
+            submission = .idle
+            guard canSubmit(event) else { return false }
+            submission = .sending
+            sent = layout.submittable
+            _ = try await store.client.submitReview(ReviewSubmission(
+                pullRequestID: pullRequestID, commitOID: head, event: event,
+                body: summary.trimmingCharacters(in: .whitespacesAndNewlines), drafts: sent
+            ))
         } catch {
             submission = .failed(DiffLoader.message(for: error))
             return false
@@ -522,6 +534,35 @@ final class ReviewModel {
         onSubmitted()
         await reloadThreads()
         return true
+    }
+
+    /// Gets the pull request's head commit from GitHub and returns it. If the diff on screen is for
+    /// a different commit, the method reloads the diff so that the drafts are matched against the
+    /// new commit's lines.
+    ///
+    /// - Throws: `NewCommitsError` when the review has line comments and the new commit's diff
+    ///   didn't load. This can happen in the first few seconds after a push, while GitHub still
+    ///   serves the previous diff.
+    private func currentHead() async throws -> String {
+        let (shown, started) = (head, Date.now)
+        let revision = try await store.client.pullRequestRevision(repository: pullRequest.repository, number: pullRequest.number)
+        guard revision.headOID != shown else { return revision.headOID }
+
+        await reloadDiff()
+        // A new head commit in the store also reloads the diff. Update the store after this reload, so the diff loads only once.
+        store.take(revision, for: pullRequest.key, startedAt: started)
+
+        if let head, head != shown { return head }
+        if layout.submittable.contains(where: { $0.anchor != nil }) { throw NewCommitsError() }
+        return revision.headOID
+    }
+}
+
+/// Thrown when the pull request has new commits and their diff hasn't loaded, so Hermes can't place
+/// the line comments.
+private struct NewCommitsError: LocalizedError {
+    var errorDescription: String? {
+        "The pull request has new commits, and their diff hasn't loaded yet. Try again in a few seconds."
     }
 }
 

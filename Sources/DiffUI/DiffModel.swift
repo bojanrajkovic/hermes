@@ -329,6 +329,7 @@ final class DiffModel {
         }
         definitions.tree = tree
         peek.tree = tree
+        review?.reloadDiff = { [weak self] in await self?.reload() }
     }
 
     var additions: Int { files.reduce(0) { $0 + $1.diff.additions } }
