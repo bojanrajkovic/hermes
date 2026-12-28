@@ -37,6 +37,7 @@ struct MainView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var store: GitHubStore { user.github }
+    private var push: Animation { .interpolatingSpring(Theme.pushSpring) }
 
     init(accounts: AccountsModel, user: UserModel, link: Binding<URL?>) {
         self.accounts = accounts
@@ -65,6 +66,7 @@ struct MainView: View {
                 // view hierarchy, so the tabs keep their navigation stacks and scroll positions.
                 .frame(width: isPaneHidden ? 0 : nil, alignment: .trailing)
                 .opacity(isPaneHidden ? 0 : 1)
+                .animation(reduceMotion ? nil : push, value: isPaneHidden)
                 .accessibilityHidden(isPaneHidden)
                 // The pane is narrow on any screen, and a compact tab view puts its tab bar at the bottom.
                 .environment(\.horizontalSizeClass, .compact)
@@ -72,14 +74,25 @@ struct MainView: View {
                 .refreshing(user.owner, in: store)
                 // A change of owner creates the tabs again, so the Inbox's filter and each tab's navigation stack reset.
                 .id(user.owner)
+                // Keeps the pane above the pull request's page, which moves toward the pane while the files slide in.
+                .zIndex(1)
             if isWide {
-                if !isPaneHidden { Divider().ignoresSafeArea() }
-                detail(isPaneHidden: isPaneHidden)
-                    // A tab's pages are its own, so a change of tab replaces them.
-                    .id(tab)
+                HStack(spacing: 0) {
+                    if !isPaneHidden { Divider().ignoresSafeArea().zIndex(1) }
+                    detail(isPaneHidden: isPaneHidden)
+                        // A tab's pages are its own, so a change of tab replaces them.
+                        .id(tab)
+                }
+                // The page gets its new width at once and then slides into place. If its width were animated,
+                // the diff would measure every row again on each frame.
+                .keyframeAnimator(initialValue: 0, trigger: isPaneHidden) { page, offset in
+                    page.offset(x: offset)
+                } keyframes: { _ in
+                    MoveKeyframe(reduceMotion ? 0 : isPaneHidden ? Theme.listPaneWidth : -Theme.listPaneWidth)
+                    SpringKeyframe(0, spring: Theme.pushSpring)
+                }
             }
         }
-        .animation(reduceMotion ? nil : Theme.push, value: isPaneHidden)
         .background {
             // Ignores the safe area, because the keyboard would otherwise make a portrait window measure as landscape.
             Color.clear
@@ -130,20 +143,6 @@ struct MainView: View {
         let files = user.files[tab]
         return withFiles(of: tab) {
             ZStack {
-                NavigationStack {
-                    Group {
-                        if let key = user.open[tab] {
-                            ItemPage(key: key, store: store)
-                        } else {
-                            ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
-                        }
-                    }
-                    .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
-                }
-                // When the open item changes, the stack resets to the new item's page.
-                .id(user.open[tab])
-                .transition(.opacity)
-                .accessibilityHidden(files != nil)
                 if let files {
                     NavigationStack {
                         FilesChangedPage(files: files, store: store)
@@ -151,11 +150,30 @@ struct MainView: View {
                     }
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .zIndex(1)
+                } else {
+                    // This inner stack keeps the fade between items apart from the outer transition.
+                    ZStack {
+                        NavigationStack {
+                            Group {
+                                if let key = user.open[tab] {
+                                    ItemPage(key: key, store: store)
+                                } else {
+                                    ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
+                                }
+                            }
+                            .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
+                        }
+                        // When the open item changes, the stack resets to the new item's page.
+                        .id(user.open[tab])
+                        .transition(.opacity)
+                    }
+                    // The files cover this page, so it moves only a little, as a page under a push does.
+                    .transition(reduceMotion ? .opacity : .offset(x: -Theme.listPaneWidth / 3))
                 }
             }
         }
         .animation(.easeInOut(duration: Theme.crossfadeDuration), value: user.open[tab])
-        .animation(reduceMotion ? .easeInOut(duration: Theme.crossfadeDuration) : Theme.push, value: files != nil)
+        .animation(reduceMotion ? .easeInOut(duration: Theme.crossfadeDuration) : push, value: files != nil)
     }
 
     /// The button that hides or shows the list pane. It's absent while nothing is open, because the pane always shows then.

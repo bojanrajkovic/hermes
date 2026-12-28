@@ -41,7 +41,7 @@ public enum Theme {
 
     // MARK: Motion
     /// Matches the slide of a page that an iOS navigation stack pushes or pops.
-    public static let push = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
+    public static let pushSpring = Spring(mass: 3, stiffness: 1000, damping: 500)
     /// How long one page takes to fade into another, in seconds.
     public static let crossfadeDuration = 0.2
 
