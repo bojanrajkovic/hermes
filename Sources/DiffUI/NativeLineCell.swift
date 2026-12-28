@@ -409,7 +409,8 @@ final class NativeLineCell: NSView {
         let show = zip(lines, marks).compactMap { line, marks -> NSAccessibilityCustomAction? in
             guard let badge = marks.badge else { return nil }
             let label = lineRangeLabel(CommentAnchor(path: "", end: line.commentPosition))
-            return NSAccessibilityCustomAction(name: "Show \(badge.count) comments on \(label)") {
+            let comments = badge.count == 1 ? "1 comment" : "\(badge.count) comments"
+            return NSAccessibilityCustomAction(name: "Show \(comments) on \(label)") {
                 review.focusedLine = ReviewModel.LineRef(file: file.id, line: line.numbers)
                 return true
             }
