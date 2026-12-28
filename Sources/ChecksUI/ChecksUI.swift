@@ -6,30 +6,38 @@ import SwiftUI
 /// The CI checks of one commit: a list of checks grouped by workflow, and the
 /// selected check's log, steps, or summary beside it.
 ///
-/// The store reloads the list every ten seconds while a check is queued or running or a
-/// workflow run waits for approval, and for the first two minutes while the commit has no
-/// checks yet.
+/// The store reloads the list every ten seconds while a check is queued or running, a
+/// workflow run waits for approval, or a required check is missing, and for the first two
+/// minutes while the commit has no checks yet.
 public struct ChecksScreen: View {
     private let commit: CommitKey
+    private let requiredChecks: [String]
     private let store: GitHubStore
     private let initiallySelected: Check.ID?
 
     @State private var model = ChecksModel()
 
-    /// - Parameter initiallySelected: The check to show first, such as the one clicked in a
-    ///   ``ChecksSummary``. Passing a different check later selects it. With `nil`, the first
-    ///   failed check is selected.
-    public init(repository: RepositoryRef, commitOID: String, store: GitHubStore, initiallySelected: Check.ID? = nil) {
+    /// - Parameters:
+    ///   - requiredChecks: The names of the checks that merging requires. A required check that
+    ///     nothing reported on the commit shows as "Not reported".
+    ///   - initiallySelected: The check to show first, such as the one clicked in a
+    ///     ``ChecksSummary``. Passing a different check later selects it. With `nil`, the first
+    ///     failed check is selected.
+    public init(
+        repository: RepositoryRef, commitOID: String, requiredChecks: [String], store: GitHubStore,
+        initiallySelected: Check.ID? = nil
+    ) {
         commit = CommitKey(repository: repository, oid: commitOID)
+        self.requiredChecks = requiredChecks
         self.store = store
         self.initiallySelected = initiallySelected
     }
 
     public var body: some View {
         let state = store.checks[commit]
-        let checks = state?.checks ?? []
+        let checks = state?.shown(requiring: requiredChecks) ?? []
         HSplitView {
-            ChecksLoadingView(state: state, retry: reload) {
+            ChecksLoadingView(state: state, isEmpty: checks.isEmpty, retry: reload) {
                 CheckListView(groups: CheckList.grouped(checks), selection: $model.selection, rerun: rerun)
             }
             // Under every state, so the list can be refreshed when it is empty or failed to load.
@@ -111,24 +119,33 @@ public struct ChecksScreen: View {
 /// a ``ChecksScreen`` created with that check as `initiallySelected`.
 public struct ChecksSummary: View {
     private let commit: CommitKey
+    private let requiredChecks: [String]
     private let store: GitHubStore
     private let onSelect: (Check) -> Void
 
-    public init(repository: RepositoryRef, commitOID: String, store: GitHubStore, onSelect: @escaping (Check) -> Void) {
+    /// - Parameter requiredChecks: The names of the checks that merging requires, as in ``ChecksScreen``.
+    public init(
+        repository: RepositoryRef, commitOID: String, requiredChecks: [String], store: GitHubStore,
+        onSelect: @escaping (Check) -> Void
+    ) {
         commit = CommitKey(repository: repository, oid: commitOID)
+        self.requiredChecks = requiredChecks
         self.store = store
         self.onSelect = onSelect
     }
 
     public var body: some View {
         let state = store.checks[commit]
+        let checks = state?.shown(requiring: requiredChecks) ?? []
         VStack(alignment: .leading, spacing: 2) {
             if let runs = state?.awaitingApproval, !runs.isEmpty {
                 AwaitingApprovalRow(runs: runs) { try await approve(runs, on: commit, in: store) }
                     .padding(.bottom, 2)
             }
-            ChecksLoadingView(state: state, isCompact: true, retry: { Task { await store.loadChecks(commit) } }) {
-                CheckSummaryList(checks: state?.checks ?? [], onSelect: onSelect)
+            ChecksLoadingView(
+                state: state, isEmpty: checks.isEmpty, isCompact: true, retry: { Task { await store.loadChecks(commit) } }
+            ) {
+                CheckSummaryList(checks: checks, onSelect: onSelect)
             }
             if let refreshError = state?.refreshError {
                 RefreshErrorLabel(message: refreshError)
@@ -138,6 +155,15 @@ public struct ChecksSummary: View {
             }
         }
         .showing(.checks(commit), in: store)
+    }
+}
+
+extension CommitChecks {
+    /// Returns the commit's reported checks, then a check for each required name that nothing
+    /// reported. Returns an empty list before the first load, because every required check would
+    /// look missing.
+    func shown(requiring required: [String]) -> [Check] {
+        isLoaded ? checks + Check.missing(required: required, from: checks) : []
     }
 }
 
@@ -167,6 +193,8 @@ private func approve(_ runs: [CheckRun.Workflow], on commit: CommitKey, in store
 /// a loading, error, or empty state.
 private struct ChecksLoadingView<Content: View>: View {
     let state: CommitChecks?
+    /// True when the commit has neither reported checks nor missing required checks.
+    let isEmpty: Bool
     var isCompact = false
     let retry: () -> Void
     @ViewBuilder let content: Content
@@ -200,7 +228,7 @@ private struct ChecksLoadingView<Content: View>: View {
                 ProgressView("Loading checks…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        } else if state?.checks.isEmpty ?? true {
+        } else if isEmpty {
             if state?.awaitingApproval.isEmpty == false {
                 // The approval row above says why nothing has reported yet. The full screen
                 // still fills its pane, so the row and footer stay at its edges.

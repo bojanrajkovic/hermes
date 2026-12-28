@@ -34,7 +34,7 @@ struct StatusGlyph: View {
         switch state {
         case .passed: AnyShapeStyle(.green)
         case .failed: AnyShapeStyle(.red)
-        case .running, .actionRequired: AnyShapeStyle(.orange)
+        case .running, .actionRequired, .expected: AnyShapeStyle(.orange)
         case .queued, .skipped, .cancelled, .neutral: AnyShapeStyle(.secondary)
         }
     }

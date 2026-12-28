@@ -85,7 +85,8 @@ struct PullRequestDetailView: View {
             )
         case .checks:
             ChecksScreen(
-                repository: pullRequest.repository, commitOID: pullRequest.headOID, store: model.github,
+                repository: pullRequest.repository, commitOID: pullRequest.headOID,
+                requiredChecks: model.github.requiredChecks(of: pullRequest), store: model.github,
                 initiallySelected: model.checkToOpen
             )
         case .sessions:
@@ -534,7 +535,8 @@ struct ConversationView: View {
 
                 PaneSection("Checks") {
                     ChecksSummary(
-                        repository: pullRequest.repository, commitOID: pullRequest.headOID, store: model.github
+                        repository: pullRequest.repository, commitOID: pullRequest.headOID,
+                        requiredChecks: model.github.requiredChecks(of: pullRequest), store: model.github
                     ) { check in
                         model.checkToOpen = check.id
                         model.pullRequestTab = .checks

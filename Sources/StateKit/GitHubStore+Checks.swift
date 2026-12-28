@@ -57,18 +57,28 @@ extension GitHubStore {
     /// Loads a shown commit's checks.
     ///
     /// The first poll after a screen starts showing the commit loads, so a list that settled
-    /// while no screen showed it is current again. After that a poll loads while
-    /// `keepsPolling` says to, and retries a failed refresh once its wait has passed. A
-    /// failed first load waits for Retry.
+    /// while no screen showed it is current again. After that, a poll loads while
+    /// `keepsPolling` returns true or a required check is missing. After a failed
+    /// refresh, the next load waits for the delay that `checksReloadDelay` returns. A failed
+    /// first load waits for Retry.
     func pollChecks(_ commit: CommitKey) async {
         guard let shownAt = checksShownAt[commit] else { return await loadChecks(commit) }
         if let wait = checksWaitUntil[commit], Date.now < wait { return }
         if let held = checks[commit] {
             if held.errorMessage != nil { return }
             let elapsed = Duration.seconds(Date.now.timeIntervalSince(shownAt))
-            if held.isLoaded, held.refreshError == nil, !keepsPolling(held, elapsed: elapsed) { return }
+            if held.isLoaded, held.refreshError == nil, !keepsPolling(held, elapsed: elapsed),
+               !lacksRequiredCheck(commit, among: held.checks) { return }
         }
         await fetchChecks(commit)
+    }
+
+    /// Whether an open pull request with this head commit requires a check that nothing has reported.
+    private func lacksRequiredCheck(_ commit: CommitKey, among checks: [Check]) -> Bool {
+        pullRequests.values.contains {
+            $0.headOID == commit.oid && $0.repository == commit.repository
+                && !Check.missing(required: requiredChecks(of: $0), from: checks).isEmpty
+        }
     }
 
     /// Loads a commit's checks now, and starts again the 2 minutes an empty list keeps

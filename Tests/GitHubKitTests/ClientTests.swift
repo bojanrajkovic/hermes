@@ -194,6 +194,37 @@ actor TokenCounter {
         #expect(StubProtocol.requests.withLock { $0.last?.body.contains(#""p0":"\#(id)""#) } == true)
     }
 
+    @Test(arguments: [
+        // Classic protection and a ruleset both require "lint". The rules of other types require no checks.
+        (#"""
+        {"refUpdateRule": {"requiredStatusCheckContexts": ["build", "lint"]}, "rules": {"nodes": [
+          {"parameters": {"requiredStatusChecks": [{"context": "lint"}, {"context": "title"}]}},
+          {"parameters": {}}, {"parameters": null},
+          {"parameters": {"requiredStatusChecks": [{"context": "scan"}]}}
+        ]}}
+        """#, ["build", "lint", "title", "scan"]),
+        (#"{"refUpdateRule": null, "rules": {"nodes": []}}"#, []),
+        // The branch is gone.
+        ("null", []),
+    ])
+    func readinessListsTheRequiredChecksOfTheRulesBranch(ref: String, required: [String]) async throws {
+        let client = client { _ in
+            .init(body: """
+                {"data": {"repository": {
+                  "autoMergeAllowed": true, "mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false,
+                  "viewerDefaultMergeMethod": "SQUASH", "viewerPermission": "WRITE", "ref": \(ref),
+                  "pullRequest": {"mergeStateStatus": "BLOCKED", "isDraft": false, "viewerCanMergeAsAdmin": false,
+                                  "viewerCanEnableAutoMerge": true, "viewerCanDisableAutoMerge": false}
+                }}}
+                """)
+        }
+
+        let readiness = try await client.mergeReadiness(repository: repository, number: 1, rulesBranch: "main")
+
+        #expect(readiness.requiredChecks == required)
+        #expect(StubProtocol.requests.withLock { $0.last?.body.contains(#""branch":"refs\/heads\/main""#) } == true)
+    }
+
     @Test func pullRequestListRetriesAGatewayTimeout() async throws {
         let respond = try pullRequestList()
         let failed = OSAllocatedUnfairLock<Set<String>>(initialState: [])

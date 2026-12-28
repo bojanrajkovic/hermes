@@ -127,7 +127,10 @@ What is built and works, and what is known not to work or is unverified.
 **Checks**
 
 - Checks grouped by workflow with a rollup, refreshed every 10 seconds while
-  any check is queued or running, or a workflow run waits for approval.
+  any check is queued or running, a workflow run waits for approval, or a
+  required check is missing.
+- Required checks that nothing has reported show as "Not reported", first in
+  the Checks tab and after failed checks in the overview.
 - Steps for a running GitHub Actions job, and the log once it finishes.
 - The log viewer: groups, ANSI colors, timestamps, search, and opening at the
   first error.

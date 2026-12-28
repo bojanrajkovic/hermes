@@ -51,6 +51,22 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
         #expect(ChecksRollup.settled(required: []) == .optionalFailed)
     }
 
+    @Test func aStackedPullRequestFollowsTheRulesOfTheStacksBase() {
+        #expect(pullRequest(1).rulesBranch == "main")
+        let stacked = StackEntry(stackID: "S_1", stackNumber: 1, size: 2, baseRefName: "release", position: 2)
+        #expect(pullRequest(2, stack: stacked).rulesBranch == "release")
+    }
+
+    @Test func requiredChecksThatNothingReportedAreMissing() {
+        let checks = ["build", "lint"].map {
+            Check.status(StatusContext(context: $0, state: .failure, targetURL: nil, description: nil))
+        }
+        let missing = Check.missing(required: ["title", "build", "scan"], from: checks)
+        #expect(missing.map(\.name) == ["title", "scan"])
+        #expect(missing.map(\.outcome) == [.pending, .pending])
+        #expect(Check.missing(required: [], from: checks).isEmpty)
+    }
+
     @Test func botPullRequestsWithConflictsAreShown() {
         #expect(pullRequest(1, bot: true, mergeable: .conflicting).isShown(showingAllBots: false))
     }

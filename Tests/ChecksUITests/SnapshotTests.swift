@@ -94,6 +94,20 @@ func snapshot(
         }
     }
 
+    @Test func missingRequiredCheck() async throws {
+        let checks = [run("Quality Checks", workflow: "CI"), run("Review Dependencies", workflow: "Dependency Review")]
+        let shown = checks + Check.missing(required: ["Quality Checks", "Validate PR Title"], from: checks)
+        try await snapshot("missing-list", size: CGSize(width: 300, height: 260)) {
+            CheckListView(groups: CheckList.grouped(shown), selection: .constant(nil), rerun: { _ in })
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    CheckListFooter(rollup: CheckList.rollup(shown), rerunFailed: nil, isRerunning: false) {}
+                }
+        }
+        try await snapshot("missing-summary", size: CGSize(width: 360, height: 130)) {
+            CheckSummaryList(checks: shown, onSelect: { _ in }).padding()
+        }
+    }
+
     @Test func awaitingApproval() async throws {
         let checks = [run("PR title", workflow: "PR Title")]
         let one = [CheckRun.Workflow(name: "CI", runID: 1)]
@@ -185,15 +199,15 @@ func snapshot(
         // PR 3: "tests" fails.
         let commit = "aa3e376b7c00cbc6cce94635c30ae16a647ec7ba"
         try await snapshot("screen-failing", size: CGSize(width: 1100, height: 640), settle: .seconds(5)) {
-            ChecksScreen(repository: playground, commitOID: commit, store: store)
+            ChecksScreen(repository: playground, commitOID: commit, requiredChecks: [], store: store)
         }
         // Looked up by name: a re-run gives the check a new ID.
         let build = try #require(try await client.checks(repository: playground, commitOID: commit).checks.first { $0.name == "build" })
         try await snapshot("screen-passing", size: CGSize(width: 1100, height: 640), settle: .seconds(5)) {
-            ChecksScreen(repository: playground, commitOID: commit, store: store, initiallySelected: build.id)
+            ChecksScreen(repository: playground, commitOID: commit, requiredChecks: [], store: store, initiallySelected: build.id)
         }
         try await snapshot("summary-live", size: CGSize(width: 360, height: 140), settle: .seconds(4)) {
-            ChecksSummary(repository: playground, commitOID: commit, store: store, onSelect: { _ in }).padding()
+            ChecksSummary(repository: playground, commitOID: commit, requiredChecks: [], store: store, onSelect: { _ in }).padding()
         }
     }
 
@@ -252,7 +266,7 @@ func snapshot(
         let settle = ProcessInfo.processInfo.environment["HERMES_SNAPSHOT_SETTLE"].flatMap(Int.init) ?? 6
         try await snapshot("screen-commit", size: CGSize(width: 1100, height: 640), settle: .seconds(settle)) {
             ChecksScreen(
-                repository: RepositoryRef(owner: parts[0], name: parts[1]), commitOID: parts[2],
+                repository: RepositoryRef(owner: parts[0], name: parts[1]), commitOID: parts[2], requiredChecks: [],
                 store: GitHubStore(client: GitHubClient()), initiallySelected: selected?.id
             )
         }

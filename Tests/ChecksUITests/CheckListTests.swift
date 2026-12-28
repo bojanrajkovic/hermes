@@ -2,6 +2,7 @@ import Foundation
 import GitHubKit
 import Testing
 @testable import ChecksUI
+@testable import StateKit
 
 func run(
     _ name: String, _ status: CheckRun.Status = .completed, _ conclusion: CheckRun.Conclusion? = .success,
@@ -25,7 +26,7 @@ func run(
         #expect(run("a", .completed, .skipped).state == .skipped)
         #expect(run("a", .completed, .neutral).state == .neutral)
         #expect(Check.status(.init(context: "c", state: .error, targetURL: nil, description: nil)).state == .failed)
-        #expect(Check.status(.init(context: "c", state: .expected, targetURL: nil, description: nil)).state == .queued)
+        #expect(Check.status(.init(context: "c", state: .expected, targetURL: nil, description: nil)).state == .expected)
         // Every state has its own glyph shape.
         #expect(Set(CheckState.allCases.map(\.symbol)).count == CheckState.allCases.count)
     }
@@ -59,6 +60,18 @@ func run(
         ])
         #expect(groups.map(\.title) == ["ci", "pr", "Other checks"])
         #expect(groups.map { $0.checks.map(\.name) } == [["build", "lint"], ["title"], ["ci/legacy", "vercel"]])
+    }
+
+    @Test func requiredChecksThatNothingReportedComeFirst() throws {
+        let loaded = CommitChecks(checks: [run("build"), run("lint", .completed, .failure)], isLoaded: true)
+        let shown = loaded.shown(requiring: ["build", "title"])
+
+        #expect(CheckList.grouped(shown).map(\.title) == ["Required, not reported", "ci"])
+        #expect(CheckList.grouped(shown).map { $0.checks.map(\.name) } == [["title"], ["build", "lint"]])
+        #expect(CheckList.attentionFirst(shown).map(\.name) == ["lint", "title", "build"])
+        #expect(CheckList.rollup(shown) == "1 passed, 1 failed, 1 not reported")
+        // Hermes can't tell which checks are missing until the first load.
+        #expect(CommitChecks().shown(requiring: ["build"]).isEmpty)
     }
 
     @Test func rollupAndAttentionOrder() {

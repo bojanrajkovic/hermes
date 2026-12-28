@@ -63,11 +63,14 @@ public struct MergeReadiness: Sendable, Hashable, Codable {
     public let viewerCanEnableAutoMerge: Bool
     /// GitHub's `viewerCanDisableAutoMerge`.
     public let viewerCanDisableAutoMerge: Bool
+    /// The names of the checks that must pass before merging, whether or not anything reported them.
+    public let requiredChecks: [String]
 
     public init(
         state: MergeStateStatus, allowedMethods: [MergeMethod], defaultMethod: MergeMethod, viewerCanPush: Bool,
         isDraft: Bool = false, viewerCanBypass: Bool = false,
-        autoMergeAllowed: Bool = false, viewerCanEnableAutoMerge: Bool = false, viewerCanDisableAutoMerge: Bool = false
+        autoMergeAllowed: Bool = false, viewerCanEnableAutoMerge: Bool = false, viewerCanDisableAutoMerge: Bool = false,
+        requiredChecks: [String] = []
     ) {
         self.autoMergeAllowed = autoMergeAllowed
         self.viewerCanEnableAutoMerge = viewerCanEnableAutoMerge
@@ -78,6 +81,7 @@ public struct MergeReadiness: Sendable, Hashable, Codable {
         self.allowedMethods = allowedMethods
         self.defaultMethod = defaultMethod
         self.viewerCanPush = viewerCanPush
+        self.requiredChecks = requiredChecks
     }
 
     /// Why the pull request cannot be merged now. `nil` when it can.
@@ -114,6 +118,40 @@ public struct MergeReadiness: Sendable, Hashable, Codable {
     }
 }
 
+/// The checks that a branch requires, from its rulesets and from classic branch protection.
+struct BranchRules: Decodable, Sendable {
+    // shortcut: reads a branch's first 100 rules, page them if a branch ever has more.
+    static let fields = """
+        refUpdateRule { requiredStatusCheckContexts }
+        rules(first: 100) { nodes { parameters { ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } }
+        """
+
+    private struct Protection: Decodable { let requiredStatusCheckContexts: [String?]? }
+    private struct Rule: Decodable {
+        struct Parameters: Decodable {
+            struct RequiredCheck: Decodable { let context: String }
+            /// Nil for a rule of another type.
+            let requiredStatusChecks: [RequiredCheck]?
+        }
+        let parameters: Parameters?
+    }
+    private enum CodingKeys: String, CodingKey { case refUpdateRule, rules }
+
+    /// The names without duplicates, because a ruleset and branch protection can require the same check.
+    let requiredChecks: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let protection = try container.decodeIfPresent(Protection.self, forKey: .refUpdateRule)
+        let rules = try container.decodeIfPresent(Connection<Rule>.self, forKey: .rules)?.nodes ?? []
+
+        let names = (protection?.requiredStatusCheckContexts ?? []).compactMap { $0 }
+            + rules.flatMap { $0.parameters?.requiredStatusChecks ?? [] }.map(\.context)
+        var seen: Set<String> = []
+        requiredChecks = names.filter { seen.insert($0).inserted }
+    }
+}
+
 private struct MergeReadinessData: Decodable, Sendable {
     struct Repository: Decodable, Sendable {
         struct PullRequest: Decodable, Sendable {
@@ -129,6 +167,8 @@ private struct MergeReadinessData: Decodable, Sendable {
         let rebaseMergeAllowed: Bool
         let viewerDefaultMergeMethod: MergeMethod
         let viewerPermission: String?
+        /// Nil when the branch no longer exists.
+        let ref: BranchRules?
         let pullRequest: PullRequest
     }
     let repository: Repository
@@ -143,12 +183,16 @@ private struct MergeResult: Decodable, Sendable {
 }
 
 extension GitHubClient {
-    /// Loads whether a pull request can be merged now and which methods its repository allows.
-    public func mergeReadiness(repository: RepositoryRef, number: Int) async throws -> MergeReadiness {
+    /// Loads whether a pull request can be merged now, which methods its repository allows, and
+    /// which checks merging requires.
+    ///
+    /// - Parameter rulesBranch: `PullRequest.rulesBranch`.
+    public func mergeReadiness(repository: RepositoryRef, number: Int, rulesBranch: String) async throws -> MergeReadiness {
         let query = """
-            query($owner: String!, $name: String!, $number: Int!) {
+            query($owner: String!, $name: String!, $number: Int!, $branch: String!) {
               repository(owner: $owner, name: $name) {
                 autoMergeAllowed mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod viewerPermission
+                ref(qualifiedName: $branch) { \(BranchRules.fields) }
                 pullRequest(number: $number) {
                   mergeStateStatus isDraft viewerCanMergeAsAdmin viewerCanEnableAutoMerge viewerCanDisableAutoMerge
                 }
@@ -157,7 +201,10 @@ extension GitHubClient {
             """
         let data = try await graphQL(
             query,
-            variables: ["owner": .string(repository.owner), "name": .string(repository.name), "number": .int(number)],
+            variables: [
+                "owner": .string(repository.owner), "name": .string(repository.name), "number": .int(number),
+                "branch": .string("refs/heads/\(rulesBranch)"),
+            ],
             as: MergeReadinessData.self
         ).repository
         let allowed = [
@@ -174,7 +221,8 @@ extension GitHubClient {
             viewerCanBypass: data.pullRequest.viewerCanMergeAsAdmin,
             autoMergeAllowed: data.autoMergeAllowed,
             viewerCanEnableAutoMerge: data.pullRequest.viewerCanEnableAutoMerge,
-            viewerCanDisableAutoMerge: data.pullRequest.viewerCanDisableAutoMerge
+            viewerCanDisableAutoMerge: data.pullRequest.viewerCanDisableAutoMerge,
+            requiredChecks: data.ref?.requiredChecks ?? []
         )
     }
 

@@ -139,6 +139,34 @@ private final class ChecksProtocol: URLProtocol {
         #expect(requests() == 2)
     }
 
+    @Test func pollsWhileARequiredCheckIsMissing() async {
+        let token = "missing-\(UUID().uuidString)"
+        let requests = { ChecksProtocol.requests.withLock { $0["Bearer \(token)", default: 0] } }
+        let store = store(token: token)
+        let record = PullRequest(
+            id: "PR_1", number: 1, title: "PR", url: URL(string: "https://github.com/o/r/pull/1")!, repository: commit.repository,
+            author: nil, isDraft: false, createdAt: .distantPast, updatedAt: .distantPast, headRefName: "head", baseRefName: "main",
+            headOID: commit.oid, reviewDecision: nil, additions: 0, deletions: 0, changedFileCount: 0, mergeable: .mergeable,
+            labels: [], checkState: .passed, stack: nil, closingIssueNumbers: []
+        )
+        func require(_ checks: [String]) {
+            store.readiness[record.key] = MergeReadiness(
+                state: .blocked, allowedMethods: [.squash], defaultMethod: .squash, viewerCanPush: true, requiredChecks: checks
+            )
+        }
+        store.pullRequests[record.key] = record
+
+        require(["build", "title"])
+        await store.pollChecks(commit)
+        await store.pollChecks(commit)
+        #expect(requests() == 2)
+
+        // Every required check has reported and finished, so later polls load nothing.
+        require(["build"])
+        await store.pollChecks(commit)
+        #expect(requests() == 2)
+    }
+
     @Test func aFailedFirstLoadWaitsForRetry() async {
         let store = store(token: "offline")
         let requests = { ChecksProtocol.requests.withLock { $0["Bearer offline", default: 0] } }

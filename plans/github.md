@@ -106,7 +106,7 @@ sequenceDiagram
 | `rerunJob(repository:jobID:)` | REST | Runs a failed GitHub Actions job again, with the jobs that depend on it. |
 | `rerunFailedJobs(repository:runID:)` | REST | Runs the failed and cancelled jobs of a workflow run again. |
 | `submitReview` | GraphQL mutations | See [diff-viewer.md](diff-viewer.md). |
-| `mergeReadiness(repository:number:)` | GraphQL | GitHub's merge state for a pull request, the methods its repository allows, the viewer's default method, and whether the viewer can push. |
+| `mergeReadiness(repository:number:rulesBranch:)` | GraphQL | GitHub's merge state for a pull request, the methods its repository allows, the viewer's default method, whether the viewer can push, and the names of the required checks. See [Required checks that never report](#required-checks-that-never-report). |
 | `mergePullRequest(pullRequestID:method:expectedHeadOID:)` | GraphQL mutation | Merges one pull request that is not in a stack. GitHub refuses it when the head has moved. |
 | `enableAutoMerge(pullRequestID:method:expectedHeadOID:)` | GraphQL mutation | GitHub merges with the method once every requirement passes. |
 | `disableAutoMerge(pullRequestID:)` | GraphQL mutation | Turns auto-merge off. |
@@ -160,6 +160,31 @@ Hermes shows GitHub's rollup as is. When a newer run cancels an older one
 (`cancel-in-progress`), GitHub still marks the commit as failed, and so does
 Hermes. Fix the noisy workflow instead of filtering out superseded runs in
 Hermes.
+
+## Required checks that never report
+
+GitHub leaves a required check out of a commit's checks until something
+reports it. A workflow that doesn't run, or fails to start, reports nothing, so
+every listed check can pass while GitHub blocks the merge.
+
+`mergeReadiness` reads the names of the required checks from the rulesets and
+classic branch protection of `PullRequest.rulesBranch`. A viewer with read access
+can see both. For a stacked pull request, `rulesBranch` is the branch that the
+stack targets, because GitHub applies that branch's rules to every pull request in
+the stack. For any other pull request, it's the base branch.
+
+```mermaid
+flowchart LR
+    R["Rulesets and branch protection<br/>of rulesBranch"] --> M["Check.missing"]
+    C["Checks on the head commit"] --> M
+    M --> E["Rows in the EXPECTED state:<br/>Not reported"]
+```
+
+`Check.missing(required:from:)` compares the names with the commit's checks. The
+Checks tab lists each missing check in a "Required, not reported" section at the
+top, and the overview's checks summary lists it after the failed checks. Hermes
+lists missing checks only on open pull requests. It compares only names, so a
+check counts as reported even when the rule expects it from another app.
 
 ## Stacks
 
