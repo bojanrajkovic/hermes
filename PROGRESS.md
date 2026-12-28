@@ -206,12 +206,13 @@ What is built and works, and what is known not to work or is unverified.
   user out when GitHub rejects the refresh token.
 - After sign-in the app shows the Inbox, Repositories, and Search tabs. The
   Inbox lists the user's open pull requests under the Mac's Inbox filters, and
-  Needs You is selected at launch.
-  The Repositories tab lists the repositories that have open pull requests,
-  then a repository's pull requests. Search is a placeholder.
+  Needs You is selected at launch. The Repositories tab lists the repositories
+  that have open pull requests, and a tap on a repository lists its pull
+  requests. Search is a placeholder.
 - A tap on a pull request opens a placeholder with its title and number. On
-  an unfolded phone or an iPad, the lists sit in a pane beside it.
-- The lists poll GitHub while on screen and reload on a pull.
+  an unfolded phone or an iPad, the lists are in a pane beside the placeholder.
+- The lists poll GitHub while they're on screen, and reload when the user
+  pulls a list down.
 
 ## Known limits
 
@@ -222,7 +223,7 @@ What is built and works, and what is known not to work or is unverified.
 - **Go to definition and find references are pointer-only.** A click,
   ⌘-click, or right-click on an identifier starts the lookup. There is no
   keyboard command for either.
-- **The iOS app lists only the user's own account.** Pull requests in an
+- **The iOS app lists pull requests from the user's own account only.** Pull requests in an
   organization's repositories don't show, because the app has no way to pick
   an organization.
 

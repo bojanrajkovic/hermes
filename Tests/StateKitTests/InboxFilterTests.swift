@@ -54,7 +54,7 @@ import Testing
         filter.list(pullRequests, viewer: "bojan", attention: AttentionSignals(), now: .now, showingAllBots: false)
     }
 
-    /// The numbers of each group's pull requests, in list order.
+    /// Returns each group's pull request numbers, in list order.
     private func numbers(_ list: InboxList) -> [[Int]] {
         list.groups.map { group in
             switch group {
@@ -64,7 +64,7 @@ import Testing
         }
     }
 
-    @Test func needsAttentionRanksByReasonAndGivesEachReason() {
+    @Test func needsAttentionRanksByReasonAndReturnsEachReason() {
         let failing = pullRequest(1, author: user("bojan"), checks: .failed)
         let requested = pullRequest(2, author: user("alice"), requested: [.user(login: "bojan")])
         let quiet = pullRequest(3, author: user("alice"))
@@ -85,7 +85,7 @@ import Testing
         #expect(list.reasons == [middle.id: .reviewRequested, failing.id: .failingChecks])
     }
 
-    @Test func otherFiltersKeepTheOrderAndListOnlyTheMembersThatMatch() {
+    @Test func otherFiltersKeepTheOrderAndListOnlyTheStackMembersThatMatch() {
         let draft = pullRequest(
             11, author: user("alice"), draft: true,
             stack: StackEntry(stackID: "S", stackNumber: 1, size: 3, baseRefName: "main", position: 2)

@@ -3,8 +3,9 @@ import Foundation
 import GitHubKit
 
 extension GitHubStore {
-    /// Fills an account's lists with invented records, as the account's first load would. A debug
-    /// build of the iOS app shows them in its demo mode, where nothing loads from GitHub.
+    /// Fills an account's lists with `pullRequests` and `repositories` and marks the account as
+    /// loaded, in place of the first load from GitHub. A debug build of the iOS app calls this in
+    /// demo mode, with invented records.
     ///
     /// - Parameters:
     ///   - pullRequests: The account's open pull requests, in list order.

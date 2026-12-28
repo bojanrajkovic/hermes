@@ -30,7 +30,7 @@ public enum InboxFilter: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// What the list says when no pull request is under this filter.
+    /// The message that the list shows when no pull request matches this filter.
     public var emptyDescription: String {
         switch self {
         case .needsAttention: "Nothing in this account needs you right now."
@@ -76,12 +76,12 @@ public enum InboxFilter: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The pull requests under this filter, as the rows of a list.
+    /// Returns the pull requests under this filter as the rows of a list.
     ///
-    /// `needsAttention` ranks the pull requests by reason. A stack takes the place of its most
-    /// urgent member and lists every member in `pullRequests`, so a member that needs nothing
-    /// shows without a reason. Every other filter keeps the order of `pullRequests`, and a stack
-    /// lists only the members that match.
+    /// `needsAttention` ranks the pull requests by reason. It places a stack at the rank of its
+    /// most urgent member and includes every member in `pullRequests`, so a member can be listed
+    /// without a reason. Every other filter keeps the order of `pullRequests` and includes only
+    /// the stack members that match.
     ///
     /// - Parameter pullRequests: The account's open pull requests.
     public func list(
@@ -109,6 +109,7 @@ public enum InboxFilter: String, CaseIterable, Identifiable, Sendable {
 public struct InboxList: Sendable {
     /// The pull requests in list order, with each stack as one group.
     public let groups: [PullRequestGroup]
-    /// Why each pull request needs the viewer, by node ID. Empty for every filter except `needsAttention`.
+    /// The reason each pull request needs the viewer's attention, by node ID. It's empty for
+    /// every filter except `needsAttention`.
     public let reasons: [String: AttentionReason]
 }

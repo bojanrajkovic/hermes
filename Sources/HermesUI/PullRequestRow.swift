@@ -5,8 +5,9 @@ import SwiftUI
 /// A pull request in a list: CI state, title and age on the first line;
 /// author, number, state and size on the second.
 ///
-/// A phone's list is narrower than the Mac's, so on iOS the title gets two lines and the
-/// author's login is left out. The reason there takes the color of its urgency.
+/// A phone's list is narrower than the Mac's, so on iOS the title wraps to two lines and the
+/// row leaves out the author's login. The iOS row also colors the reason's badge with
+/// `AttentionReason.tint`.
 public struct PullRequestRow: View {
     private let pullRequest: PullRequest
     private let closedState: LinkedPullRequest.State?
@@ -78,7 +79,7 @@ public struct PullRequestRow: View {
     @ViewBuilder
     private var metaLine: some View {
         #if os(iOS)
-        // A narrow list drops the line counts first. Then the repository's name shortens.
+        // In a narrow list the row drops the line counts first, and then truncates the repository's name.
         ViewThatFits(in: .horizontal) {
             if showsLineCounts { meta(showingLogin: false, showingLineCounts: true) }
             meta(showingLogin: false, showingLineCounts: false)
@@ -137,8 +138,11 @@ public struct PullRequestRow: View {
 }
 
 extension AttentionReason {
-    /// The color of the reason's badge: red when the pull request is blocked, blue when someone
-    /// waits for the viewer's review, and green when it can merge.
+    /// The color of the reason's badge:
+    /// - red when the pull request is blocked
+    /// - blue when someone is waiting for the viewer's review
+    /// - green when the pull request can merge
+    /// - the secondary color for every other reason
     public var tint: Color {
         switch self {
         case .reviewRequested, .teamReviewRequested: .blue

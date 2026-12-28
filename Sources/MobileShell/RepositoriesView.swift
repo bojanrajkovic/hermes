@@ -4,8 +4,8 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The Repositories tab: the account's repositories that have an open pull request. A
-/// repository opens to its pull requests.
+/// The Repositories tab. It lists the account's repositories that have an open pull request,
+/// and a tap on a repository lists its pull requests.
 struct RepositoriesView: View {
     let store: GitHubStore
     let login: String

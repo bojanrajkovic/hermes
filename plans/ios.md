@@ -329,17 +329,16 @@ After sign-in, `RootView` shows `MainView`, which has these tabs:
 
 | Tab | What it shows |
 |-----|---------------|
-| Inbox | The user's open pull requests under one Inbox filter. A row of chips picks the filter and shows each filter's count. Needs You, the attention list, is selected at launch. |
-| Repositories | The repositories that have an open pull request. A repository opens to its pull requests. |
+| Inbox | The user's open pull requests under one Inbox filter. The user picks the filter from a row of chips, and each chip shows its filter's count. Needs You, the attention list, is selected at launch. |
+| Repositories | The repositories that have an open pull request. A tap on a repository lists its pull requests. |
 | Search | A placeholder. |
 
 The lists show the signed-in user's own account: open pull requests in
 repositories that the user owns. The app has no way to pick an organization.
 
-`MainView` creates a `GitHubStore` for the signed-in user. The lists read the
-store and keep no copy, as on the Mac. `RootView` makes a new `MainView`, and
-so a new store, when the current user changes. The store isn't cached between
-launches.
+`MainView` creates a `GitHubStore` for the signed-in user. Every list reads its rows
+from the store, as on the Mac. `RootView` makes a new `MainView`, and so a new
+store, when the current user changes. Each launch starts with an empty store.
 
 The lists come from the code that builds the Mac's lists:
 
@@ -348,25 +347,25 @@ The lists come from the code that builds the Mac's lists:
 - `repositorySections` in `StateKit` returns the repositories and each one's
   pull requests.
 - `PullRequestRow` and `StackRow` in `HermesUI` draw the rows. On iOS a title
-  wraps to two lines and the attention reason's capsule has the reason's color.
+  wraps to two lines, and the attention reason's badge is colored by reason.
 
 The iOS lists differ from the Mac's:
 
 - They hide a bot's pull request outside the Bots filter, unless it has a
   failed check or conflicts. The app has no setting that shows every bot's
   pull requests.
-- They don't read the Mac's list of ignored repositories, which the Mac keeps
-  in its own settings.
-- A stack doesn't collapse.
+- They list repositories that the Mac ignores, because the Mac keeps its
+  ignore list in its own settings.
+- A stack always shows its pull requests.
 
 ### Keeping the lists fresh
 
 The store polls GitHub while the tabs are on screen, because `MainView` applies
-`.showing(.account(login), in: store)`. A pull on a list reloads the
-account, and so does the Try Again button that shows when the first load fails. When
-the app comes to the front, the store reloads the account if its lists are
-stale. A failed refresh shows as a row above the pull requests that loaded
-before.
+`.showing(.account(login), in: store)`. The account reloads when the user
+pulls a list down, or taps the Try Again button that shows when the first load
+fails. When the app comes to the front, the store reloads the account if its
+lists are stale. If a reload fails, a row above the pull requests shows the
+error, and the pull requests from the last load stay listed.
 
 ### Opening a pull request
 

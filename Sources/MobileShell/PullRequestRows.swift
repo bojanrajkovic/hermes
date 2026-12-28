@@ -4,15 +4,16 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The rows of a pull request list: single pull requests, and each stack as a header row with
-/// its pull requests indented under it. A tap on a pull request's row opens it.
+/// The rows of a pull request list. A single pull request is one row, and a stack is a header
+/// row with the stack's pull requests indented under the header. A tap on a pull request's
+/// row opens that pull request.
 struct PullRequestRows: View {
     let groups: [PullRequestGroup]
     /// The pull request that the list's tab has open.
     @Binding var open: ItemKey?
     /// The attention inbox's reason for each pull request, by node ID.
     var reasons: [String: AttentionReason] = [:]
-    /// Names each pull request's repository, for a list across repositories.
+    /// Shows each pull request's repository name, for a list that spans repositories.
     var showsRepository = false
     @Environment(\.isListPane) private var isListPane
 
@@ -50,8 +51,9 @@ extension AccountLists {
     fileprivate var hasRows: Bool { hasLoaded || !openPullRequests.isEmpty }
 }
 
-/// What covers a list of the account's pull requests or repositories: a spinner until the
-/// first load brings rows, the error when that load fails, and `empty` when the list has no rows.
+/// The overlay on a list of the account's pull requests or repositories. It shows a spinner
+/// until the first load returns rows, the error when that load fails, and `empty` when the
+/// list is empty.
 struct LoadState<Empty: View>: View {
     let store: GitHubStore
     let login: String
@@ -64,14 +66,14 @@ struct LoadState<Empty: View>: View {
             if isEmpty { empty }
         } else if let error = lists.listError {
             ContentUnavailableView {
-                Label("Couldn't Load Pull Requests", systemImage: "wifi.exclamationmark")
+                Label("Couldn't Load from GitHub", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(error)
             } actions: {
                 Button("Try Again") { Task { await store.refresh(login, everything: true) } }
             }
         } else {
-            ProgressView("Loading pull requests…")
+            ProgressView("Loading…")
         }
     }
 }

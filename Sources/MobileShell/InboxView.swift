@@ -4,8 +4,8 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The Inbox tab: a chip for each cross-repository filter, and the pull requests under the
-/// selected filter. It starts on the pull requests that need the user's attention.
+/// The Inbox tab. It shows a chip for each cross-repository filter and lists the pull requests
+/// under the selected filter. The `needsAttention` filter is selected at launch.
 struct InboxView: View {
     let store: GitHubStore
     let login: String
@@ -42,7 +42,8 @@ struct InboxView: View {
     }
 }
 
-/// One row of chips that scrolls sideways. Each chip names a filter and counts its pull requests.
+/// One row of chips that scrolls sideways. Each chip shows a filter's short title and the
+/// number of pull requests under that filter.
 private struct FilterChips: View {
     @Binding var selection: InboxFilter
     let count: (InboxFilter) -> Int

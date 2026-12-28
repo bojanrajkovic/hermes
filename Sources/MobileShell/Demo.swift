@@ -16,7 +16,7 @@ enum Demo {
 #if DEBUG
 extension Demo {
     /// Fills `viewer`'s lists with invented pull requests in two repositories. Every Inbox
-    /// filter lists at least one, and one stack has three.
+    /// filter lists at least one of the pull requests, and three of them form a stack.
     @MainActor
     static func fill(_ store: GitHubStore, viewer: String) {
         let now = Date.now

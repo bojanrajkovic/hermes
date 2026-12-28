@@ -36,7 +36,7 @@ public enum Theme {
     public static let listColumnMinWidth: CGFloat = 400
     public static let listColumnIdealWidth: CGFloat = 420
     public static let listColumnMaxWidth: CGFloat = 560
-    /// The iOS app's list pane, beside the open pull request on an unfolded phone or an iPad.
+    /// The width of the iOS app's list pane, which is beside the open pull request on an unfolded phone or an iPad.
     public static let listPaneWidth: CGFloat = 320
 
     // MARK: Rows

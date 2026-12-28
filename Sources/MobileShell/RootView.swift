@@ -14,7 +14,7 @@ public struct RootView: View {
     public var body: some View {
         Group {
             if let login = accounts.currentLogin, let client = accounts.client {
-                // Each user gets a new `MainView`, so one user's lists never show for another.
+                // `.id(login)` makes a new `MainView` for each user, so one user's lists never show for another user.
                 MainView(accounts: accounts, login: login, client: client).id(login)
             } else {
                 SignedOutView(model: accounts)

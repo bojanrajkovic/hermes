@@ -201,7 +201,8 @@ final class WindowModel {
         )
     }
 
-    /// The attention inbox's rows: the ranked pull requests with their stacks, and each one's reason.
+    /// The attention inbox's rows. They contain the ranked pull requests, the rest of each one's
+    /// stack, and each ranked pull request's reason.
     var attentionRows: InboxList {
         InboxFilter.needsAttention.list(
             pullRequests, viewer: viewer?.login ?? "", attention: github.attention(of: login), now: .now,

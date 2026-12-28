@@ -49,7 +49,7 @@ The `Hermes` and `HermesUI` targets also import `GitHubKit` directly, and
 | `SyntaxKit`  | Tree-sitter: language detection, highlighting, finding definitions in a source file. Pure. |
 | `TreeSitterScanners` | C sources of four grammar scanners that their packages do not compile as dependencies. See [PROBLEMS.md](../PROBLEMS.md). |
 | `MarkdownUI` | GitHub-flavored Markdown in a `WKWebView`, including Mermaid, and a rendered ("rich") diff of two Markdown versions. Clicking an image opens it in a lightbox window. |
-| `HermesUI`   | `Theme` (type scale and metrics), small shared views, the pull request and stack rows that both apps list, and the `.showing` modifier that tells the store what a view shows. |
+| `HermesUI`   | `Theme` (type scale and metrics), small shared views, the pull request and stack rows that both apps show, and the `.showing` modifier that tells the store what a view shows. |
 | `DiffUI`     | The diff viewer: file list, unified and split layouts, review comments, definition lookup. |
 | `ChecksUI`   | CI check lists and the log viewer. |
 | `SessionsUI` | The embedded terminal and Claude Code session launching. |

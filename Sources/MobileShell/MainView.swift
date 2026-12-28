@@ -5,16 +5,16 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The app's tabs.
 enum AppTab: Hashable {
     case inbox, repositories, search
 }
 
-/// The app for one signed-in user: the tabs, and the pull request that a tab has open.
+/// The app for one signed-in user. It shows the tabs and the pull request that a tab has open.
 ///
 /// On a narrow screen, a tab pushes its open pull request onto its own navigation stack. On a
-/// wide screen, such as an unfolded phone or an iPad, the tabs are a pane `Theme.listPaneWidth`
-/// wide with the tab bar under it, and the open pull request fills the rest of the screen.
+/// wide screen, such as an unfolded phone or an iPad, the tabs are in a pane
+/// `Theme.listPaneWidth` wide, with the tab bar under the list, and the open pull request
+/// fills the rest of the screen.
 struct MainView: View {
     private let accounts: AccountsModel
     private let login: String
@@ -95,11 +95,11 @@ struct MainView: View {
 }
 
 extension View {
-    /// Pushes the tab's open pull request above this list of pull requests. In the list pane
-    /// nothing is pushed, because the pull request shows beside the pane.
+    /// Pushes the tab's open pull request above this list of pull requests, except in the list
+    /// pane, where the pull request shows beside the pane.
     ///
-    /// The list itself declares the push, so the pull request lands above the list at any depth
-    /// of the tab's navigation stack.
+    /// The list itself declares the destination, so the tab's navigation stack pushes the pull
+    /// request above the list at any depth.
     func pushing(_ open: Binding<ItemKey?>, in store: GitHubStore) -> some View {
         modifier(PushesOpenPullRequest(open: open, store: store))
     }
@@ -139,8 +139,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Keeps the account's lists fresh while this view is on screen, and reloads them when the
-    /// user pulls a list down.
+    /// Polls GitHub for the account's lists while this view is on screen, and reloads them when
+    /// the user pulls a list down.
     fileprivate func refreshing(_ login: String, in store: GitHubStore) -> some View {
         modifier(Refreshing(login: login, store: store))
     }
@@ -152,12 +152,12 @@ private struct Refreshing: ViewModifier {
     @Environment(\.scenePhase) private var phase
 
     func body(content: Content) -> some View {
-        // Demo data never loads again: GitHub rejects the demo users' tokens.
+        // Demo mode skips the polling and the reloads, because GitHub rejects the demo users' tokens.
         if Demo.isOn {
             content
         } else {
             content
-                // The reload runs in its own task, so a pull that SwiftUI cancels doesn't fail it.
+                // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
                 .refreshable { await Task { await store.refresh(login, everything: true) }.value }
                 .showing(.account(login), in: store)
                 .onChange(of: phase) {
