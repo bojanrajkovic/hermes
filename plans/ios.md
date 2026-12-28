@@ -971,8 +971,8 @@ graph TD
   header pushes a page that shows `MarkdownDiffView`. As on the Mac, the page
   marks the changed blocks and draws Mermaid diagrams. The page hides the
   Mac's "+" button, because a comment on iOS starts with a long press on a
-  line of the diff. A tap on a block's comment badge opens the sheet that
-  shows the comments of the block's first commented line.
+  line of the diff. A block has a comment badge for each of its lines that has
+  comments, and a tap on a badge opens the sheet with that line's comments.
 
 ## Code navigation
 

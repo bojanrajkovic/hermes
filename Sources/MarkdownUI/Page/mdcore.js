@@ -445,21 +445,19 @@ var MDCore = (function () {
   /// `markers` maps a line number to its comment count. A line inside a unit
   /// belongs to it. A line between units (a blank line, a link definition)
   /// goes to the closest unit above it, or to the first unit.
-  /// Returns one {unit, count, line} per unit that has comments: the unit's
-  /// index, the summed count, and the lowest commented line.
+  /// Returns one {unit, count, line} per commented line, in line order. A click
+  /// on a badge opens one line's comments, so lines never share a badge.
   function assignMarkers(units, markers) {
-    var byUnit = {};
-    Object.keys(markers).map(Number).sort(function (x, y) { return x - y; }).forEach(function (line) {
-      var count = markers[line];
-      if (!(count > 0) || units.length === 0) return;
+    if (units.length === 0) return [];
+    return Object.keys(markers).map(Number).filter(function (line) {
+      return markers[line] > 0;
+    }).sort(function (x, y) { return x - y; }).map(function (line) {
       var unit = 0;
       for (var i = 0; i < units.length; i++) {
         if (units[i].start <= line) unit = i;
       }
-      if (byUnit[unit]) byUnit[unit].count += count;
-      else byUnit[unit] = { unit: unit, count: count, line: line };
+      return { unit: unit, count: markers[line], line: line };
     });
-    return Object.keys(byUnit).map(function (k) { return byUnit[k]; });
   }
 
   return {

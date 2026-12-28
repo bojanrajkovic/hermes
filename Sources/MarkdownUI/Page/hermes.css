@@ -9,6 +9,7 @@
   --md-modified: #9a6700;
   --md-accent: #0969da;
   --md-gutter: 40px;
+  --md-badge-step: 26px; /* From the top of one badge of a block to the top of the next. */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -175,7 +176,8 @@ body.fit:not(.diff) .markdown-body {
 }
 
 .md-add { left: -32px; font-size: 16px; }
-.md-badge { right: -32px; }
+.md-badge { right: -32px; top: calc(var(--md-badge-index) * var(--md-badge-step)); }
+[data-start] { min-height: calc(var(--md-badges, 0) * var(--md-badge-step)); }
 
 .md-block:not(.md-unchanged) > .md-add { left: -24px; }
 .md-block:not(.md-unchanged) > .md-badge { right: -24px; }

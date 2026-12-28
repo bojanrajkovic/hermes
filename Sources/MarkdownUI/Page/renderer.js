@@ -175,13 +175,18 @@ var Hermes = (function () {
   function applyMarkers(markers) {
     content.querySelectorAll('.md-badge').forEach(function (badge) { badge.remove(); });
     var units = content.querySelectorAll('[data-start]');
+    units.forEach(function (unit) { unit.style.removeProperty('--md-badges'); });
     MDCore.assignMarkers(Array.prototype.map.call(units, unitRange), markers || {}).forEach(function (marker) {
       var badge = document.createElement('button');
       badge.className = 'md-badge';
       badge.textContent = String(marker.count);
       badge.dataset.line = String(marker.line);
       badge.title = marker.count === 1 ? '1 comment' : marker.count + ' comments';
-      units[marker.unit].appendChild(badge);
+      // A block with several commented lines stacks their badges and grows to fit them.
+      var unit = units[marker.unit], index = unit.querySelectorAll(':scope > .md-badge').length;
+      badge.style.setProperty('--md-badge-index', index);
+      if (index > 0) unit.style.setProperty('--md-badges', index + 1);
+      unit.appendChild(badge);
     });
   }
 

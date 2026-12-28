@@ -187,8 +187,8 @@ private struct RenderedFilePage: View {
 }
 
 /// A Markdown file's diff as a rendered page: the new version, with the changes from the old
-/// version marked on its blocks. A block with comments has a badge, and a tap on the badge
-/// shows the comments of the block's first commented line in the sheet.
+/// version marked on its blocks. A block has a badge for each commented line, and a tap on a
+/// badge shows that line's comments in the sheet.
 private struct RenderedFile: View {
     let file: FileModel
     let model: DiffModel
