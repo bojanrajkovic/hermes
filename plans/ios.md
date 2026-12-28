@@ -972,7 +972,9 @@ graph TD
   marks the changed blocks and draws Mermaid diagrams. The page hides the
   Mac's "+" button, because a comment on iOS starts with a long press on a
   line of the diff. A block has a comment badge for each of its lines that has
-  comments, and a tap on a badge opens the sheet with that line's comments.
+  comments, and a tap on a badge opens the sheet with that line's comments. The
+  page's style has narrower gutters on a touch screen than on the Mac, and puts
+  the badge inside its block with a 44-point touch target.
 
 ## Code navigation
 

@@ -188,3 +188,26 @@ body.fit:not(.diff) .markdown-body {
 .markdown-body li > .md-badge { right: -32px; }
 
 .markdown-body img:not(a img) { cursor: zoom-in; }
+
+/* On a touch screen the page has narrow gutters. A badge moves from the gutter into its block, and
+   its touch target is 44 pixels wide and high. */
+@media (pointer: coarse) {
+  :root {
+    --md-gutter: 16px;
+    --md-badge-step: 44px;
+  }
+
+  .markdown-body [data-start]:has(> .md-badge) {
+    min-height: calc(var(--md-badges, 1) * var(--md-badge-step));
+    padding-right: 44px;
+  }
+
+  .markdown-body [data-start] > .md-badge { right: 0; }
+  .markdown-body .md-block:not(.md-unchanged) > .md-badge { right: 8px; }
+
+  .md-badge::after {
+    content: "";
+    position: absolute;
+    inset: 0 -11px -22px;
+  }
+}
