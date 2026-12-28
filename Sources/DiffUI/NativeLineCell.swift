@@ -29,7 +29,7 @@ final class NativeLineCell: NSView {
     /// The identifiers of each side's line, once parsed. A line is parsed when the pointer first reaches it.
     private var identifiers: [Int: [Identifier]] = [:]
     /// The text layout of the side under the pointer, for finding the character at a point.
-    private var hitLayout: (side: Int, width: CGFloat, storage: NSTextStorage, manager: NSLayoutManager, container: NSTextContainer)?
+    private var hitLayout: (side: Int, layout: CodeLayout)?
     private var menuLine: DiffLine?
     /// The identifier under the pointer when the context menu opened, and its rect in the cell.
     private var menuIdentifier: (name: String, rect: CGRect?)?
@@ -191,10 +191,7 @@ final class NativeLineCell: NSView {
             // The "+" stays on the line a drag started from while the pointer is over other rows.
             if model?.review != nil, hover?.side == index || marks.isDragOrigin { drawPlus(in: plusRect(side)) }
             if let hover, hover.side == index, let underline = hover.underline, let layout = layout(side: index) {
-                let glyphs = layout.manager.glyphRange(forCharacterRange: NSRange(underline), actualCharacterRange: nil)
-                layout.manager.enumerateEnclosingRects(
-                    forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: layout.container
-                ) { rect, _ in
+                for rect in layout.rects(of: NSRange(underline)) {
                     fill(.labelColor, CGRect(x: codeX + rect.minX, y: top + rect.maxY - 1.5, width: rect.width, height: 1))
                 }
             }
@@ -273,15 +270,7 @@ final class NativeLineCell: NSView {
     /// Returns the rects, in cell coordinates, where a range of a side's displayed text is drawn: one per line it wraps onto.
     private func codeRects(_ range: NSRange, side index: Int) -> [CGRect] {
         guard let layout = layout(side: index) else { return [] }
-        let x = sides[index].codeX
-        var rects: [CGRect] = []
-        let glyphs = layout.manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        layout.manager.enumerateEnclosingRects(
-            forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: layout.container
-        ) { rect, _ in
-            rects.append(rect.offsetBy(dx: x, dy: DiffMetrics.rowPadding))
-        }
-        return rects
+        return layout.rects(of: range).map { $0.offsetBy(dx: sides[index].codeX, dy: DiffMetrics.rowPadding) }
     }
 
     // MARK: Pointer
@@ -320,52 +309,24 @@ final class NativeLineCell: NSView {
     }
 
     func identifier(at point: CGPoint) -> Identifier? {
-        guard let index = sideIndex(at: point), let line = sides[index].cell?.line, let layout = layout(side: index),
-              layout.manager.numberOfGlyphs > 0
-        else { return nil }
+        guard let index = sideIndex(at: point), let line = sides[index].cell?.line, let layout = layout(side: index) else { return nil }
         let local = CGPoint(x: point.x - sides[index].codeX, y: point.y - DiffMetrics.rowPadding)
-        let glyph = layout.manager.glyphIndex(for: local, in: layout.container)
-        guard layout.manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: layout.container).contains(local)
-        else { return nil }
-        let offset = layout.manager.characterIndexForGlyph(at: glyph)
-        return identifiers[index]?.first { displayRange(of: $0.range, in: line.text).contains(offset) }
+        return layout.identifier(at: local, of: line, among: identifiers[index] ?? [])
     }
 
     /// Where the identifier at `point` is drawn, in the cell's coordinates: its first line when it wraps.
     func identifierRect(at point: CGPoint) -> CGRect? {
-        guard let identifier = identifier(at: point), let index = sideIndex(at: point), let line = sides[index].cell?.line,
-              let layout = layout(side: index)
-        else { return nil }
-        let glyphs = layout.manager.glyphRange(forCharacterRange: NSRange(displayRange(of: identifier.range, in: line.text)), actualCharacterRange: nil)
-        var first: CGRect?
-        layout.manager.enumerateEnclosingRects(
-            forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: layout.container
-        ) { rect, stop in
-            first = rect
-            stop.pointee = true
-        }
-        return first?.offsetBy(dx: sides[index].codeX, dy: DiffMetrics.rowPadding)
+        guard let identifier = identifier(at: point), let index = sideIndex(at: point), let line = sides[index].cell?.line else { return nil }
+        return codeRects(NSRange(displayRange(of: identifier.range, in: line.text)), side: index).first
     }
 
-    private func layout(side index: Int) -> (manager: NSLayoutManager, container: NSTextContainer)? {
+    private func layout(side index: Int) -> CodeLayout? {
         let side = sides[index]
-        if let hitLayout, hitLayout.side == index, hitLayout.width == side.codeWidth { return (hitLayout.manager, hitLayout.container) }
+        if let hitLayout, hitLayout.side == index, hitLayout.layout.width == side.codeWidth { return hitLayout.layout }
         guard let cell = side.cell else { return nil }
-        let storage = NSTextStorage(attributedString: codeString(cell.text))
-        // As the string drawing that draws the line: its line height, no font leading, no padding at
-        // the sides. At some font sizes a layout manager's own line is a point shorter.
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = metrics.lineHeight
-        paragraph.maximumLineHeight = metrics.lineHeight
-        storage.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: storage.length))
-        let manager = NSLayoutManager()
-        manager.usesFontLeading = false
-        let container = NSTextContainer(size: CGSize(width: side.codeWidth, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        manager.addTextContainer(container)
-        storage.addLayoutManager(manager)
-        hitLayout = (index, side.codeWidth, storage, manager, container)
-        return (manager, container)
+        let layout = CodeLayout(codeString(cell.text), width: side.codeWidth, metrics: metrics)
+        hitLayout = (index, layout)
+        return layout
     }
 
     private func loadIdentifiers(side index: Int, line: DiffLine) {

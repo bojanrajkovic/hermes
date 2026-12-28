@@ -12,11 +12,16 @@ enum Demo {
     static let isOn = ProcessInfo.processInfo.environment["HERMES_DEMO"] == "1"
     /// The screen that the app starts on, from `HERMES_SCREEN`.
     static let screen = ProcessInfo.processInfo.environment["HERMES_SCREEN"]
+    /// True when `screen` shows the definition sheet over a diff.
+    static let showsDefinition = ["definition", "references", "definition-partial"].contains(screen)
     /// True when `screen` shows a pull request's changed files.
-    static let showsFiles = ["files", "diff", "threads"].contains(screen)
-    /// The path of the file whose diff the `diff` and `threads` screens show, from `HERMES_FILE`.
+    static let showsFiles = ["files", "diff", "threads"].contains(screen) || showsDefinition
+    /// The path of the file whose diff the `diff`, `threads`, and definition screens show, from `HERMES_FILE`.
     /// The default is the file that the demo's review threads are on.
     static let file = ProcessInfo.processInfo.environment["HERMES_FILE"] ?? "Sources/Hermes/Relays.swift"
+    /// The identifier that the definition screens look up. The default file's diff uses it,
+    /// and `Demo.repositoryFiles` defines it.
+    static let identifier = "RepositoryRef"
     #else
     static let isOn = false
     static let screen: String? = nil

@@ -417,4 +417,55 @@ index aa9bbcd..6fdcff3 100644
        action: "delete",
 """#
 }
+
+extension Demo {
+    /// Files that stand in for the rest of the demo pull request's repository. They define and
+    /// use `Demo.identifier`, so the definition sheet shows a definition from outside the diff
+    /// and a list of references.
+    static let repositoryFiles = [
+        "Sources/GitHubKit/Repository.swift": """
+            import Foundation
+
+            /// A repository's owner and name, written as `owner/name`.
+            public struct RepositoryRef: Hashable, Sendable, Codable, CustomStringConvertible {
+                public let owner: String
+                public let name: String
+
+                public init(owner: String, name: String) {
+                    self.owner = owner
+                    self.name = name
+                }
+
+                /// Parses `owner/name`. Returns nil for any other shape.
+                public init?(_ text: String) {
+                    let parts = text.split(separator: "/")
+                    guard parts.count == 2 else { return nil }
+                    self.init(owner: String(parts[0]), name: String(parts[1]))
+                }
+
+                public var description: String { "\\(owner)/\\(name)" }
+            }
+
+            """,
+        "Sources/GitHubKit/PullRequest.swift": """
+            import Foundation
+
+            public struct PullRequest: Identifiable, Sendable {
+                public let id: String
+                public let number: Int
+                public let repository: RepositoryRef
+            }
+
+            """,
+        "Sources/StateKit/RepositoryLists.swift": """
+            import GitHubKit
+
+            /// Groups pull requests by the repository they belong to.
+            func grouped(_ pullRequests: [PullRequest]) -> [RepositoryRef: [PullRequest]] {
+                Dictionary(grouping: pullRequests, by: \\.repository)
+            }
+
+            """,
+    ]
+}
 #endif

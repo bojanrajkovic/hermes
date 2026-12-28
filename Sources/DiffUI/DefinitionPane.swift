@@ -117,33 +117,6 @@ struct DefinitionPane: View {
     }
 }
 
-extension DefinitionKind {
-    var label: String {
-        switch self {
-        case .function: "Function"
-        case .method: "Method"
-        case .type: "Type"
-        case .constant: "Constant"
-        case .variable: "Variable"
-        case .property: "Property"
-        case .module: "Module"
-        case .import: "Import"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .function, .method: "function"
-        case .type: "t.square"
-        case .constant: "c.square"
-        case .variable: "v.square"
-        case .property: "p.square"
-        case .module: "shippingbox"
-        case .import: "arrow.down.square"
-        }
-    }
-}
-
 /// The list to pick from when a name has several definitions.
 private struct DefinitionChooser: View {
     let name: String

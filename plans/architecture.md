@@ -44,7 +44,7 @@ The `Hermes` and `HermesUI` targets also import `GitHubKit` directly, and
 |--------------|------|
 | `GitHubKit`  | Token from `gh auth token`, REST and GraphQL calls, domain models, the bot filter. Device sign-in and its Keychain token store, which the iOS app uses. |
 | `StateKit`   | `GitHubStore`: the one copy of every pull request, issue, and repository Hermes has loaded, each account's lists, and the polling that keeps them fresh. See [store.md](store.md). The attention ranking and the Inbox filters are here too. |
-| `RepoKit`    | Running `git`. A cache of bare clones for reading files at a PR's head commit. Local checkouts, worktrees, working-tree diffs, and file change watching. |
+| `RepoKit`    | Running `git`. A cache of bare clones for reading files at a PR's head commit. Local checkouts, worktrees, working-tree diffs, and file change watching. For the iOS app, a cache of unpacked commit archives and a search of their files without `git`. |
 | `DiffKit`    | Parsing unified diffs, pairing lines for split view, intraline changes, review comment positions. Pure. |
 | `SyntaxKit`  | Tree-sitter: language detection, highlighting, finding definitions in a source file. Pure. |
 | `TreeSitterScanners` | C sources of four grammar scanners that their packages do not compile as dependencies. See [PROBLEMS.md](../PROBLEMS.md). |

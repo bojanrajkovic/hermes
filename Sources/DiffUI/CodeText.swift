@@ -2,17 +2,6 @@
 import SwiftUI
 import SyntaxKit
 
-/// Where an identifier's characters are in a line's displayed text, in which
-/// every tab of the source has become four spaces.
-///
-/// - Parameter range: UTF-16 offsets in `source`.
-func displayRange(of range: Range<Int>, in source: String) -> Range<Int> {
-    let units = Array(source.utf16)
-    let tab: UInt16 = 9
-    func shift(_ offset: Int) -> Int { offset + 3 * units.prefix(offset).count { $0 == tab } }
-    return shift(range.lowerBound)..<shift(range.upperBound)
-}
-
 /// Every glyph's frame and its UTF-16 offset in the laid-out text.
 ///
 /// - Parameter origin: Where the layout's origin is in the caller's coordinate space.

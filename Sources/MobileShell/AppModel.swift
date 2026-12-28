@@ -4,6 +4,7 @@ import DiffUI
 import Foundation
 import GitHubKit
 import os
+import RepoKit
 import StateKit
 
 private let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "store")
@@ -35,7 +36,11 @@ final class AppModel {
     func userChanged() {
         guard accounts.currentLogin != user?.login else { return }
         // The cache contains the previous user's lists, so delete it when that user signs out or the app shows another user.
-        if user != nil, !Demo.isOn { try? FileManager.default.removeItem(at: StoreSnapshot.url) }
+        // Delete the repository archives too, because they contain code from repositories that the previous user can read.
+        if user != nil, !Demo.isOn {
+            try? FileManager.default.removeItem(at: StoreSnapshot.url)
+            try? FileManager.default.removeItem(at: ArchiveCache.defaultRoot)
+        }
         if let login = accounts.currentLogin, let client = accounts.client {
             let user = UserModel(login: login, client: client)
             self.user = user
@@ -88,6 +93,9 @@ final class UserModel {
     }
     /// The changed files that each tab shows, for the pull request that the tab has open.
     var files: [AppTab: ChangedFiles] = [:]
+    /// The unpacked archives of the repositories whose pull requests the user opened. Go to
+    /// Definition searches them.
+    let archives: ArchiveCache
 
     private let client: GitHubClient
     private let defaults: UserDefaults
@@ -110,6 +118,9 @@ final class UserModel {
         self.defaults = defaults
         github = GitHubStore(client: client)
         owner = defaults.string(forKey: "selectedOwner.\(login)") ?? login
+        archives = ArchiveCache { repository, commit in
+            try await client.downloadArchive(repository: RepositoryRef(owner: repository.owner, name: repository.name), commit: commit)
+        }
 
         // `signedIn(as:)` clears a restored snapshot that belongs to another user.
         if !Demo.isOn { github.restore(from: StoreSnapshot.url) }
@@ -139,9 +150,13 @@ final class UserModel {
         // The invented visit is between the two comments of the demo's open thread, so the later comment is new.
         if Demo.isOn { lastVisit = pullRequest.createdAt.addingTimeInterval(12 * 3600) }
         #endif
-        let shown = ChangedFiles(pullRequest: pullRequest, store: github, lastVisit: lastVisit)
+        let shown = ChangedFiles(pullRequest: pullRequest, store: github, lastVisit: lastVisit, archives: archives)
         #if DEBUG
-        if Demo.isOn { shown.inventedDiff = Demo.diff }
+        if Demo.isOn {
+            shown.inventedDiff = Demo.diff
+            if Demo.screen != "definition-partial" { shown.inventedFiles = Demo.repositoryFiles }
+            if Demo.showsDefinition { shown.inventedLookup = (Demo.identifier, Demo.screen == "references") }
+        }
         #endif
         files[tab] = shown
     }

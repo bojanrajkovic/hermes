@@ -24,6 +24,33 @@ extension Language {
     }
 }
 
+extension DefinitionKind {
+    var label: String {
+        switch self {
+        case .function: "Function"
+        case .method: "Method"
+        case .type: "Type"
+        case .constant: "Constant"
+        case .variable: "Variable"
+        case .property: "Property"
+        case .module: "Module"
+        case .import: "Import"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .function, .method: "function"
+        case .type: "t.square"
+        case .constant: "c.square"
+        case .variable: "v.square"
+        case .property: "p.square"
+        case .module: "shippingbox"
+        case .import: "arrow.down.square"
+        }
+    }
+}
+
 /// Finds definitions in a source tree. Nothing here touches the main actor.
 enum DefinitionSearch {
     enum Outcome: Hashable, Sendable {

@@ -227,6 +227,13 @@ What is built and works, and what is known not to work or is unverified.
   else added since the user's last visit has a "New" badge. On an unfolded
   phone or an iPad, the file list is in the pane beside the diff. The files
   and the diff are read-only. See [plans/ios.md](plans/ios.md#files-and-diff).
+- A tap on an identifier in a diff opens a sheet with its definition, and the
+  sheet lists the lines that use the name. The app downloads the repository at
+  the head commit and searches it. It downloads on Wi-Fi, and on cellular data
+  when the user turns on "Download Repositories on Cellular". Without the
+  download, a lookup searches the lines that the diff shows, and the sheet
+  offers to download the repository. See
+  [plans/ios.md](plans/ios.md#code-navigation).
 - The app opens `hermes://` links, and a link in a comment that points to a
   pull request. "Open in Hermes" in the share sheet opens a github.com link in
   the app. See [plans/ios.md](plans/ios.md#links).
@@ -291,6 +298,11 @@ What is built and works, and what is known not to work or is unverified.
   first, so they can't be checked with invented data. A pull request link, a
   repository link, a link in a comment, and the share extension were checked
   in the simulator.
+- **Go to Definition on a device, and on cellular data.** In the simulator, a
+  debug build downloaded a public repository's archive, found a definition
+  outside the changed files, and listed references. The simulator's network
+  is never cellular, so only the tests of `ArchiveDownloadDecision` cover the
+  wait on cellular data and in Low Data Mode.
 - **The share extension on a device.** It was checked in the simulator. It
   opens the app in a way that Apple doesn't document.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
@@ -312,3 +324,6 @@ What is built and works, and what is known not to work or is unverified.
   references search reads at most 100 files and 500 matching lines.
 - Find references searches the head commit, so it doesn't list a use that the
   pull request deletes.
+- On iOS, until the app has downloaded the repository, a lookup searches only
+  the lines that the diff shows, not the rest of each changed file. The sheet's code isn't
+  tappable, so a lookup always starts from the diff.
