@@ -400,8 +400,8 @@ public final class ChangedFiles {
             let isNew = head != self.head
             // Set `head` before the cancellation, so a download that stops here doesn't show as failed.
             self.head = head
-            // Cancel downloads for the first head commit too. A download continues after the user
-            // leaves the files, so an earlier commit's download may still be running.
+            // Call `cancelDownloads` even when `head` hasn't changed. A download continues after the
+            // user leaves the files, so an earlier commit's download may still be running.
             await archives.cancelDownloads(repo: repository, pullRequestNumber: key.number, except: head)
             guard isNew else { continue }
             archive = .waiting(.offline)

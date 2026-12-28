@@ -1027,8 +1027,8 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
 - **Seven days.** A commit expires 7 days after its last use. The app uses a
   commit when the user opens the files of a pull request with that head
   commit, and when a lookup or a file view reads the commit's archive. The
-  time of the last use is the modification date of the commit's directory, so
-  the cache still has it after a relaunch. `RootView` deletes the expired
+  cache stores the time of the last use as the modification date of the
+  commit's directory, so that time is still available after a relaunch. `RootView` deletes the expired
   commits each time the app becomes active. The cache doesn't limit the number
   of commits or their total size, so the app downloads each commit in a stack
   once as the user moves through it.
