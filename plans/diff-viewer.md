@@ -165,7 +165,8 @@ row, or the old and new halves of a split row. The height, the drawing, and
 the pointer all use it.
 
 `NativeLineCell` draws the row tint, the gutter tint, the line numbers with
-the change marker, the code, and the "No newline at end of file" note. The
+the change marker, the code, and the "No newline at end of file" note. It
+draws them with `LineRowPainter`, which the iOS diff's cell also uses. The
 code is the line's `AttributedString` turned into an `NSAttributedString`
 once per row shown, not per draw. Text starts on whole pixels, where SwiftUI
 puts it.

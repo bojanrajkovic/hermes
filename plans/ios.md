@@ -2,9 +2,10 @@
 
 Hermes for iPhone and iPad shares this package with the Mac app. The app signs
 in to GitHub, lists the signed-in user's open pull requests, and shows a pull
-request's overview: its state, description, timeline, and checks. It opens
-`hermes://` links, and its share extension opens github.com links. It doesn't
-show a diff yet.
+request's overview: its state, description, timeline, and checks. It lists a
+pull request's changed files and shows each file's diff with its review
+threads. It opens `hermes://` links, and its share extension opens github.com
+links.
 
 ## What builds for iOS
 
@@ -18,6 +19,7 @@ graph TD
     subgraph shared["HermesShared: macOS and iOS"]
         MobileShell --> AccountsUI
         MobileShell --> ChecksUI
+        MobileShell --> DiffUI
         MobileShell --> MarkdownUI
         MobileShell --> HermesUI
         MobileShell --> StateKit
@@ -52,7 +54,7 @@ macOS:
 | `RepoKit` | The `SourceTree` protocol and the types it uses. The rest runs `git`. |
 | `HermesUI` | Everything except the code built on AppKit. |
 | `MarkdownUI` | `MarkdownView`, the web view that hosts the bundled page, and the page itself. The image viewer and the Markdown diff are Mac-only. |
-| `DiffUI` | The models. The views are Mac-only, and so are the working-tree and local-branch sources. |
+| `DiffUI` | The models, the row layout, and the code that draws a line. The file list and the diff view in [Files and diff](#files-and-diff) build only for iOS. The Mac's views are Mac-only, and so are the working-tree and local-branch sources. |
 | `ChecksUI` | The check list's model, the views that draw one check, the log parser, and `ChecksList`, which builds only for iOS. The Mac's check list and the log viewer are Mac-only. The check detail model is Mac-only too, because it stores the log viewer's model. |
 | `AccountsUI` | Everything. Its model also compiles on macOS, where the tests run. Its views are iOS-only. |
 | `MobileShell` | Everything. On macOS only `LinkRoute` compiles, because it has tests. |
@@ -71,7 +73,8 @@ On iOS, shared code works differently in these places:
   type on iOS, because an iOS app can't run `git`. With an empty `RepoCache`,
   the model can't read files at the head commit, so hidden context, rendered
   Markdown, and definition lookups are unavailable on iOS. A diff that GitHub
-  rejects as too large fails to load.
+  rejects as too large fails to load, and the error says that Hermes on a Mac
+  can show it.
 
 ## Keeping Mac code out of the iOS build
 
@@ -83,9 +86,9 @@ and code that starts a process, because iOS can't run `gh` or `git`.
 - A file with both shared and Mac-only code wraps only its Mac-only
   declarations in `#if os(macOS)`.
 - Shared code that needs a platform type uses a small type alias.
-  `PlatformImage` in `HermesUI` is `NSImage` or `UIImage`, and the diff's line
-  colors use a private alias for `NSColor` or `UIColor`. Add an alias only
-  when code on both platforms needs the type.
+  `PlatformImage` in `HermesUI` is `NSImage` or `UIImage`, and `DiffUI` has
+  `PlatformColor` and `PlatformFont` for the code that draws a line. Add an
+  alias only when code on both platforms needs the type.
 
 iOS-only code goes inside `#if os(iOS)` in the same two ways. The iOS app's
 views are iOS-only, because they use UIKit's pasteboard and iOS toolbar
@@ -176,9 +179,14 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
 | `HERMES_SCREEN=timeline` | Opens the first pull request in the Inbox, scrolled to the end of its timeline. |
 | `HERMES_SCREEN=checks` | Opens the checks of the first pull request in the Inbox. |
+| `HERMES_SCREEN=files` | Opens the changed files of the first pull request in the Inbox. |
+| `HERMES_SCREEN=diff` | Opens one file's diff in the first pull request in the Inbox. |
+| `HERMES_SCREEN=threads` | Opens the same diff, with the sheet that shows a line's review threads. |
+| `HERMES_FILE=<path>` | The file that the `diff` and `threads` screens open. The default is the file that has the invented review threads. |
 
 The invented pull requests each have a description, comments, review threads,
-commits, and checks.
+commits, and checks. They share one invented diff: Markdown, Swift, and
+TypeScript changes, a long added file, a renamed file, and a deleted file.
 
 To load the lists with the token that `gh` has, without printing the token:
 
@@ -456,7 +464,7 @@ graph TD
         Stack["Stack, for a stacked pull request"]
     end
     Page --> Timeline["PullRequestTimeline<br/>description, review requests, activity, commits"]
-    Files -->|push| FilesChangedPage["FilesChangedPage (placeholder)"]
+    Files -->|opens| FilesChangedPage["FilesChangedPage: see Files and diff"]
     Checks -->|push| ChecksList["ChecksList in ChecksUI"]
     Stack -->|push| StackPage["StackPage (placeholder)"]
 ```
@@ -467,12 +475,13 @@ graph TD
   branches, the review decision, and whether the pull request can merge. A
   badge for the checks follows. `FlowLayout` moves the badges that don't fit
   onto a new row.
-- **The rows** each show a summary and push a page. Files changed shows how
+- **The rows** each show a summary and open a page. Files changed shows how
   many files the user has marked as viewed and the line counts. Checks shows
   how many checks passed, failed, or are still running. Stack shows the pull
   request's position in its stack, and only a stacked pull request has it.
-  `PullRequestRoute` lists the three pages. `FilesChangedPage` and `StackPage`
-  are placeholders.
+  `PullRequestRoute` lists the pages that Checks and Stack push. `StackPage`
+  is a placeholder. Files changed opens the changed files: see
+  [Files and diff](#files-and-diff).
 - **The timeline** is `PullRequestTimeline`. It shows, in the order of the
   Mac's Conversation tab, the description, the requested reviewers, the
   activity, and the commits. `activity(of:)` in `GitHubKit` returns the
@@ -502,6 +511,105 @@ workflow, with each check's state and duration. `CheckList.grouped` groups
 them, as on the Mac. A tap on a check opens its page on github.com. The list
 polls while it is on screen, and a pull down reloads it. `ChecksCount` draws
 the Checks row's summary.
+
+## Files and diff
+
+The Files changed row opens the pull request's changed files. `ChangedFiles` in
+`DiffUI` is their model. It stores the `DiffModel` that the Mac uses and the
+ID of the file whose diff is open. `UserModel` stores one `ChangedFiles` for
+each tab, and the pages read it through the `tabFiles` environment value. The
+screen's width decides where the file list and the diff show:
+
+```mermaid
+graph LR
+    subgraph narrow["Compact width: folded phone"]
+        P1[Pull request] -->|push| F1[File list] -->|push| D1[One file's diff]
+    end
+    subgraph wide["Regular width: unfolded phone, iPad"]
+        L2["Tab's list"] -->|push, in the 320 pt pane| F2[File list]
+        F2 --- D2["Open file's diff fills the rest"]
+    end
+```
+
+- **Compact width.** `PullRequestPage` pushes `FilesChangedPage`, and a tap on
+  a file pushes `FileDiffPage`. Going back from the diff closes the file, and
+  going back from the file list closes the files.
+- **Regular width.** The tab's list pushes `FilesChangedPage` in the list
+  pane, and `FileDiffPage` replaces the pull request's page beside it. The
+  list pane opens the first file and highlights the open file's row. Going
+  back from the file list shows the pull request's page again.
+- **A change of width.** The files and the open file stay open, because the
+  pages read both from `UserModel`. The diff starts again at the row that was
+  last at its top.
+- **Loading.** `MainView` runs `ChangedFiles.run()` for the selected tab.
+  `run()` loads the diff and reloads it when the pull request's head commit
+  changes. The pages apply `.showing(.pullRequest(key), in: store)`, so the
+  store polls for new commits and review threads while a page is on screen.
+  When a tab opens another pull request or closes its pull request, its files
+  close.
+
+### The file list
+
+`ChangedFilesList` lists the files in the diff's order, without folders. A row
+shows the kind of change, the file's name and directory, the counts of added
+and deleted lines, and how many review comments the file's diff has. A file
+that the user marked as viewed on GitHub has a dimmed name and a
+checkmark. The field above the list filters the files by path, and the
+subtitle shows the viewed count and the pull request's line counts.
+
+### The diff
+
+`FileDiffView` shows one file in the unified layout: both line numbers, the
+change marker, and the code, with syntax colors and the changed words of a
+line emphasized. A long line wraps.
+
+```mermaid
+graph TD
+    FileModel["FileModel.rows<br/>the Mac's row models"] --> View["DiffCollectionView<br/>UICollectionView, one cell per row"]
+    View --> Line["LineRowCell<br/>draws itself"]
+    View --> Hunk["HunkRowCell<br/>a label"]
+    View --> Notice["NoticeRow<br/>SwiftUI, in a hosting cell"]
+    Line --> Painter["LineRowPainter"]
+    Mac["NativeLineCell on the Mac"] --> Painter
+    Painter --> Layout["lineSides, lineRowHeight"]
+```
+
+- **Rows.** The collection view shows the rows that `FileModel` builds for the
+  Mac's table. `lineSides` computes a row's sides from its text and the
+  view's width, and `lineRowHeight` computes the row's height from them. So
+  the flow layout sizes every row without building a cell.
+- **Drawing.** `LineRowCell` draws a line with `LineRowPainter`, which the
+  Mac's `NativeLineCell` also uses. The painter fills the tints and the
+  comment badge, and draws the line numbers and the code with string drawing.
+- **Font.** The code font is the monospaced system font at the size of the
+  `caption2` text style, so it follows the system's text size. The size is
+  small because a phone's diff is narrow, and fewer lines wrap in a small font.
+- **Hunks.** The row above a hunk shows the function heading from the hunk's
+  `@@` line, or the `@@` range when the heading is empty.
+- **Notices.** A binary, renamed, or empty file shows the Mac's notice. A file
+  with more lines than `largeFileLineLimit` shows a Load Diff button first.
+- **Updates.** When only a row's colors change, as when syntax highlighting
+  arrives, the visible cells redraw in place. Any other change reloads the
+  rows. After a change of width, the collection view lays the rows out again
+  and keeps the same row at the top.
+
+The iOS diff doesn't reveal hidden lines, and it has no side-by-side layout,
+find bar, or go to definition.
+
+### Review threads
+
+A line with review threads shows the Mac's badge with the thread count. The
+code of that line wraps before the badge. A tap on the line shows its threads
+in a sheet, as `ThreadCard`s with every thread expanded. The sheet reads the
+threads from the store, so it shows a reply that arrives while it is open.
+The threads are read-only.
+
+A comment is new when somebody else added it after the user's last visit to
+the pull request's files. A new comment has a "New" badge in the sheet. The
+badge of the comment's line and the comment count of its file each have a red
+dot. Once the diff has loaded, `UserModel` saves the time of the visit in
+`UserDefaults`, in one dictionary for each signed-in user. On a first visit,
+no comment is new.
 
 ## Links
 

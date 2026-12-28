@@ -218,7 +218,15 @@ What is built and works, and what is known not to work or is unverified.
   stack, then the description and a read-only timeline with review threads.
   On an unfolded phone or an iPad, the lists are in a pane beside the page.
 - The Checks row opens the checks, grouped by workflow. A tap on a check opens
-  it on github.com. The Files changed and Stack rows open placeholders.
+  it on github.com. The Stack row opens a placeholder.
+- The Files changed row opens a list of the pull request's changed files. Each
+  file shows its kind of change, line counts, review comment count, and
+  whether the user marked it as viewed. A tap on a file shows its diff in the
+  unified layout, with syntax colors and the changed words emphasized. A tap
+  on a line with review threads shows the threads. A comment that somebody
+  else added since the user's last visit has a "New" badge. On an unfolded
+  phone or an iPad, the file list is in the pane beside the diff. The files
+  and the diff are read-only. See [plans/ios.md](plans/ios.md#files-and-diff).
 - The app opens `hermes://` links, and a link in a comment that points to a
   pull request. "Open in Hermes" in the share sheet opens a github.com link in
   the app. See [plans/ios.md](plans/ios.md#links).
@@ -252,10 +260,19 @@ What is built and works, and what is known not to work or is unverified.
   it hasn't run yet. The next published release is its first run. Installing
   with mise was tested against the v0.5.0 zip, not one the workflow built.
 
-- **The shared targets on iOS.** They compile for iOS. The iOS app calls
-  only the sign-in code and the code that loads and builds the lists, and the
-  tests run on macOS, so the rest of the code has never run on iOS. One untested path is how `SyntaxKit` finds its
-  query files in an iOS app's bundle.
+- **The shared targets on iOS.** They compile for iOS, and the tests run on
+  macOS. The iOS app runs the sign-in code, the code that loads and builds the
+  lists, and the diff's models and syntax highlighting. The rest of the shared
+  code has never run on iOS.
+- **The iOS files and diff on a device.** In the simulator, the app showed
+  them on the folded phone and on an iPad in both orientations. It showed an
+  invented diff, and a pull request that a debug build loaded from GitHub
+  using `HERMES_TOKEN`. Syntax colors showed for Swift and TypeScript. Nobody
+  has:
+  - folded or unfolded a phone while the files were open
+  - changed the system's text size
+  - loaded from GitHub a diff that has review threads
+  - used VoiceOver on a diff
 - **A whole sign-in on iOS, and a token refresh.** In the simulator, the app
   gets a code from GitHub and polls for approval. Nobody has approved a code,
   so the app has never saved a real token to the Keychain or run a refresh
