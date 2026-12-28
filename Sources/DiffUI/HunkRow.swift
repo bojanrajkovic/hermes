@@ -15,14 +15,11 @@ struct HunkRow: View {
     /// Shows hidden lines at the row.
     let expand: (Expansion) -> Void
 
-    /// The width and the height of a button's touch area. A fingertip needs more room than a line of the code font has.
-    private static let buttonSize: CGFloat = 44
-
     /// Returns the row's height, which the collection view's layout needs before it builds the
     /// row. A row is as tall without buttons as with them, so the rows below it stay in place
     /// when the file's hidden lines load.
     static func height(metrics: DiffMetrics) -> CGFloat {
-        max(metrics.lineHeight + 2 * DiffMetrics.headerPaddingVertical, buttonSize)
+        max(metrics.lineHeight + 2 * DiffMetrics.headerPaddingVertical, Theme.tapSize)
     }
 
     var body: some View {
@@ -45,7 +42,7 @@ struct HunkRow: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, DiffMetrics.gutterPadding)
-                    .frame(height: Self.buttonSize)
+                    .frame(height: Theme.tapSize)
                     .contentShape(Rectangle())
                 }
                 .accessibilityLabel(all.title)
@@ -53,7 +50,7 @@ struct HunkRow: View {
                     Button(expander.title, systemImage: expander.symbol) { expand(expander.amount) }
                         .labelStyle(.iconOnly)
                         .font(.callout)
-                        .frame(width: Self.buttonSize, height: Self.buttonSize)
+                        .frame(width: Theme.tapSize, height: Theme.tapSize)
                         .contentShape(Rectangle())
                 }
             } else {

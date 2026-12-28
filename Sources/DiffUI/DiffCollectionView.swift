@@ -5,53 +5,39 @@ import SwiftUI
 import SyntaxKit
 import UIKit
 
-/// The values that the collection view shows for one file. `FileDiffView` reads them from the
-/// models in its `body`, so SwiftUI calls `updateUIView` when a value changes.
+/// The values that the collection view shows. `FilesDiffView` reads them from the models in its
+/// `body`, so SwiftUI calls `updateUIView` when a value changes.
 struct DiffCollectionContent: Equatable {
-    /// The file's path, which determines the language of its code.
-    var path = ""
-    var rows: [DiffRow] = []
-    /// How many digits a line number is padded to.
-    var digits = 3
+    var sections: [DiffSection] = []
     var metrics = DiffMetrics()
-    /// The threads and drafts on each line that has any.
-    var items: [DiffLine.Numbers: LineItems] = [:]
-    /// The comment badge of each line that has comments.
-    var badges: [DiffLine.Numbers: LineBadge] = [:]
-    /// The lines with a comment added since the user's last visit.
-    var newLines: Set<DiffLine.Numbers> = []
+    /// The height of each file header, which follows the system's text size.
+    var headerHeight: CGFloat = 0
     /// The identifier to mark, when it is on one of the rows.
     var mark: SymbolMark?
     /// Whether the definition sheet is open over the diff.
     var hasSheet = false
-    /// The lines of the range that the user is selecting or commenting on.
+    /// The lines of the range that the user is selecting or commenting on, and their file.
+    var selectionFile: FileDiff.ID?
     var selection: Set<DiffLine.Numbers> = []
+    /// The row to scroll to. The view scrolls once for each request.
+    var request: DiffScrollState.Request?
 }
 
-/// One file's diff in a `UICollectionView`, in the unified layout. A code line is a
-/// `LineRowCell`, which draws itself as the Mac's `NativeLineCell` does. A hunk's row and a
-/// notice are SwiftUI views in hosting cells. A tap on an identifier looks it up, and a tap
-/// elsewhere on a line that has review threads shows the threads.
+/// The diffs of every changed file in one `UICollectionView`, in the unified layout. Each file is
+/// a section, and its header sticks to the top while the file's rows scroll under it. A code
+/// line is a `LineRowCell`, which draws itself as the Mac's `NativeLineCell` does. A header, a
+/// hunk's row, and a notice are SwiftUI views in hosting cells. A tap on an identifier looks it
+/// up, and a tap elsewhere on a line that has review threads shows the threads.
 ///
-/// The layout computes every row's height without building the row's cell. So the scroll
-/// indicator's size stays the same during a scroll, and the view builds about a screenful of cells.
+/// `DiffScrollLayout` contains every row's height, which the coordinator computes without building
+/// the row's cell. So the scroll indicator's size stays the same during a scroll, and the view
+/// builds about a screenful of cells.
 struct DiffCollectionView: UIViewRepresentable {
     let content: DiffCollectionContent
-    /// The row that is at the top when the view first shows. With nil, the view starts at the file's first row.
-    let firstRow: RowID?
-    /// Called with the row at the top after each scroll.
-    let topRowChanged: (RowID) -> Void
-    let loadLargeDiff: () -> Void
-    /// The pull request's review. A tap on a line that has a comment badge shows the line's
-    /// comments, and a long press on a line starts a comment.
-    let review: ReviewModel?
-    /// Called with an identifier's name and its place in the diff when the user taps it.
-    let lookUp: (String, SymbolMark) -> Void
-    /// Called when the user taps a button in a hunk's row, with the hidden region's index and how many lines to show.
-    let expand: (Int, Expansion) -> Void
+    let files: ChangedFiles
 
     func makeCoordinator() -> DiffCollectionCoordinator {
-        DiffCollectionCoordinator(firstRow: firstRow)
+        DiffCollectionCoordinator(files: files)
     }
 
     func makeUIView(context: Context) -> UICollectionView {
@@ -59,13 +45,7 @@ struct DiffCollectionView: UIViewRepresentable {
     }
 
     func updateUIView(_ collectionView: UICollectionView, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.topRowChanged = topRowChanged
-        coordinator.loadLargeDiff = loadLargeDiff
-        coordinator.review = review
-        coordinator.lookUp = lookUp
-        coordinator.expand = expand
-        coordinator.show(content)
+        context.coordinator.show(content)
     }
 }
 
@@ -79,98 +59,257 @@ private final class DiffCollection: UICollectionView {
     }
 }
 
+/// Sets the frames of the headers and rows from a `DiffScrollLayout`.
+///
+/// It replaces `UICollectionViewFlowLayout`, which asks for the size of every row of the diff
+/// again after each change to one file.
+private final class DiffCollectionLayout: UICollectionViewLayout {
+    var rows = DiffScrollLayout()
+    /// The content offset to set when a batch update ends.
+    var offsetAfterUpdate: CGPoint?
+
+    override var collectionViewContentSize: CGSize {
+        CGSize(width: collectionView?.bounds.width ?? 0, height: rows.height)
+    }
+
+    override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        rows.sections(from: rect.minY, to: rect.maxY).flatMap { section in
+            [header(ofSection: section)] + rows.rows(ofSection: section, from: rect.minY, to: rect.maxY).map { attributes(ofRow: $0, in: section) }
+        }
+    }
+
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard rows.sections.indices.contains(indexPath.section), rows.sections[indexPath.section].rows.indices.contains(indexPath.item)
+        else { return nil }
+        return attributes(ofRow: indexPath.item, in: indexPath.section)
+    }
+
+    override func layoutAttributesForSupplementaryView(ofKind kind: String, at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        rows.sections.indices.contains(indexPath.section) ? header(ofSection: indexPath.section) : nil
+    }
+
+    private func attributes(ofRow row: Int, in section: Int) -> UICollectionViewLayoutAttributes {
+        let attributes = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: row, section: section))
+        let place = DiffScrollLayout.Place(section: section, row: row)
+        attributes.frame = CGRect(x: 0, y: rows.top(of: place), width: collectionViewContentSize.width, height: rows.height(of: place))
+        return attributes
+    }
+
+    private func header(ofSection section: Int) -> UICollectionViewLayoutAttributes {
+        let attributes = UICollectionViewLayoutAttributes(
+            forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, with: IndexPath(item: 0, section: section)
+        )
+        let top = rows.shownHeaderTop(ofSection: section, visibleTop: collectionView?.bounds.minY ?? 0)
+        attributes.frame = CGRect(x: 0, y: top, width: collectionViewContentSize.width, height: rows.headerHeight)
+        // The rows scroll under the header.
+        attributes.zIndex = 1
+        return attributes
+    }
+
+    // MARK: Invalidation
+
+    override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool { true }
+
+    /// A scroll moves only the headers at the top of the screen, so only they are laid out again.
+    override func invalidationContext(forBoundsChange newBounds: CGRect) -> UICollectionViewLayoutInvalidationContext {
+        let context = super.invalidationContext(forBoundsChange: newBounds)
+        guard let bounds = collectionView?.bounds, bounds.size == newBounds.size else { return context }
+        let tops = [bounds.minY, newBounds.minY].sorted()
+        context.invalidateSupplementaryElements(
+            ofKind: UICollectionView.elementKindSectionHeader,
+            at: rows.sections(from: tops[0], to: tops[1] + rows.headerHeight).map { IndexPath(item: 0, section: $0) }
+        )
+        return context
+    }
+
+    override func targetContentOffset(forProposedContentOffset proposed: CGPoint) -> CGPoint {
+        offsetAfterUpdate ?? proposed
+    }
+}
+
 @MainActor
-final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout,
-    UIGestureRecognizerDelegate {
+final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate, UIGestureRecognizerDelegate {
     let collectionView: UICollectionView
-    var topRowChanged: (RowID) -> Void = { _ in }
-    var loadLargeDiff: () -> Void = {}
-    var review: ReviewModel?
-    var lookUp: (String, SymbolMark) -> Void = { _, _ in }
-    var expand: (Int, Expansion) -> Void = { _, _ in }
+    private let files: ChangedFiles
+    private var review: ReviewModel? { files.review }
 
     private var content = DiffCollectionContent()
-    /// Row heights at `heightsWidth`. Measuring a notice's height builds a hosting controller, so
-    /// each height is computed once per width.
-    private var heights: [RowID: CGFloat] = [:]
-    private var heightsWidth: CGFloat = 0
-    /// The view's width when it last laid out its rows.
-    private var laidOutWidth: CGFloat = 0
-    /// The row that the view scrolls to once it has laid out its rows. Nil after that scroll.
-    private var firstRow: RowID?
-    private var topRow: RowID?
+    private let layout: DiffCollectionLayout
+    /// The rows in the collection view and where they are. Empty until the view has a width.
+    private var rows: DiffScrollLayout { layout.rows }
+    /// The heights of the notices at the current width. Measuring one builds a hosting controller,
+    /// and most binary files have the same notice.
+    private var noticeHeights: [FileNotice: CGFloat] = [:]
+    /// The view's size when it last laid out its rows.
+    private var laidOutSize = CGSize.zero
+    /// The content offset when the rows last moved.
+    private var visibleTop: CGFloat = 0
     /// Whether the rows have room under them for the definition sheet.
     private var hasSheetRoom = false
 
     private let lineCell = UICollectionView.CellRegistration<LineRowCell, DiffRow> { _, _, _ in }
     /// A cell that hosts a SwiftUI view: a hunk's row or a notice.
     private let hostedCell = UICollectionView.CellRegistration<UICollectionViewCell, DiffRow> { _, _, _ in }
+    private let headerCell = UICollectionView.SupplementaryRegistration<UICollectionViewCell>(
+        elementKind: UICollectionView.elementKindSectionHeader
+    ) { _, _, _ in }
 
-    init(firstRow: RowID?) {
-        let layout = UICollectionViewFlowLayout()
-        layout.minimumLineSpacing = 0
-        layout.minimumInteritemSpacing = 0
+    init(files: ChangedFiles) {
+        self.files = files
+        layout = DiffCollectionLayout()
         let collectionView = DiffCollection(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
         self.collectionView = collectionView
-        self.firstRow = firstRow
         super.init()
 
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.didLayout = { [weak self] in self?.didLayout() }
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        tap.delegate = self
-        collectionView.addGestureRecognizer(tap)
-        collectionView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(pressed)))
+        for recognizer in [
+            UITapGestureRecognizer(target: self, action: #selector(tapped)),
+            UILongPressGestureRecognizer(target: self, action: #selector(pressed)),
+        ] {
+            recognizer.delegate = self
+            collectionView.addGestureRecognizer(recognizer)
+        }
     }
 
     // MARK: Updating
 
-    /// Shows `new`. When only the rows' colors changed, the visible cells redraw in place, so new
-    /// syntax colors leave the scroll position unchanged. Any other change reloads the rows,
-    /// because it can change their heights.
+    /// Shows `new`. When only the rows' colors changed, the visible cells redraw in place. When
+    /// rows were added, were removed, or changed height, what the user is reading stays where it
+    /// is on the screen.
     func show(_ new: DiffCollectionContent) {
         guard new != content else { return }
         let old = content
         content = new
         if old.hasSheet != new.hasSheet { setSheetRoom(new.hasSheet) }
-        guard old.rows.count == new.rows.count, zip(old.rows, new.rows).allSatisfy({ $0.id == $1.id && $0.hasHeight(of: $1) }),
-              old.metrics == new.metrics, old.digits == new.digits, old.badges == new.badges
-        else {
-            heights = [:]
-            collectionView.reloadData()
-            return
+        // The view has no width until its first layout, which shows the rows.
+        guard laidOutSize.width > 0 else { return }
+        // The system's text size determines both.
+        let isSameTextSize = old.metrics == new.metrics && old.headerHeight == new.headerHeight
+        let hasHeights = isSameTextSize && old.sections.count == new.sections.count
+            && zip(old.sections, new.sections).allSatisfy { $0.hasHeights(of: $1) }
+        if hasHeights {
+            layout.rows = rows.showing(new.sections)
+            configureVisibleCells()
+        } else {
+            if !isSameTextSize { noticeHeights = [:] }
+            changeRows(to: scrollLayout(reusingHeights: isSameTextSize))
         }
-        for indexPath in collectionView.indexPathsForVisibleItems {
-            guard let cell = collectionView.cellForItem(at: indexPath) else { continue }
-            configure(cell, with: content.rows[indexPath.item])
+        followRequest()
+    }
+
+    /// Replaces the rows, and keeps the first row on the screen where it is.
+    private func changeRows(to new: DiffScrollLayout) {
+        let old = rows
+        let top = lowered(old.visibleTop(keeping: collectionView.contentOffset.y, in: new), in: new)
+        let changes = rowChanges(from: old, to: new)
+        layout.offsetAfterUpdate = CGPoint(x: 0, y: top)
+        defer { layout.offsetAfterUpdate = nil }
+        if let changes {
+            // A batch update leaves the other cells alone, so a menu that is open on a header stays open.
+            UIView.performWithoutAnimation {
+                collectionView.performBatchUpdates {
+                    layout.rows = new
+                    collectionView.deleteItems(at: changes.removed)
+                    collectionView.insertItems(at: changes.inserted)
+                }
+            }
+            configureVisibleCells()
+        } else {
+            layout.rows = new
+            collectionView.reloadData()
+        }
+        layout.invalidateLayout()
+        collectionView.contentOffset.y = top
+        rowsMoved()
+    }
+
+    /// Returns the rows to remove and insert, or nil when the files themselves changed.
+    private func rowChanges(from old: DiffScrollLayout, to new: DiffScrollLayout) -> (removed: [IndexPath], inserted: [IndexPath])? {
+        guard old.sections.map(\.file) == new.sections.map(\.file) else { return nil }
+        var removed: [IndexPath] = [], inserted: [IndexPath] = []
+        for (section, (old, new)) in zip(old.sections, new.sections).enumerated() where old.rows != new.rows {
+            guard let changes = DiffUI.rowChanges(from: old.rows.map(\.id), to: new.rows.map(\.id)) else { return nil }
+            removed += changes.removed.map { IndexPath(item: $0, section: section) }
+            inserted += changes.inserted.map { IndexPath(item: $0, section: section) }
+        }
+        return (removed, inserted)
+    }
+
+    /// Computes where the content's rows are at the view's width.
+    ///
+    /// - Parameter reusingHeights: Whether the heights of the rows in the view are still right for
+    ///   rows that didn't change.
+    private func scrollLayout(reusingHeights: Bool) -> DiffScrollLayout {
+        let shown = reusingHeights ? Dictionary(rows.sections.enumerated().map { ($1.file, $0) }) { first, _ in first } : [:]
+        let heights = content.sections.map { section -> [CGFloat] in
+            guard let index = shown[section.file] else { return section.rows.map { height(of: $0, in: section) } }
+            let old = rows.sections[index]
+            let oldHeights = rows.rowHeights(ofSection: index)
+            if section.hasHeights(of: old) { return oldHeights }
+            // Measures only the changed file's new rows, and reuses the heights of its other rows.
+            let oldRows = old.digits == section.digits && old.badges == section.badges
+                ? Dictionary(old.rows.enumerated().map { ($1.id, $0) }) { first, _ in first } : [:]
+            return section.rows.map { row in
+                if let index = oldRows[row.id], row.hasHeight(of: old.rows[index]) { return oldHeights[index] }
+                return height(of: row, in: section)
+            }
+        }
+        return DiffScrollLayout(sections: content.sections, headerHeight: content.headerHeight, rowHeights: heights)
+    }
+
+    private func height(of row: DiffRow, in section: DiffSection) -> CGFloat {
+        let (metrics, width) = (content.metrics, laidOutSize.width)
+        switch row.kind {
+        case .unified, .split:
+            let badge = row.cells.first.flatMap { section.badges[$0.line.numbers] }
+            return lineRowHeight(rowSides(of: row, badge: badge, digits: section.digits, width: width, metrics: metrics), metrics: metrics)
+        case .hunk:
+            return HunkRow.height(metrics: metrics)
+        case .notice(let notice):
+            if let height = noticeHeights[notice] { return height }
+            let height = UIHostingController(rootView: NoticeRow(notice: notice) {})
+                .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+            noticeHeights[notice] = height
+            return height
         }
     }
 
-    private func configure(_ cell: UICollectionViewCell, with row: DiffRow) {
+    private func configureVisibleCells() {
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let cell = collectionView.cellForItem(at: indexPath) else { continue }
+            configure(cell, at: indexPath)
+        }
+    }
+
+    private func configure(_ cell: UICollectionViewCell, at indexPath: IndexPath) {
+        let section = rows.sections[indexPath.section]
+        let row = section.rows[indexPath.item]
         switch row.kind {
         case .unified(let line):
             let numbers = line.line.numbers
             guard let cell = cell as? LineRowCell else { break }
             cell.show(
-                row, path: content.path, digits: content.digits, metrics: content.metrics, badge: content.badges[numbers],
-                hasNewComments: content.newLines.contains(numbers), mark: content.mark?.row == row.id ? content.mark?.range : nil,
-                isInSelection: content.selection.contains(numbers)
+                row, path: section.path, digits: section.digits, metrics: content.metrics, badge: section.badges[numbers],
+                hasNewComments: section.newLines.contains(numbers), mark: content.mark?.row == row.id ? content.mark?.range : nil,
+                isInSelection: content.selectionFile == section.file && content.selection.contains(numbers)
             )
-            cell.lookUp = { [weak self] identifier in
-                self?.lookUp(identifier.name, SymbolMark(row: row.id, range: identifier.range))
-            }
-            cell.startComment = { [weak self] in self?.review?.startComment(file: row.id.file, from: line.line, to: line.line) }
+            cell.lookUp = { [weak self] identifier in self?.lookUp(identifier, on: row.id, in: section.path) }
+            cell.startComment = { [weak self] in self?.review?.startComment(file: section.file, from: line.line, to: line.line) }
         case .hunk(let header):
-            cell.contentConfiguration = UIHostingConfiguration { [expand, metrics = content.metrics] in
-                HunkRow(header: header, metrics: metrics) { expand(header.region, $0) }
+            cell.contentConfiguration = UIHostingConfiguration { [weak self, metrics = content.metrics] in
+                HunkRow(header: header, metrics: metrics) { self?.file(section.file)?.expand(region: header.region, $0) }
             }
             .margins(.all, 0)
         case .notice(let notice):
-            cell.contentConfiguration = UIHostingConfiguration { [loadLargeDiff] in
-                NoticeRow(notice: notice, loadLargeDiff: loadLargeDiff)
+            cell.contentConfiguration = UIHostingConfiguration { [weak self] in
+                NoticeRow(notice: notice) {
+                    guard let self, let file = self.file(section.file) else { return }
+                    self.files.model.showLargeDiff(file)
+                }
             }
             .margins(.all, 0)
         case .split:
@@ -179,19 +318,34 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         }
     }
 
+    private func file(_ id: FileDiff.ID) -> FileModel? { files.model.files.first { $0.id == id } }
+
     // MARK: Collection view
 
+    func numberOfSections(in collectionView: UICollectionView) -> Int { rows.sections.count }
+
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        content.rows.count
+        rows.sections[section].rows.count
     }
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let row = content.rows[indexPath.item]
+        let row = rows.sections[indexPath.section].rows[indexPath.item]
         let cell: UICollectionViewCell = switch row.kind {
         case .unified, .split: collectionView.dequeueConfiguredReusableCell(using: lineCell, for: indexPath, item: row)
         case .hunk, .notice: collectionView.dequeueConfiguredReusableCell(using: hostedCell, for: indexPath, item: row)
         }
-        configure(cell, with: row)
+        configure(cell, at: indexPath)
+        return cell
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath
+    ) -> UICollectionReusableView {
+        let cell = collectionView.dequeueConfiguredReusableSupplementary(using: headerCell, for: indexPath)
+        // The header reads the file's model, so SwiftUI updates it without the collection view.
+        if let file = file(rows.sections[indexPath.section].file) {
+            cell.contentConfiguration = UIHostingConfiguration { [files] in FileHeader(file: file, files: files) }.margins(.all, 0)
+        }
         return cell
     }
 
@@ -199,124 +353,143 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     /// its row is on screen, and `show(_:)` redraws only the cells on screen, so a cell built
     /// early can have old content.
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        guard content.rows.indices.contains(indexPath.item) else { return }
-        configure(cell, with: content.rows[indexPath.item])
-    }
-
-    func collectionView(
-        _ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath
-    ) -> CGSize {
-        let width = collectionView.bounds.width
-        if width != heightsWidth {
-            heights = [:]
-            heightsWidth = width
-        }
-        let row = content.rows[indexPath.item]
-        if let height = heights[row.id] { return CGSize(width: width, height: height) }
-        let height = height(of: row, width: width)
-        heights[row.id] = height
-        return CGSize(width: width, height: height)
-    }
-
-    private func height(of row: DiffRow, width: CGFloat) -> CGFloat {
-        let metrics = content.metrics
-        switch row.kind {
-        case .unified, .split:
-            let badge = row.cells.first.flatMap { content.badges[$0.line.numbers] }
-            return lineRowHeight(rowSides(of: row, badge: badge, digits: content.digits, width: width, metrics: metrics), metrics: metrics)
-        case .hunk:
-            return HunkRow.height(metrics: metrics)
-        case .notice(let notice):
-            return UIHostingController(rootView: NoticeRow(notice: notice) {})
-                .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
-        }
+        guard rows.sections.indices.contains(indexPath.section), rows.sections[indexPath.section].rows.indices.contains(indexPath.item)
+        else { return }
+        configure(cell, at: indexPath)
     }
 
     // MARK: Scroll position
 
-    /// Invalidates the layout when the view's width changes, such as when the device rotates,
-    /// because a flow layout otherwise keeps the rows' old sizes. The row that was at the top
-    /// stays at the top.
+    /// The height of the part of the view that the tab bar and the definition sheet don't cover.
+    private var visibleHeight: CGFloat { collectionView.bounds.height - collectionView.adjustedContentInset.bottom }
+
+    /// Lays out the rows when the view gets a width and when its width changes, such as when the
+    /// device rotates. The row that was at the top stays at the top. When only the height changes,
+    /// UIKit keeps the middle of the view in place, so the rows go back to where they were.
     private func didLayout() {
-        let width = collectionView.bounds.width
-        if width != laidOutWidth {
-            if laidOutWidth > 0 { firstRow = topRow }
-            laidOutWidth = width
-            collectionView.collectionViewLayout.invalidateLayout()
-        }
-        // The room depends on the view's height, which is zero until the first layout and changes on rotation.
+        let size = collectionView.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        // The room depends on the view's height, which changes on rotation.
         setSheetRoom(hasSheetRoom)
-        scrollToStart()
+        guard size != laidOutSize else { return }
+        let hasNewWidth = size.width != laidOutSize.width
+        laidOutSize = size
+        if hasNewWidth {
+            noticeHeights = [:]
+            layout.rows = scrollLayout(reusingHeights: false)
+            collectionView.reloadData()
+            layout.invalidateLayout()
+            if let row = files.topRow { scroll(to: row, at: .top) }
+        } else {
+            collectionView.contentOffset.y = lowered(visibleTop, in: rows)
+        }
+        followRequest()
+        rowsMoved()
     }
 
-    /// Scrolls to the starting row, once the view has a size and rows.
-    private func scrollToStart() {
-        guard let firstRow, !content.rows.isEmpty, collectionView.bounds.height > 0 else { return }
-        self.firstRow = nil
-        guard let index = content.rows.firstIndex(where: { $0.id == firstRow }), index > 0 else { return }
-        collectionView.scrollToItem(at: IndexPath(item: index, section: 0), at: .top, animated: false)
+    /// Scrolls to the row of the content's request, unless the diff has already followed it.
+    private func followRequest() {
+        guard let request = content.request, request.serial != files.followedRequest else { return }
+        files.followedRequest = request.serial
+        scroll(to: request.row, at: request.anchor)
+    }
+
+    private func scroll(to row: RowID, at anchor: DiffScrollState.Request.Anchor) {
+        guard let top = rows.visibleTop(showing: row, at: anchor, visibleHeight: visibleHeight) else { return }
+        collectionView.contentOffset.y = lowered(top, in: rows)
+    }
+
+    /// Limits `top` to the positions that a scroll can stop at.
+    private func lowered(_ top: CGFloat, in rows: DiffScrollLayout) -> CGFloat {
+        max(min(top, rows.height - visibleHeight), 0)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        // The first row whose bottom edge is under the navigation bar's bottom edge.
-        let top = CGPoint(x: scrollView.bounds.midX, y: scrollView.contentOffset.y + scrollView.adjustedContentInset.top + 1)
-        guard let indexPath = collectionView.indexPathForItem(at: top), content.rows.indices.contains(indexPath.item) else { return }
-        let row = content.rows[indexPath.item].id
-        guard row != topRow else { return }
-        topRow = row
-        topRowChanged(row)
+        // A resize moves the rows before `didLayout()` puts them back.
+        guard scrollView.bounds.size == laidOutSize else { return }
+        rowsMoved()
+    }
+
+    /// Saves the row at the top, and tells the model which files are near the screen.
+    private func rowsMoved() {
+        visibleTop = collectionView.contentOffset.y
+        guard let place = rows.topPlace(visibleTop: visibleTop) else { return }
+        let row = rows.id(of: place)
+        if row != files.topRow {
+            files.topRow = row
+            files.model.visibleRowsChanged([row])
+        }
+        let height = collectionView.bounds.height
+        let near = rows.sections(from: visibleTop - height, to: visibleTop + 2 * height)
+            .filter { !rows.sections[$0].rows.isEmpty }.map { rows.sections[$0].file }
+        if near != files.model.nearFiles { files.model.nearFiles = near }
     }
 
     // MARK: Taps
 
+    /// Returns the row at `point` and its section, or nil when the point is on a header or outside
+    /// the rows.
+    private func row(at point: CGPoint) -> (section: DiffSection, row: DiffRow, indexPath: IndexPath)? {
+        // `indexPathForItem(at:)` finds the row under a stuck header too.
+        let isOnHeader = collectionView.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionHeader)
+            .contains { $0.frame.contains(point) }
+        // After a reload and until the next layout, `indexPathForItem(at:)` can return a row that no longer exists.
+        guard !isOnHeader, let indexPath = collectionView.indexPathForItem(at: point), rows.sections.indices.contains(indexPath.section),
+              rows.sections[indexPath.section].rows.indices.contains(indexPath.item)
+        else { return nil }
+        let section = rows.sections[indexPath.section]
+        return (section, section.rows[indexPath.item], indexPath)
+    }
+
     /// Returns the code line at `point`, with its file, or nil when the row there isn't a code line.
     private func line(at point: CGPoint) -> (file: FileDiff.ID, line: DiffLine)? {
-        // After a reload and until the next layout, `indexPathForItem(at:)` can return a row that no longer exists.
-        guard let indexPath = collectionView.indexPathForItem(at: point), content.rows.indices.contains(indexPath.item),
-              case .unified(let cell) = content.rows[indexPath.item].kind
-        else { return nil }
-        return (content.rows[indexPath.item].id.file, cell.line)
+        guard let (section, row, _) = row(at: point), case .unified(let cell) = row.kind else { return nil }
+        return (section.file, cell.line)
     }
 
     /// Returns the line at `point` when that line has a comment badge. A line has a badge when
     /// it has threads, pending comments, or the comment being written.
     private func commentedLine(at point: CGPoint) -> ReviewModel.LineRef? {
-        guard let (file, line) = line(at: point), content.badges[line.numbers] != nil else { return nil }
-        return ReviewModel.LineRef(file: file, line: line.numbers)
+        guard let (section, row, _) = row(at: point), case .unified(let cell) = row.kind, section.badges[cell.line.numbers] != nil
+        else { return nil }
+        return ReviewModel.LineRef(file: section.file, line: cell.line.numbers)
     }
 
-    /// Finds the identifier that a code line draws at `point`, and returns it with the line's cell
-    /// and row. Returns nil when the point isn't on an identifier.
-    private func identifier(at point: CGPoint) -> (identifier: Identifier, cell: LineRowCell, row: RowID)? {
-        guard let indexPath = collectionView.indexPathForItem(at: point), content.rows.indices.contains(indexPath.item),
+    /// Finds the identifier that a code line draws at `point`, and returns it with the line's cell,
+    /// row, and path. Returns nil when the point isn't on an identifier.
+    private func identifier(at point: CGPoint) -> (identifier: Identifier, cell: LineRowCell, row: RowID, path: String)? {
+        guard let (section, row, indexPath) = row(at: point),
               let cell = collectionView.cellForItem(at: indexPath) as? LineRowCell,
               let identifier = cell.identifier(at: collectionView.convert(point, to: cell))
         else { return nil }
-        return (identifier, cell, content.rows[indexPath.item].id)
+        return (identifier, cell, row.id, section.path)
     }
 
     /// Looks up the tapped identifier. A tap elsewhere on a line with a comment badge shows the line's comments.
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: collectionView)
-        guard let (identifier, cell, row) = identifier(at: point) else {
+        guard let (identifier, cell, row, path) = identifier(at: point) else {
             if let line = commentedLine(at: point) { review?.focusedLine = line }
             return
         }
-        lookUp(identifier.name, SymbolMark(row: row, range: identifier.range))
+        lookUp(identifier, on: row, in: path)
         // The definition sheet covers the lower half of the diff, so a line there moves up to stay in view.
         setSheetRoom(true)
         let height = collectionView.bounds.height
         if cell.frame.minY - collectionView.contentOffset.y > height * 0.35 {
-            let offset = min(cell.frame.minY - height * 0.2, lowestOffset)
+            // The line stays clear of its file's header, which is stuck to the top.
+            let header = rows.headerHeight + content.metrics.lineHeight
+            let offset = min(cell.frame.minY - max(height * 0.2, header), lowestOffset)
             collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: true)
         }
     }
 
-    /// The content offset that shows the end of the rows.
-    private var lowestOffset: CGFloat {
-        let inset = collectionView.adjustedContentInset
-        return max(collectionView.contentSize.height + inset.bottom - collectionView.bounds.height, -inset.top)
+    private func lookUp(_ identifier: Identifier, on row: RowID, in path: String) {
+        files.lookUp(identifier.name, at: SymbolMark(row: row, range: identifier.range), in: path)
     }
+
+    /// The content offset that shows the end of the rows.
+    private var lowestOffset: CGFloat { max(rows.height - visibleHeight, 0) }
 
     /// Adds room under the rows as tall as the definition sheet at half height, or removes it.
     /// With the room, a line near the end of the diff can scroll above the sheet.
@@ -331,9 +504,11 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     }
 
     /// Lets the tap recognizer receive a touch only on an identifier or on a line with comments,
-    /// so a notice's button handles its own taps.
+    /// and the long press only on a code line. The buttons of a header, a hunk's row, and a
+    /// notice then handle their own touches.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         let point = touch.location(in: collectionView)
+        if recognizer is UILongPressGestureRecognizer { return line(at: point) != nil }
         return commentedLine(at: point) != nil || identifier(at: point) != nil
     }
 
@@ -350,7 +525,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             review.beginDrag(file: pressed.file, line: pressed.line)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         case .changed:
-            if let pressed { review.drag(over: [pressed.line]) }
+            // A comment's lines are all in one file, so a drag into another file leaves the range as it is.
+            if let pressed, pressed.file == review.dragOrigin?.file { review.drag(over: [pressed.line]) }
         case .ended:
             review.endDrag(extendsSelection: false)
         default:

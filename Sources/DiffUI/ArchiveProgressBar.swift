@@ -34,7 +34,7 @@ import HermesUI
 import SwiftUI
 
 /// A thin bar that shows the progress of the repository's download, under the title of the
-/// file list and of the diff. Until the download finishes, Go to Definition searches only the
+/// changed files. Until the download finishes, Go to Definition searches only the
 /// pull request's changed files.
 ///
 /// The view shows the bar while the archive downloads and unpacks. After a failure it shows one

@@ -188,19 +188,21 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=timeline` | Opens the first pull request in the Inbox, scrolled to the end of its timeline. |
 | `HERMES_SCREEN=checks` | Opens the checks of the first pull request in the Inbox. |
 | `HERMES_SCREEN=files` | Opens the changed files of the first pull request in the Inbox. |
-| `HERMES_SCREEN=diff` | Opens one file's diff in the first pull request in the Inbox. |
-| `HERMES_SCREEN=threads` | Opens the same diff, with the sheet that shows a line's comments. |
-| `HERMES_SCREEN=composer` | Opens the same diff, with a reply to a review thread being written. |
+| `HERMES_SCREEN=diff` | Opens the same files, scrolled to the middle of one file, so the file's header is stuck to the top. |
+| `HERMES_SCREEN=jump` | Opens the same files, with the sheet that lists them. |
+| `HERMES_SCREEN=threads` | Opens the same files, with the sheet that shows a line's comments. |
+| `HERMES_SCREEN=composer` | Opens the same files, with a reply to a review thread being written. |
 | `HERMES_SCREEN=review` | Opens the first pull request in the Inbox, with the sheet that submits a review. |
-| `HERMES_SCREEN=definition` | Opens a file's diff with the definition sheet over it, showing the definition of an identifier. Invented files stand in for the repository's archive. |
+| `HERMES_SCREEN=definition` | Opens the changed files with the definition sheet over them, showing the definition of an identifier. Invented files stand in for the repository's archive. |
 | `HERMES_SCREEN=references` | The same, with the sheet listing the lines that use the identifier. |
 | `HERMES_SCREEN=definition-partial` | The same, without the invented files, so the sheet shows a search of the changed files and the Search Whole Repository button. |
 | `HERMES_SCREEN=downloading` | Opens the changed files with the progress bar of a repository download under the title. |
-| `HERMES_SCREEN=unpacking` | Opens a file's diff with the progress bar of an unpack under the title. |
-| `HERMES_SCREEN=definition-downloading` | Opens the definition sheet over a diff during a download, so the sheet's note shows the download's progress. |
+| `HERMES_SCREEN=unpacking` | Opens the changed files with the progress bar of an unpack under the title. |
+| `HERMES_SCREEN=definition-downloading` | Opens the definition sheet over the changed files during a download, so the sheet's note shows the download's progress. |
 | `HERMES_SCREEN=file` | Opens a whole file over its diff, at the file's first change. |
 | `HERMES_SCREEN=rendered` | Opens a Markdown file's rendered diff. |
-| `HERMES_FILE=<path>` | The file that the `diff`, `threads`, `composer`, `file`, `rendered`, and definition screens open. The default is the file that has the invented review threads. The `file` screen defaults to `Sources/StateKit/Polling.swift`, and the `rendered` screen to `plans/polling.md`. The demo has the whole text of both. |
+| `HERMES_COPIES=<n>` | Adds `n` copies of the demo's changed files to every pull request, each in its own directory. Use it to measure a pull request with hundreds of files. |
+| `HERMES_FILE=<path>` | The file that the `diff`, `threads`, `composer`, `file`, `rendered`, and definition screens show. The default is the file that has the invented review threads. The `file` screen defaults to `Sources/StateKit/Polling.swift`, and the `rendered` screen to `plans/polling.md`. The demo has the whole text of both. |
 | `HERMES_ARCHIVE=wait` | The app waits to download a repository's archive, as it does on cellular data, and reads each file from GitHub. Search Whole Repository still downloads the archive. |
 | `HERMES_SCREEN=stack` | Opens the stack page of the first stacked pull request in the Inbox. |
 | `HERMES_SCREEN=issues` | Opens the issues of the invented `hermes` repository. |
@@ -616,37 +618,37 @@ sequenceDiagram
 
 ## Files and diff
 
-The Files changed row opens the pull request's changed files. `ChangedFiles` in
-`DiffUI` is their model. It stores the `DiffModel` that the Mac uses and the
-ID of the file whose diff is open. `UserModel` creates one `ChangedFiles` for
+The Files changed row opens the pull request's changed files, in one scroll
+that has every file's diff. `ChangedFiles` in `DiffUI` is their model. It
+stores the `DiffModel` that the Mac uses, the row at the top of the scroll,
+and which page or sheet is open over the scroll. `UserModel` creates one `ChangedFiles` for
 the pull request that a tab has open, and the pages read it through the
 `tabFiles` environment value. The pull request's page and its files share
 that instance, and two tabs that have the same pull request open share it too.
 The review's pending comments then have one model, and only that model writes
 the file that stores them.
-The screen's width decides where the file list and the diff show:
+The screen's width decides where the files show:
 
 ```mermaid
 graph LR
     subgraph narrow["Compact width: folded phone"]
-        P1[Pull request] -->|push| F1[File list] -->|push| D1[One file's diff]
+        P1[Pull request] -->|push| D1[Files]
     end
     subgraph wide["Regular width: unfolded phone, iPad"]
-        L2["Tab's list"] -->|push, in the 320 pt pane| F2[File list]
-        F2 --- D2["Open file's diff fills the rest"]
+        L2["Tab's list"] -->|push, in the 320 pt pane| P2[Pull request]
+        P2 --- D2["Files fill the rest"]
     end
 ```
 
-- **Compact width.** `PullRequestPage` pushes `FilesChangedPage`, and a tap on
-  a file pushes `FileDiffPage`. Going back from the diff closes the file, and
-  going back from the file list closes the files.
-- **Regular width.** The tab's list pushes `FilesChangedPage` in the list
-  pane, and `FileDiffPage` replaces the pull request's page beside it. The
-  list pane opens the first file and highlights the open file's row. Going
-  back from the file list shows the pull request's page again.
-- **A change of width.** The files and the open file stay open, because the
-  pages read both from `UserModel`. The diff starts again at the row that was
-  last at its top.
+- **Compact width.** `PullRequestPage` pushes `FilesChangedPage`. Going back
+  closes the files.
+- **Regular width.** The pull request's page moves into the list pane, and
+  `FilesChangedPage` takes its place beside the pane. Going back in the list
+  pane closes the files, and the pull request's page shows beside the pane
+  again.
+- **A change of width.** The files stay open, because the pages read them from
+  `UserModel`. After a change of width, or after the user closes and reopens
+  the files, the scroll starts at the row that was last at its top.
 - **Loading.** `MainView` runs `ChangedFiles.run()` for the selected tab.
   `run()` loads the diff and reloads it when the pull request's head commit
   changes. The pages apply `.showing(.pullRequest(key), in: store)`, so the
@@ -656,43 +658,55 @@ graph LR
 
 ### The file list
 
-`ChangedFilesList` lists the files in the diff's order, without folders. A row
-shows the kind of change, the file's name and directory, the counts of added
-and deleted lines, how many review comments the file's diff has, and how many
-of the user's pending comments. The row of a file at the repository's root
-omits the directory. The field above the list filters the files by
-path, and the subtitle shows the viewed count and the pull request's line
-counts. The Review button in the navigation bar opens the sheet that submits
-the review.
-
-A tap on the circle at the end of a row marks the file as viewed on GitHub, and
-a second tap removes the mark. A viewed file has a dimmed name and a filled
-circle. The diff has the same circle in its navigation bar. `DiffModel` sends
-the mark through the store, as on the Mac. When GitHub refuses a mark, the
-store takes it back, and a bar at the bottom of the screen shows GitHub's
-reason for three seconds.
+The Jump to File button in the navigation bar opens `ChangedFilesList` in a
+sheet. It lists the files in the diff's order, without folders. A row shows
+the kind of change, the file's name and directory, the counts of added and
+deleted lines, how many review comments the file's diff has, and how many of
+the user's pending comments. The row of a file at the repository's root omits
+the directory. The field above the list filters the files by path. A tap on a
+row closes the sheet, scrolls to the file, and expands it.
 
 ### The diff
 
-`FileDiffView` shows one file in the unified layout: both line numbers, the
+`FilesDiffView` shows every file in the unified layout: both line numbers, the
 change marker, and the code, with syntax colors and the changed words of a
-line emphasized. A long line wraps.
+line emphasized. A long line wraps. The line under the title has the viewed
+count and the pull request's line counts, such as "2 of 35 viewed · +235 −62".
+The navigation bar doesn't hide during a scroll, so that line is always on
+screen. The Review button in the bar opens the sheet that submits the review.
 
 ```mermaid
 graph TD
-    FileModel["FileModel.rows<br/>the Mac's row models"] --> View["DiffCollectionView<br/>UICollectionView, one cell per row"]
+    FileModel["FileModel.rows<br/>the Mac's row models"] --> Sections["DiffSection<br/>one for each file"]
+    Sections --> Layout["DiffScrollLayout<br/>where each header and row is"]
+    Layout --> View["DiffCollectionView<br/>UICollectionView, one section per file"]
+    View --> Header["FileHeader<br/>SwiftUI, in a hosting cell"]
     View --> Line["LineRowCell<br/>draws itself"]
     View --> Hunk["HunkRow<br/>SwiftUI, in a hosting cell"]
     View --> Notice["NoticeRow<br/>SwiftUI, in a hosting cell"]
     Line --> Painter["LineRowPainter"]
     Mac["NativeLineCell on the Mac"] --> Painter
-    Painter --> Layout["lineSides, lineRowHeight"]
+    Painter --> Sides["lineSides, lineRowHeight"]
+    Layout --> Sides
 ```
 
+- **Headers.** Each file has a header, which sticks to the top while the
+  file's rows scroll under it. The header shows the same details as the file's
+  row in the file list. A tap on the header collapses or expands the file. The
+  header's menu has Open File and, for a Markdown file, Rendered. The header's
+  text stops growing at the largest standard text size, because the text has
+  to fit beside the buttons.
+- **Viewed files.** A tap on the circle in a header or in the file list marks
+  the file as viewed on GitHub, and a second tap removes the mark. A viewed
+  file has a dimmed name and a filled circle, and it is collapsed until the
+  user expands it. `DiffModel` sends the mark through the store, as on the
+  Mac. When GitHub refuses a mark, the store takes it back, and a bar at the
+  bottom of the screen shows GitHub's reason for three seconds.
 - **Rows.** The collection view shows the rows that `FileModel` builds for the
-  Mac's table. `lineSides` computes a row's sides from its text and the
-  view's width, and `lineRowHeight` computes the row's height from them. So
-  the flow layout sizes every row without building a cell.
+  Mac's table. `lineSides` computes a row's sides from its text and the view's
+  width, and `lineRowHeight` computes the row's height from them. So
+  `DiffScrollLayout` places every row without building a cell. When one file
+  changes, the app measures only that file's new rows.
 - **Drawing.** `LineRowCell` draws a line with `LineRowPainter`, which the
   Mac's `NativeLineCell` also uses. The painter fills the tints and the
   comment badge, and draws the line numbers and the code with string drawing.
@@ -704,10 +718,14 @@ graph TD
   lines that the diff leaves out. See [File contents](#file-contents).
 - **Notices.** A binary, renamed, or empty file shows the Mac's notice. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
+- **Loading.** A file's syntax colors and hidden lines load when the file is
+  on the screen or less than one screen height away.
 - **Updates.** When only a row's colors change, as when syntax highlighting
-  arrives, the visible cells redraw in place. Any other change reloads the
-  rows. After a change of width, the collection view lays the rows out again
-  and keeps the same row at the top.
+  arrives, the visible cells redraw in place. Any other change adds and
+  removes rows without animation, and the first row under the stuck header
+  stays where it is on the screen. When a file collapses, its header stays in
+  place instead. After the view's size changes, the row that was at the top is
+  still at the top.
 
 The iOS diff has no side-by-side layout or find bar.
 
@@ -770,7 +788,7 @@ no comment is new.
 ### Finishing a review
 
 `FinishReviewSheet` in `DiffUI` submits the review. Both the Review button on
-the pull request's page and the Review button above the file list open it. The
+the pull request's page and the Review button above the diff open it. The
 title of the button on the page shows the number of pending comments:
 "Review · 2 pending".
 
@@ -840,7 +858,7 @@ commit and gives it to `DiffModel` as `headTree`.
 
 ```mermaid
 graph TD
-    Hidden["Hidden lines<br/>DiffModel.loadRegions(of:)"] --> Tree
+    Hidden["Hidden lines<br/>DiffModel.loadContents(of:)"] --> Tree
     Whole["Whole file<br/>ChangedFiles.content(of:)"] --> Tree
     Rendered["Rendered Markdown<br/>DiffModel.setRendered"] --> Tree
     Tree["RemoteCommitTree.readFile"] -->|the archive has the file| Archive["DirectoryTree<br/>the unpacked archive"]
@@ -855,29 +873,27 @@ graph TD
   archive lacks: GitHub leaves `export-ignore` paths out of an archive, and
   the app doesn't unpack symbolic links. `ChangedFiles` makes a new tree when
   the head commit changes.
-- **Hidden lines.** `FileDiffView` reads a file's hidden lines when the
-  file's diff opens. The Mac reads them for every file after the diff loads.
-  The iOS app reads one file at a time, because each read can be a request to
-  GitHub. A hunk's row then has a button that says how many lines are hidden,
+- **Hidden lines.** The iOS app reads a file's hidden lines when the file
+  comes near the screen, because each read can be a request to GitHub. The Mac
+  reads them for every file after the diff loads. A hunk's row then has a button that says how many lines are hidden,
   such as "Show 12 hidden lines". When more than 20 lines are hidden, the row
   also has two buttons. One shows the 20 lines after the previous hunk, and
   the other shows the 20 lines before the next hunk. `HunkHeader.expanders`
   lists the buttons for both platforms. When the read fails, the row shows
-  only its heading. The app reads the file again the next time its diff
-  opens, or when the archive finishes downloading.
-- **A whole file.** The Open File button in the diff's navigation bar pushes
+  only its heading. The app reads the file again when another file comes near
+  the screen, or when the archive finishes downloading.
+- **A whole file.** Open File in the menu of a file's header pushes
   `FileContentView`, scrolled to the file's first change. The definition
   sheet's Open File button pushes it scrolled to the definition's line. In
   both cases the page marks the line that it scrolls to. Its code isn't
-  tappable, and a long press on a line doesn't start a comment. The
-  navigation bar's button is disabled for a deleted file and for a binary
-  file.
-- **Rendered Markdown.** A Markdown file's diff has a Rendered button in the
-  navigation bar. It shows `MarkdownDiffView` in place of the lines, with the
-  changed blocks marked and Mermaid diagrams drawn, as on the Mac. The page
-  hides the Mac's "+" button, because a comment on iOS starts with a long
-  press on a line of the diff. A tap on a block's comment badge opens the
-  sheet that shows the comments of the block's first commented line.
+  tappable, and a long press on a line doesn't start a comment. Open File is
+  disabled in the menu for a deleted file and for a binary file.
+- **Rendered Markdown.** The Rendered item in the menu of a Markdown file's
+  header pushes a page that shows `MarkdownDiffView`. As on the Mac, the page
+  marks the changed blocks and draws Mermaid diagrams. The page hides the
+  Mac's "+" button, because a comment on iOS starts with a long press on a
+  line of the diff. A tap on a block's comment badge opens the sheet that
+  shows the comments of the block's first commented line.
 
 ## Code navigation
 
@@ -972,10 +988,8 @@ the commit. `ChangedFiles` polls because the cache runs one download for all
 the callers that ask for a commit, and each caller shows the same progress.
 
 `ArchiveProgressBar` in `DiffUI` is a thin bar with the label above it. The
-`archiveProgress(of:)` modifier stacks it above the file list and above the
-diff, under each page's title. On a wide screen both panes show it. Those are
-the pages where a tap looks up an identifier. The whole-file page has no
-lookups, so it has no bar.
+`archiveProgress(of:)` modifier stacks it above the diff, under the line with
+the viewed count. The whole-file page has no lookups, so it has no bar.
 
 | Status | What the bar shows |
 |--------|--------------------|
@@ -1016,10 +1030,10 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
 
 ### The sheet
 
-`DefinitionSheet` in `DiffUI` is the sheet, and `FileDiffPage` in
+`DefinitionSheet` in `DiffUI` is the sheet, and `FilesChangedPage` in
 `MobileShell` presents it. It opens at half height, and the diff above it
 stays usable: a tap on another identifier looks that one up. The sheet closes
-when the user goes back from the diff to the file list.
+when the user goes back from the diff.
 
 - **The header** shows the name, and for a definition its kind and
   `path:line`. A Back button returns to the sheet's previous page.
@@ -1029,7 +1043,7 @@ when the user goes back from the diff to the file list.
 - **References** show the lines that use the name, grouped by file. A tap on
   a line shows the code around it.
 - **Show in Diff** closes the sheet and scrolls the diff to the line, with the
-  name marked. It is enabled when the diff shows the line, or holds the
+  name marked. It expands the line's file when the file is collapsed. It is enabled when the diff shows the line, or holds the
   line back as part of a large file's diff, which the button then loads.
 - **Open File** closes the sheet and shows the whole file at the line. See
   [File contents](#file-contents).

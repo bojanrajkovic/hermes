@@ -40,10 +40,11 @@ extension ChangedFiles {
         review?.onSubmitted = action
     }
 
-    /// Shows the comments of the line that a thread is on, once the file's diff is open. It
-    /// ignores a thread that isn't on a line of the diff.
+    /// Scrolls to the line that a thread is on, and shows the line's comments. It ignores a
+    /// thread that isn't on a line of the diff.
     public func showComments(ofThread id: ReviewThread.ID) {
         guard let review, let line = review.layout.line(of: id) else { return }
+        model.reveal(RowID(file: line.file, item: .line(line.line)))
         review.focusedLine = line
     }
 

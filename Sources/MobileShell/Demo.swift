@@ -16,7 +16,7 @@ enum Demo {
     /// True when `screen` shows the definition sheet over a diff.
     static let showsDefinition = ["definition", "references", "definition-partial", "definition-downloading"].contains(screen)
     /// True when `screen` shows a pull request's changed files.
-    static let showsFiles = ["files", "diff", "threads", "composer", "file", "rendered", "downloading", "unpacking"].contains(screen) || showsDefinition
+    static let showsFiles = ["files", "diff", "threads", "composer", "file", "rendered", "jump", "downloading", "unpacking"].contains(screen) || showsDefinition
     /// The progress of the repository's download that `screen` shows. Nil for a screen without a download.
     static let archiveProgress: ArchiveProgress? = switch screen {
     // GitHub doesn't send the size of most archives.
@@ -31,6 +31,11 @@ enum Demo {
     static let file = ProcessInfo.processInfo.environment["HERMES_FILE"] ?? [
         "file": "Sources/StateKit/Polling.swift", "rendered": "plans/polling.md",
     ][screen ?? ""] ?? "Sources/Hermes/Relays.swift"
+    /// The diff that every demo pull request shows: `diff`, then the copies of it that `HERMES_COPIES` asks
+    /// for. Each copy is in a directory of its own, so a script can measure a pull request with hundreds of files.
+    static let shownDiff = diff + (0..<(Int(ProcessInfo.processInfo.environment["HERMES_COPIES"] ?? "") ?? 0)).map { copy in
+        [" a/", " b/", "rename from ", "rename to "].reduce(diff) { $0.replacingOccurrences(of: $1, with: "\($1)copy\(copy)/") }
+    }.joined()
     /// The identifier that the definition screens look up. The default file's diff uses it,
     /// and `Demo.repositoryFiles` defines it.
     static let identifier = "RepositoryRef"

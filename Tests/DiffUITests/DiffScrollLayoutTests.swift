@@ -1,0 +1,210 @@
+import DiffKit
+import Foundation
+import GitHubKit
+import RepoKit
+import Testing
+@testable import DiffUI
+
+/// A diff of three files. Each file has one hunk with three lines.
+private let sample = ["a.md", "b.md", "c.md"].map { path in
+    """
+    diff --git a/\(path) b/\(path)
+    --- a/\(path)
+    +++ b/\(path)
+    @@ -2,2 +2,3 @@
+     two
+    +two and a half
+     three
+
+    """
+}.joined()
+
+@MainActor
+struct DiffScrollLayoutTests {
+    private let files = Diff(parsing: sample).files.map { FileModel(diff: $0, layout: .unified) }
+
+    /// The files' layout with 50-point headers and 20-point rows. An expanded file has four rows: the hunk's row and three lines.
+    private func layout(of files: [FileModel]) -> DiffScrollLayout {
+        let sections = diffSections(files: files, review: nil, writing: nil, isNew: { _ in false })
+        return DiffScrollLayout(sections: sections, headerHeight: 50, rowHeights: sections.map { $0.rows.map { _ in 20 } })
+    }
+
+    private func place(_ section: Int, _ row: Int? = nil) -> DiffScrollLayout.Place { .init(section: section, row: row) }
+
+    @Test func aCollapsedFileHasOnlyItsHeader() {
+        files[1].isCollapsed = true
+        let layout = layout(of: files)
+        #expect(layout.sections.map(\.rows.count) == [4, 0, 4])
+        #expect(layout.top(of: place(1)) == 130)
+        #expect(layout.top(of: place(2)) == 180)
+        #expect(layout.height == 310)
+    }
+
+    @Test func aHeaderSticksUntilItsFileEnds() {
+        let layout = layout(of: files)
+        #expect(layout.shownHeaderTop(ofSection: 1, visibleTop: 0) == 130)
+        #expect(layout.shownHeaderTop(ofSection: 1, visibleTop: 170) == 170)
+        // The end of the file at 260 pushes the header off.
+        #expect(layout.shownHeaderTop(ofSection: 1, visibleTop: 250) == 210)
+    }
+
+    @Test func aSearchFindsWhatIsBetweenTwoPositions() {
+        let layout = layout(of: files)
+        #expect(layout.sections(from: 0, to: 130) == 0..<1)
+        #expect(layout.sections(from: 129, to: 131) == 0..<2)
+        #expect(layout.sections(from: -200, to: -100).isEmpty)
+        #expect(layout.sections(from: 390, to: 500).isEmpty)
+        #expect(layout.rows(ofSection: 1, from: 200, to: 230) == 1..<3)
+        #expect(DiffScrollLayout().sections(from: 0, to: 100).isEmpty)
+    }
+
+    @Test func theTopPlaceIsTheFirstRowBelowTheStuckHeader() {
+        let layout = layout(of: files)
+        #expect(layout.topPlace(visibleTop: -30) == place(0))
+        #expect(layout.topPlace(visibleTop: 0) == place(0))
+        #expect(layout.topPlace(visibleTop: 10) == place(0, 0))
+        #expect(layout.topPlace(visibleTop: 45) == place(0, 2))
+        // The stuck header covers what is left of the first file.
+        #expect(layout.topPlace(visibleTop: 100) == place(1))
+        #expect(DiffScrollLayout().topPlace(visibleTop: 0) == nil)
+    }
+
+    // MARK: Scrolling to a row
+
+    @Test func aRowScrollsToJustUnderItsHeaderOrToTheMiddle() {
+        let layout = layout(of: files)
+        let row = files[1].rows[2].id
+        #expect(layout.visibleTop(showing: row, at: .top, visibleHeight: 250) == 170)
+        // Of 250 points, the header takes 50 and the row 20, so 90 are above the row and 90 below.
+        #expect(layout.visibleTop(showing: row, at: .center, visibleHeight: 250) == 80)
+        #expect(layout.visibleTop(showing: RowID(file: "b.md", item: .header), at: .top, visibleHeight: 250) == 130)
+    }
+
+    @Test func aRowThatIsNotShownScrollsToItsFilesHeader() {
+        let row = files[1].rows[2].id
+        files[1].isCollapsed = true
+        let layout = layout(of: files)
+        #expect(layout.visibleTop(showing: row, at: .center, visibleHeight: 250) == 130)
+        #expect(layout.visibleTop(showing: RowID(file: "gone.md", item: .header), at: .top, visibleHeight: 250) == nil)
+    }
+
+    // MARK: Keeping the place
+
+    @Test func collapsingTheFileAtTheTopLeavesItsHeaderAtTheTop() {
+        let before = layout(of: files)
+        files[1].setViewed(true)
+        #expect(before.visibleTop(keeping: 170, in: layout(of: files)) == 130)
+    }
+
+    @Test func collapsingAFileFurtherDownKeepsTheScrollPosition() {
+        let before = layout(of: files)
+        files[1].setViewed(true)
+        #expect(before.visibleTop(keeping: 40, in: layout(of: files)) == 40)
+    }
+
+    @Test func collapsingAFileAboveMovesTheScrollByTheRowsThatWentAway() {
+        let before = layout(of: files)
+        files[0].setViewed(true)
+        #expect(before.visibleTop(keeping: 170, in: layout(of: files)) == 90)
+    }
+
+    @Test func expandingAFileOpensItUnderItsHeader() {
+        files[1].isCollapsed = true
+        let before = layout(of: files)
+        files[1].isCollapsed = false
+        #expect(before.visibleTop(keeping: 130, in: layout(of: files)) == 130)
+        // The end of the collapsed file has pushed part of its header off.
+        #expect(before.visibleTop(keeping: 140, in: layout(of: files)) == 140)
+    }
+
+    @Test func linesShownInPlaceOfTheTopRowStartUnderTheHeader() {
+        let file = files[1]
+        file.apply(regions: file.diff.hiddenRegions(newText: "one\ntwo\ntwo and a half\nthree\nfour\n"), for: file.diff)
+        let before = layout(of: files)
+        // The hunk's row is under the header. Showing the hidden line removes the hunk's row.
+        #expect(before.topPlace(visibleTop: 135) == place(1, 0))
+        file.expand(region: 0, .all)
+        #expect(!file.rows.contains { if case .hunk(let header) = $0.kind { header.region == 0 } else { false } })
+        // The first line that it hid is whole under the header.
+        #expect(before.visibleTop(keeping: 135, in: layout(of: files)) == 130)
+    }
+
+    @Test func whenAFileLeavesTheDiffTheFileAboveKeepsItsPlace() {
+        let before = layout(of: files)
+        let after = layout(of: [files[0], files[2]])
+        // The last row of the first file stays where it was, above the screen.
+        #expect(before.visibleTop(keeping: 170, in: after) == 170)
+        #expect(before.visibleTop(keeping: 300, in: after) == 170)
+    }
+}
+
+struct ViewedSummaryTests {
+    @Test func theLineHasTheViewedCountAndTheLineCounts() {
+        #expect(viewedSummary(viewed: 2, of: 35, additions: 235, deletions: 62) == "2 of 35 viewed · +235 −62")
+    }
+}
+
+/// The parts of `DiffModel` that work differently for the iOS list.
+@MainActor
+struct ListThatKeepsItsPlaceTests {
+    private func model(files: [String: String] = [:], sample: String = sample) async -> DiffModel {
+        let pullRequest = PullRequest(
+            id: "PR", number: 7, title: "Guide", url: URL(string: "https://github.com/acme/app/pull/7")!,
+            repository: RepositoryRef(owner: "acme", name: "app"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
+            headRefName: "guide", baseRefName: "main", headOID: "abc", reviewDecision: nil, additions: 3, deletions: 0,
+            changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
+        )
+        let model = DiffModel(
+            source: .pullRequest(pullRequest), client: GitHubClient(token: { "" }), repoCache: RepoCache(root: URL(filePath: "/nonexistent")),
+            draftsRoot: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        )
+        model.headTree = { _ in MemoryTree(files: files) }
+        model.listKeepsPlace = true
+        await model.showInvented(text: sample)
+        await model.background?.value
+        return model
+    }
+
+    @Test func aFilesColorsAndHiddenLinesLoadOnlyWhenAskedFor() async {
+        let text = "one\ntwo\ntwo and a half\nthree\nfour\n"
+        let model = await model(files: ["a.md": text, "b.md": text])
+        #expect(!model.files.contains { $0.isStyled || $0.hasRegions })
+
+        await model.loadContents(of: model.files[1])
+        #expect(model.files.map(\.isStyled) == [false, true, false])
+        #expect(model.files.map(\.hasRegions) == [false, true, false])
+    }
+
+    @Test func aLargeDiffGetsItsColorsWhenTheUserLoadsIt() async throws {
+        let lines = (0...largeFileLineLimit).map { "+let line\($0) = 0" }.joined(separator: "\n")
+        let model = await model(sample: """
+        diff --git a/big.swift b/big.swift
+        new file mode 100644
+        --- /dev/null
+        +++ b/big.swift
+        @@ -0,0 +1,\(largeFileLineLimit + 1) @@
+        \(lines)
+
+        """)
+        let file = model.files[0]
+        await model.loadContents(of: file)
+        #expect(!file.isStyled)
+
+        model.showLargeDiff(file)
+        while !file.isStyled { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func aFileThatCannotBeReadStillGetsItsColors() async {
+        let model = await model()
+        await model.loadContents(of: model.files[0])
+        #expect(model.files[0].isStyled && model.files[0].wantsRegions)
+    }
+
+    @Test func markingAFileViewedCollapsesItWithoutAScrollRequest() async {
+        let model = await model()
+        model.visibleRowsChanged([model.files[0].rows[1].id])
+        model.setViewed(true, for: model.files[0])
+        #expect(model.files[0].isCollapsed)
+        #expect(model.scroll.request == nil)
+    }
+}

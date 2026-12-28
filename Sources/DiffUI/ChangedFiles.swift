@@ -104,25 +104,18 @@ public enum ArchiveStatus: Equatable, Sendable {
     case failed(String)
 }
 
-/// The changed files of one pull request in the iOS app: the diff's model, which file's diff
-/// is open, and the repository's files at the head commit. Go to Definition searches those
-/// files, and the diff reads hidden lines, Markdown files, and whole files from them. The
-/// file list and the diff read the same instance, so both can be on screen at once.
+/// The changed files of one pull request in the iOS app: the diff's model, where the diff is
+/// scrolled to, the pages and sheets over it, and the repository's files at the head commit.
+/// Go to Definition searches those files, and the diff reads hidden lines, Markdown files, and
+/// whole files from them.
 @Observable @MainActor
 public final class ChangedFiles {
     /// The pull request that the files belong to.
     public let pullRequest: ItemKey
-    /// The ID of the file whose diff is open. Nil while only the file list shows.
-    public var selection: FileDiff.ID? {
-        didSet {
-            // The definition sheet belongs to the open diff, so it closes with the diff.
-            if selection == nil { showsDefinition = false }
-            // A whole file covers the diff that it was opened from, so it closes when another diff opens.
-            if selection != oldValue { openedFile = nil }
-        }
-    }
-    /// The file that the app shows whole, over the open diff. Nil when no whole file is open.
-    public var openedFile: OpenedFile?
+    /// The file that the app shows whole, on a page over the diff. Nil when no whole file is open.
+    var openedFile: OpenedFile?
+    /// Whether the sheet that lists the files shows over the diff.
+    public var showsFileList = false
     /// Whether the app has the repository's files at the head commit.
     public private(set) var archive = ArchiveStatus.waiting(.offline)
     #if DEBUG
@@ -134,13 +127,16 @@ public final class ChangedFiles {
     @ObservationIgnored public var inventedFiles: [String: String]?
     /// Progress that the model shows as if the archive were downloading or unpacking. `inventedDiff` must be set too.
     @ObservationIgnored public var inventedProgress: ArchiveProgress?
-    /// An identifier of the open file's diff to look up once the invented diff shows, and
+    /// The path of the file that the demo scrolls to once the invented diff shows. `inventedLookup`
+    /// and `inventedView` also apply to this file.
+    @ObservationIgnored public var inventedFile: String?
+    /// An identifier of the invented file's diff to look up once the invented diff shows, and
     /// whether to list its references instead of its definition.
     @ObservationIgnored public var inventedLookup: (name: String, references: Bool)?
     /// Pending comments to add once the invented diff shows, for the app's demo mode. Each one
     /// is a new thread on a line of the head version of the file at `path`.
     @ObservationIgnored public var inventedDrafts: [(path: String, line: Int, body: String)] = []
-    /// The view that the demo opens in place of the open file's diff, once the invented diff shows.
+    /// The page that the demo opens over the diff, once the invented diff shows.
     @ObservationIgnored public var inventedView: InventedView?
 
     public enum InventedView {
@@ -152,13 +148,13 @@ public final class ChangedFiles {
     #endif
 
     let model: DiffModel
-    /// The row at the top of each file's diff when the user last scrolled it. A diff that is
-    /// shown again, such as after the user unfolds the phone, starts there.
-    @ObservationIgnored var topRows: [FileDiff.ID: RowID] = [:]
+    /// The row at the top of the diff when the user last scrolled it. A diff that is shown again,
+    /// such as after the user unfolds the phone, starts there.
+    @ObservationIgnored var topRow: RowID?
+    /// The `serial` of the last scroll request that the diff has followed.
+    @ObservationIgnored var followedRequest = 0
     /// The identifier that the diff marks.
     private(set) var mark: SymbolMark?
-    /// How many times "Show in Diff" ran. The diff starts again at its saved top row when this changes.
-    private(set) var revealCount = 0
 
     @ObservationIgnored private let store: GitHubStore
     /// When the user last opened this pull request's files. A comment that somebody else added
@@ -196,6 +192,7 @@ public final class ChangedFiles {
         model = DiffModel(
             source: .pullRequest(pullRequest), store: store, client: store.client, repoCache: RepoCache(), draftsRoot: draftsRoot
         )
+        model.listKeepsPlace = true
         model.headTree = { [weak self] commit in self?.files(at: commit) }
         model.definitions.tree = { [weak self] in
             guard let self else { throw DefinitionError.noSourceTree }
@@ -211,21 +208,7 @@ public final class ChangedFiles {
         if let inventedDiff {
             archive = inventedProgress.map(ArchiveStatus.inProgress) ?? (inventedFiles == nil ? .waiting(.cellular) : .ready)
             await model.showInvented(text: inventedDiff)
-            if let inventedLookup, let file = selectedFile,
-               let index = file.rows.firstIndex(where: { $0.cells.first?.line.text.contains(inventedLookup.name) == true }) {
-                mark = mark(of: inventedLookup.name, on: file.rows[index], in: file)
-                // The marked line shows above the sheet, as it does after a tap.
-                topRows[file.id] = file.rows[max(index - 3, 0)].id
-                revealCount += 1
-                model.definitions.lookUp(inventedLookup.references ? .references : .definition, name: inventedLookup.name, from: file.diff.path)
-            }
-            if let file = selectedFile {
-                switch inventedView {
-                case .wholeFile: openFile(of: file)
-                case .rendered: model.setRendered(true, for: file)
-                case nil: break
-                }
-            }
+            if let file = model.files.first(where: { $0.diff.path == inventedFile }) { showInvented(file) }
             return addInventedDrafts()
         }
         #endif
@@ -237,10 +220,13 @@ public final class ChangedFiles {
     /// True once the diff has loaded and the files show.
     public var hasLoaded: Bool { model.phase == .loaded }
 
-    /// Opens the first file's diff, unless a file's diff is open. The list pane calls this
-    /// method, because the pane beside the list pane always shows a diff.
-    public func selectFirstFile() {
-        if selection == nil { selection = model.files.first?.id }
+    /// Closes every page and sheet over the diff. Call it when the user opens the files. Otherwise,
+    /// the pages and sheets that were open when the user left the files show again.
+    public func closePages() {
+        showsDefinition = false
+        showsFileList = false
+        openedFile = nil
+        renderedFile = nil
     }
 
     /// Whether somebody else added `comment` since the user's last visit.
@@ -248,10 +234,41 @@ public final class ChangedFiles {
         DiffUI.isNew(comment, since: lastVisit, viewer: store.viewer)
     }
 
-    /// The file whose diff is open. Nil when none is open, or a reload removed the file.
-    var selectedFile: FileModel? {
-        model.files.first { $0.id == selection }
+    /// The Markdown file whose rendered diff shows, on a page over the diff. Nil when none does.
+    var renderedFile: FileModel? {
+        get { model.files.first { $0.showsRendered } }
+        set {
+            if let renderedFile, renderedFile !== newValue { model.setRendered(false, for: renderedFile) }
+            if let newValue { model.setRendered(true, for: newValue) }
+        }
     }
+
+    /// Scrolls the diff to a file, and expands the file when it is collapsed.
+    func jump(to file: FileModel) {
+        file.isCollapsed = false
+        model.scroll.scroll(to: file.id)
+    }
+
+    #if DEBUG
+    /// Shows `inventedLookup` or `inventedView` for a file. Without either, it scrolls to the
+    /// middle of the file, so the file's header is stuck to the top.
+    private func showInvented(_ file: FileModel) {
+        jump(to: file)
+        if let inventedLookup {
+            guard let index = file.rows.firstIndex(where: { $0.cells.first?.line.text.contains(inventedLookup.name) == true }) else { return }
+            mark = mark(of: inventedLookup.name, on: file.rows[index], in: file)
+            // The marked line shows above the sheet, as it does after a tap.
+            model.scroll.scroll(to: file.rows[max(index - 3, 0)].id)
+            model.definitions.lookUp(inventedLookup.references ? .references : .definition, name: inventedLookup.name, from: file.diff.path)
+        } else {
+            switch inventedView {
+            case .wholeFile: openFile(of: file)
+            case .rendered: renderedFile = file
+            case nil: model.scroll.scroll(to: file.rows[file.rows.count / 2].id)
+            }
+        }
+    }
+    #endif
 
     // MARK: Go to Definition
 
@@ -282,19 +299,15 @@ public final class ChangedFiles {
         model.definitions.searchAgain()
     }
 
-    /// Closes the definition sheet and shows a row of the diff a few rows below the top, with
-    /// `name` marked on it.
+    /// Closes the definition sheet and scrolls the diff to a row, with `name` marked on it. Expands
+    /// the row's file if the file is collapsed.
     func showInDiff(_ row: RowID, name: String) {
         guard let file = model.files.first(where: { $0.id == row.file }) else { return }
         // The app holds back a large file's rows until the user asks for them. Load them now.
         if !file.rows.contains(where: { $0.id == row }) { model.showLargeDiff(file) }
-        guard let index = file.rows.firstIndex(where: { $0.id == row }) else { return }
-        // The rendered page hides the file's rows, so the file goes back to its lines.
-        file.showsRendered = false
-        topRows[file.id] = file.rows[max(index - 3, 0)].id
-        mark = mark(of: name, on: file.rows[index], in: file)
-        selection = file.id
-        revealCount += 1
+        guard let shown = file.rows.first(where: { $0.id == row }) else { return }
+        mark = mark(of: name, on: shown, in: file)
+        model.reveal(row)
         model.definitions.reset()
     }
 

@@ -139,7 +139,6 @@ final class UserModel {
         }
         if Demo.showsFiles, let pullRequest = open[.inbox].flatMap({ github.pullRequest($0) }) {
             showFiles(of: pullRequest, in: .inbox)
-            if !["files", "downloading"].contains(Demo.screen) { files[.inbox]?.selection = Demo.file }
         }
         if Demo.screen == "stack" { open[.inbox] = github.openPullRequests(of: owner).first { $0.stack != nil }?.key }
         if Demo.screen == "issue" { open[.repositories] = github.issueLists.values.first?.keys.first }
@@ -189,8 +188,9 @@ final class UserModel {
         files.onReviewSubmitted { [github, key = pullRequest.key] in Task { await github.refetch(key) } }
         #if DEBUG
         if Demo.isOn {
-            files.inventedDiff = Demo.diff
+            files.inventedDiff = Demo.shownDiff
             files.inventedDrafts = Demo.drafts
+            if Demo.showsFiles, !["files", "downloading", "jump"].contains(Demo.screen) { files.inventedFile = Demo.file }
             files.inventedProgress = Demo.archiveProgress
             if Demo.screen != "definition-partial", Demo.archiveProgress == nil { files.inventedFiles = Demo.repositoryFiles }
             if Demo.showsDefinition { files.inventedLookup = (Demo.identifier, Demo.screen == "references") }
@@ -206,11 +206,11 @@ final class UserModel {
     /// When the user last visited each pull request's files, by the pull request's ID.
     private var filesVisits: [String: Date] { defaults.dictionary(forKey: visitsKey) as? [String: Date] ?? [:] }
 
-    /// Shows the changed files of `pullRequest` in `tab`, starting at the file list. They are the
-    /// `ChangedFiles` that the tab created when it opened the pull request.
+    /// Shows the changed files of `pullRequest` in `tab`, at the row that was last at the top. They
+    /// are the `ChangedFiles` that the tab created when it opened the pull request.
     func showFiles(of pullRequest: PullRequest, in tab: AppTab) {
         let shown = sharedFiles(of: pullRequest)
-        shown.selection = nil
+        shown.closePages()
         // The files were created when the tab opened the pull request, and the user may have visited them since.
         shown.lastVisit = lastFilesVisit(of: pullRequest)
         openFiles[tab] = shown
