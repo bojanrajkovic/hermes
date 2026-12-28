@@ -144,6 +144,10 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     private var laidOutSize = CGSize.zero
     /// The content offset when the rows last moved.
     private var visibleTop: CGFloat = 0
+    /// Runs from when the rows move until they stop.
+    private var settling: Task<Void, Never>?
+    /// The time between two checks of the scroll's speed, in seconds.
+    private static let settlingInterval: TimeInterval = 0.1
     /// Whether the rows have room under them for the definition sheet.
     private var hasSheetRoom = false
 
@@ -410,7 +414,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         rowsMoved()
     }
 
-    /// Saves the row at the top, and tells the model which files are near the screen.
+    /// Saves the row at the top, and loads the files near the screen when the scroll settles.
     private func rowsMoved() {
         visibleTop = collectionView.contentOffset.y
         guard let place = rows.topPlace(visibleTop: visibleTop) else { return }
@@ -419,10 +423,23 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             files.topRow = row
             files.model.visibleRowsChanged([row])
         }
-        let height = collectionView.bounds.height
-        let near = rows.sections(from: visibleTop - height, to: visibleTop + 2 * height)
-            .filter { !rows.sections[$0].rows.isEmpty }.map { rows.sections[$0].file }
-        if near != files.model.nearFiles { files.model.nearFiles = near }
+        if settling == nil { settling = Task { [weak self] in await self?.loadWhenSettled() } }
+    }
+
+    /// Tells the model which files are near the screen each time the scroll is slow or stopped.
+    /// Returns when the rows stop moving.
+    private func loadWhenSettled() async {
+        defer { settling = nil }
+        var last = visibleTop, distance: CGFloat
+        repeat {
+            try? await Task.sleep(for: .seconds(Self.settlingInterval))
+            distance = visibleTop - last
+            last = visibleTop
+            let near = rows.filesToLoad(
+                visibleTop: visibleTop, height: collectionView.bounds.height, scrolled: distance, in: Self.settlingInterval
+            )
+            if let near, near != files.model.nearFiles { files.model.nearFiles = near }
+        } while distance != 0
     }
 
     // MARK: Taps

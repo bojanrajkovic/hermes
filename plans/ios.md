@@ -786,8 +786,10 @@ graph TD
   lines that the diff leaves out. See [File contents](#file-contents).
 - **Notices.** A binary, renamed, or empty file shows the Mac's notice. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
-- **Loading.** A file's syntax colors and hidden lines load when the file is
-  on the screen or less than one screen height away.
+- **Loading.** The app loads the syntax colors and hidden lines of the files on
+  the screen or less than one screen height away. It waits until the user
+  scrolls slower than one screen height a second, because each file can be a
+  request to GitHub. The files that a fling passes don't load.
 - **Updates.** When only a row's colors change, as when syntax highlighting
   arrives, the visible cells redraw in place. Any other change adds and
   removes rows without animation, and the first row under the stuck header
@@ -944,15 +946,15 @@ graph TD
   archive lacks: GitHub leaves `export-ignore` paths out of an archive, and
   the app doesn't unpack symbolic links. `ChangedFiles` makes a new tree when
   the head commit changes.
-- **Hidden lines.** The iOS app reads a file's hidden lines when the file
-  comes near the screen, because each read can be a request to GitHub. The Mac
+- **Hidden lines.** The iOS app reads a file's hidden lines when the
+  scroll settles near the file, because each read can be a request to GitHub. The Mac
   reads them for every file after the diff loads. A hunk's row then has a button that says how many lines are hidden,
   such as "Show 12 hidden lines". When more than 20 lines are hidden, the row
   also has two buttons. One shows the 20 lines after the previous hunk, and
   the other shows the 20 lines before the next hunk. `HunkHeader.expanders`
   lists the buttons for both platforms. When the read fails, the row shows
-  only its heading. The app reads the file again when another file comes near
-  the screen, or when the archive finishes downloading.
+  only its heading. The app reads the file again when the scroll settles near
+  other files, or when the archive finishes downloading.
 - **A whole file.** Open File in the menu of a file's header pushes
   `FileContentView`, scrolled to the file's first change. The definition
   sheet's Open File button pushes it scrolled to the definition's line. In

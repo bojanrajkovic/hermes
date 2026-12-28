@@ -69,6 +69,17 @@ struct DiffScrollLayoutTests {
         #expect(DiffScrollLayout().topPlace(visibleTop: 0) == nil)
     }
 
+    // MARK: Loading files
+
+    @Test func theFilesNearTheScreenLoadOnlyWhenTheScrollIsSlow() {
+        files[1].isCollapsed = true
+        let layout = layout(of: files)
+        // The first file ends at 130, and the last one starts at 180.
+        #expect(layout.filesToLoad(visibleTop: 0, height: 60, scrolled: 0, in: 0.1) == ["a.md"])
+        #expect(layout.filesToLoad(visibleTop: 100, height: 60, scrolled: 6, in: 0.1) == ["a.md", "c.md"])
+        #expect(layout.filesToLoad(visibleTop: 100, height: 60, scrolled: -7, in: 0.1) == nil)
+    }
+
     // MARK: Scrolling to a row
 
     @Test func aRowScrollsToJustUnderItsHeaderOrToTheMiddle() {

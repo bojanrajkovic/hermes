@@ -135,6 +135,17 @@ struct DiffScrollLayout {
         return section + 1 < sections.count ? Place(section: section + 1, row: nil) : Place(section: section, row: row - 1)
     }
 
+    /// Returns the expanded files on the screen or within one screen height of it, whose colors and
+    /// hidden lines should load. Returns nil while the user scrolls faster than one screen height a
+    /// second, so the files that a fling passes don't load.
+    /// - Parameters:
+    ///   - distance: How far the diff scrolled in the last `time` seconds.
+    func filesToLoad(visibleTop: CGFloat, height: CGFloat, scrolled distance: CGFloat, in time: TimeInterval) -> [FileDiff.ID]? {
+        guard abs(distance) <= height * time else { return nil }
+        return sections(from: visibleTop - height, to: visibleTop + 2 * height)
+            .filter { !sections[$0].rows.isEmpty }.map { sections[$0].file }
+    }
+
     /// Returns the ID of a header or a row. The ID stays the same when the places around it change.
     func id(of place: Place) -> RowID {
         place.row.map { sections[place.section].rows[$0].id } ?? RowID(file: sections[place.section].file, item: .header)

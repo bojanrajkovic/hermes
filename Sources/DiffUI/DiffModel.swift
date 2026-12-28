@@ -283,7 +283,7 @@ final class DiffModel {
     /// and highlights every file after a load.
     @ObservationIgnored var headTree: (@MainActor (String) -> (any SourceTree)?)?
     /// The files on the screen or within a screen's height of it, without the collapsed ones. The
-    /// iOS list sets it. The model loads the colors and hidden lines of a file that comes near.
+    /// iOS list sets it when a scroll settles. The model then loads the files' colors and hidden lines.
     @ObservationIgnored var nearFiles: [FileDiff.ID] = [] {
         didSet { loadNearFiles() }
     }
