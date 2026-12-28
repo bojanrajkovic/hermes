@@ -1,66 +1,6 @@
 import Foundation
 import GitHubKit
-
-/// What the text in the command palette asks for.
-enum PaletteQuery: Equatable {
-    case empty
-    /// `repo#123`, `owner/repo#123`, or `#123` (no repository named).
-    case reference(repository: String?, number: Int)
-    /// A pasted github.com or hermes:// link.
-    case link(DeepLink)
-    case text(String)
-
-    init(_ input: String) {
-        let trimmed = input.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            self = .empty
-        } else if trimmed.contains("://"), let url = URL(string: trimmed), let link = DeepLink(url: url) {
-            self = .link(link)
-        } else if let match = trimmed.wholeMatch(of: /([\w.\-]+(?:\/[\w.\-]+)?)?\s*#(\d+)/), let number = Int(match.2) {
-            self = .reference(repository: match.1.map(String.init), number: number)
-        } else {
-            self = .text(trimmed)
-        }
-    }
-}
-
-/// Scores how well `query` matches `candidate`, ignoring case. Every word of
-/// the query must appear in the candidate as a subsequence.
-///
-/// Matches at the start of a word and runs of consecutive letters score
-/// higher, and a shorter candidate wins a tie, so "air" ranks "airway" above
-/// "repair-scripts".
-///
-/// - Returns: Nil when the query does not match. Higher is better.
-func fuzzyScore(_ query: String, in candidate: String) -> Int? {
-    let text = Array(candidate.lowercased())
-    var total = 0
-    for word in query.lowercased().split(separator: " ") {
-        guard let score = bestSubsequenceScore(Array(word), in: text) else { return nil }
-        total += score
-    }
-    return total * 100 - text.count
-}
-
-/// The best score over every position the word's first letter matches at,
-/// taking the earliest match for each later letter.
-private func bestSubsequenceScore(_ word: [Character], in text: [Character]) -> Int? {
-    var best: Int?
-    for start in text.indices where text[start] == word[0] {
-        var score = 0
-        var next = 0
-        var previous = -2
-        for index in start..<text.count where next < word.count && text[index] == word[next] {
-            score += 1
-            if index == previous + 1 { score += 5 }
-            if index == 0 || !(text[index - 1].isLetter || text[index - 1].isNumber) { score += 8 }
-            previous = index
-            next += 1
-        }
-        if next == word.count { best = max(best ?? 0, score) }
-    }
-    return best
-}
+import StateKit
 
 /// What choosing a palette row does.
 enum PaletteAction: Hashable {
@@ -106,7 +46,7 @@ struct PaletteContext {
 
 /// The palette's rows for the typed text, best first.
 func paletteItems(for input: String, in context: PaletteContext, limit: Int = 40) -> [PaletteItem] {
-    switch PaletteQuery(input) {
+    switch SearchQuery(input) {
     case .empty:
         return Array((commands(in: context) + context.repositories.map(repositoryItem)).prefix(limit))
 
@@ -114,7 +54,10 @@ func paletteItems(for input: String, in context: PaletteContext, limit: Int = 40
         return [PaletteItem(title: "Open \(link.title)", subtitle: "Go to the linked page", symbol: "link", action: .link(link))]
 
     case .reference(let name, let number):
-        return referencedRepositories(name, in: context).map { repository in
+        // `#123` omits the repository, so the palette uses the repository that the window shows.
+        let repositories = name.map { referencedRepositories($0, among: context.repositories) }
+            ?? context.currentRepository.map { [$0] } ?? []
+        return repositories.map { repository in
             let key = ItemKey(repository: repository, number: number)
             if let pullRequest = context.pullRequests.first(where: { $0.key == key }) {
                 return pullRequestItem(pullRequest)
@@ -142,19 +85,6 @@ func paletteItems(for input: String, in context: PaletteContext, limit: Int = 40
         // The sort is stable, so equal scores keep the order above.
         return scored.sorted { $0.score > $1.score }.prefix(limit).map(\.item)
     }
-}
-
-/// The repositories a reference's name can mean, best match first.
-private func referencedRepositories(_ name: String?, in context: PaletteContext) -> [RepositoryRef] {
-    guard let name else { return context.currentRepository.map { [$0] } ?? [] }
-
-    let parts = name.split(separator: "/")
-    if parts.count == 2 { return [RepositoryRef(owner: String(parts[0]), name: String(parts[1]))] }
-    return context.repositories
-        .compactMap { repository in fuzzyScore(name, in: repository.name).map { (score: $0, repository: repository) } }
-        .sorted { $0.score > $1.score }
-        .prefix(5)
-        .map(\.repository)
 }
 
 private func commands(in context: PaletteContext) -> [PaletteItem] {
