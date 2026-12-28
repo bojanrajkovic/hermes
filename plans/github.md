@@ -368,9 +368,10 @@ refresh also loads by ID, which is exact:
 
 - the pull requests the account's windows show, up to 100
   (`PullRequestChanges.watchLimit`): the open ones, those with a session, the
-  attention inbox, then the lists on screen, in that order. The attention list
-  on screen includes the stack members that don't need the viewer's attention.
-  `AppStore` collects them all from its windows.
+  attention inbox, then the lists on screen, in that order. When the
+  attention inbox is on screen, it lists every member of a stack, so the
+  members that don't need the viewer's attention load too. `AppStore` collects
+  these pull requests from its windows.
 - every held pull request whose checks have not passed, so a finished check or
   a re-run shows.
 

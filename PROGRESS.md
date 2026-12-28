@@ -59,8 +59,8 @@ What is built and works, and what is known not to work or is unverified.
 
 - A pull request has four tabs: Conversation, Files, Checks, and Sessions.
 - Conversation shows the description, comments, review summaries, commits,
-  linked issues, including ones in other repositories, and a checks summary,
-  with Markdown rendered as on github.com.
+  linked issues, and a checks summary, with Markdown rendered as on github.com.
+  A linked issue can be in another repository.
 - A comment box at the end of a pull request's or an issue's conversation
   sends a comment outside any review. Unsent text is saved beside the item's
   review drafts, so it survives switching items and quitting.

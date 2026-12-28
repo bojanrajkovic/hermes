@@ -794,8 +794,8 @@ the pull request's files. A new comment has a "New" badge in the sheet. The
 badge of the comment's line and the comment count of its file each have a red
 dot. Once the diff has loaded, `UserModel` saves the time of the visit in
 `UserDefaults`, in one dictionary for each signed-in user. On a first visit,
-no comment is new. When the store loads a pull request that is merged or
-closed, `UserModel` deletes its time.
+no comment is new. When the store loads a merged or closed pull request,
+`UserModel` deletes the saved time of the visit to that pull request.
 
 ### Finishing a review
 
