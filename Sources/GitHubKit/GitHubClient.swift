@@ -11,7 +11,7 @@ import os
 /// Every method throws `GitHubError`, plus `URLError` for network failures and
 /// `CancellationError` when its task is cancelled.
 public actor GitHubClient {
-    private static let api = URL(string: "https://api.github.com")!
+    static let api = URL(string: "https://api.github.com")!
 
     private let session: URLSession
     private let tokenProvider: @Sendable () async throws -> String
@@ -146,6 +146,36 @@ public actor GitHubClient {
     // MARK: Transport
 
     private func send(_ original: URLRequest) async throws -> (data: Data, response: HTTPURLResponse) {
+        let (data, response) = try await perform(original) { request in
+            let (data, response) = try await self.session.data(for: request)
+            return (data, response, data, data.count)
+        }
+        return (data, response)
+    }
+
+    /// Sends a request and saves the response body to a file, for a body too large to hold in memory.
+    ///
+    /// - Returns: The file's URL in the temporary directory. The caller deletes the file.
+    /// - Throws: As `get(_:accept:)`.
+    func download(_ original: URLRequest) async throws -> URL {
+        try await perform(original) { request in
+            let (file, response) = try await self.session.download(for: request)
+            // GitHub sends an error as a short JSON body, which `error(for:body:now:)` reads.
+            let isError = (response as? HTTPURLResponse).map { !(200..<300).contains($0.statusCode) } ?? true
+            defer { if isError { try? FileManager.default.removeItem(at: file) } }
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return (file, response, isError ? (try? Data(contentsOf: file)) ?? Data() : Data(), size)
+        }.result
+    }
+
+    /// Authenticates and sends a request, and handles what every response can carry: a rejected
+    /// token, a rate limit, and an error status.
+    ///
+    /// - Parameter transfer: Sends the request. It returns its result, the response, the
+    ///   response's body when the body can hold an error message, and the body's size in bytes.
+    private func perform<Result: Sendable>(
+        _ original: URLRequest, transfer: (URLRequest) async throws -> (Result, URLResponse, Data, Int)
+    ) async throws -> (result: Result, response: HTTPURLResponse) {
         // GitHub asks clients to send nothing until a secondary limit's retry-after passes.
         while let pausedUntil, pausedUntil > .now {
             try await Task.sleep(for: .seconds(pausedUntil.timeIntervalSinceNow))
@@ -157,9 +187,9 @@ public actor GitHubClient {
         request.setValue("Hermes", forHTTPHeaderField: "User-Agent")
 
         let started = ContinuousClock.now
-        let data: Data, urlResponse: URLResponse
+        let result: Result, urlResponse: URLResponse, body: Data, bytes: Int
         do {
-            (data, urlResponse) = try await session.data(for: request)
+            (result, urlResponse, body, bytes) = try await transfer(request)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch {
@@ -174,13 +204,13 @@ public actor GitHubClient {
             token = nil
             await reportRejected?(bearer)
         }
-        let error = Self.error(for: response, body: data, now: .now)
-        Self.logResponse(original, response, data: data, elapsed: ContinuousClock.now - started, error: error)
+        let error = Self.error(for: response, body: body, now: .now)
+        Self.logResponse(original, response, bytes: bytes, elapsed: ContinuousClock.now - started, error: error)
         if case .rateLimited(let resetAt) = error, resetAt.timeIntervalSinceNow <= 300 {
             pausedUntil = max(pausedUntil ?? resetAt, resetAt)
         }
         if let error { throw error }
-        return (data, response)
+        return (result, response)
     }
 
     // MARK: Logging
@@ -190,11 +220,11 @@ public actor GitHubClient {
     /// One line per request: what it was, its status, size, and time, and the rate limit headers.
     /// Watch with `log stream --predicate 'subsystem == "com.coderinserepeat.hermes" AND category == "github"'`.
     private static func logResponse(
-        _ request: URLRequest, _ response: HTTPURLResponse, data: Data, elapsed: Duration, error: GitHubError?
+        _ request: URLRequest, _ response: HTTPURLResponse, bytes: Int, elapsed: Duration, error: GitHubError?
     ) {
         func header(_ name: String) -> String { response.value(forHTTPHeaderField: name) ?? "-" }
         let milliseconds = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
-        let line = "\(describe(request)) → \(response.statusCode), \(data.count) bytes, \(milliseconds) ms; "
+        let line = "\(describe(request)) → \(response.statusCode), \(bytes) bytes, \(milliseconds) ms; "
             + "\(header("x-ratelimit-resource")) used \(header("x-ratelimit-used")), remaining \(header("x-ratelimit-remaining"))"
             + (response.value(forHTTPHeaderField: "retry-after").map { ", retry-after \($0)s" } ?? "")
         if let error {
