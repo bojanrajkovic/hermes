@@ -68,6 +68,11 @@ sequenceDiagram
     D->>F: snapshot().write(to:) in applicationWillTerminate
 ```
 
+The iPhone and iPad app keeps the same file in its own caches directory. It
+restores the file when it creates the signed-in user's store, and saves it
+when the app goes to the background. It has no timer, because iOS can end an
+app in the background without telling it.
+
 What it keeps:
 
 | Kept | Left out |

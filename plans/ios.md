@@ -91,7 +91,9 @@ The iOS app has two parts. Almost all of it is package code:
 
 - **`MobileShell`** is the package target where features meet on iOS, as the
   `Hermes` target is on the Mac. `RootView` is the app's window. It shows the
-  signed-out screen or the signed-in app, and it owns the `AccountsModel`.
+  signed-out screen or the signed-in app. `AppModel` holds the state that
+  outlives a view, as `AppStore` does on the Mac: the `AccountsModel`, and a
+  `UserModel` for the current user.
 - **`Mobile/`** contains the Xcode app target, `HermesMobile`. `Mobile/App` has
   the asset catalog with the app icon, the privacy manifest, and the `@main`
   type, which shows `RootView`. Keep code out of it: `make ios-check` and
@@ -149,16 +151,26 @@ xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Herme
 xcrun simctl launch booted com.coderinserepeat.hermes
 ```
 
-A debug build reads two environment variables, for taking screenshots without
-tapping. `simctl launch` passes a variable to the app when its name starts
-with `SIMCTL_CHILD_`.
+A debug build reads these environment variables, for taking screenshots
+without tapping and for loading from GitHub without a sign-in. A release build
+ignores them. `simctl launch` passes a variable to the app when its name
+starts with `SIMCTL_CHILD_`.
 
 | Variable | Effect |
 |----------|--------|
 | `HERMES_DEMO=1` | Signs in two invented users, kept in memory, and fills the lists with invented pull requests. The users' tokens aren't real, so the app doesn't load from GitHub. |
+| `HERMES_TOKEN=<token>` | Signs in the user that the GitHub token belongs to and loads the lists from GitHub. The sign-in is kept in memory, so the app doesn't read or write the Keychain. |
 | `HERMES_SCREEN=sign-in` | Starts a sign-in at launch, so the screen shows a code from GitHub. |
 | `HERMES_SCREEN=repositories` | Starts on the Repositories tab. |
 | `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
+
+To load the lists with the token that `gh` has, without printing the token:
+
+```sh
+SIMCTL_CHILD_HERMES_TOKEN="$(gh auth token)" xcrun simctl launch booted com.coderinserepeat.hermes
+```
+
+The app only reads from GitHub in this mode, as it does after a sign-in.
 
 ### Versions
 
@@ -307,8 +319,8 @@ creates that user's `GitHubClient`.
   sign-in fails, the sheet shows the reason and a Try Again button. The Cancel
   button cancels the sign-in.
 - **Somebody is signed in.** An avatar button in the Inbox's navigation bar
-  opens the account menu. The menu switches between users, adds a user, and signs the
-  current user out. After a sign-out, the app shows the next signed-in user,
+  opens the account menu. The menu picks the owner whose lists show, switches
+  between users, adds a user, and signs the current user out. After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
   expire, because revoking a token needs the client secret.
@@ -329,16 +341,36 @@ After sign-in, `RootView` shows `MainView`, which has these tabs:
 
 | Tab | What it shows |
 |-----|---------------|
-| Inbox | The user's open pull requests under one Inbox filter. The user picks the filter from a row of chips, and each chip shows its filter's count. Needs You, the attention list, is selected at launch. |
-| Repositories | The repositories that have an open pull request. A tap on a repository lists its pull requests. |
+| Inbox | The owner's open pull requests under one Inbox filter. The user picks the filter from a row of chips, and each chip shows its filter's count. Needs You, the attention list, is selected at launch. |
+| Repositories | The owner's repositories that have an open pull request. A tap on a repository lists its pull requests. |
 | Search | A placeholder. |
 
-The lists show the signed-in user's own account: open pull requests in
-repositories that the user owns. The app has no way to pick an organization.
+### Owners
 
-`MainView` creates a `GitHubStore` for the signed-in user. Every list reads its rows
-from the store, as on the Mac. `RootView` makes a new `MainView`, and so a new
-store, when the current user changes. Each launch starts with an empty store.
+The lists show one owner at a time: the signed-in user, or one of the user's
+organizations. The Mac shows one account per window in the same way. When the
+user belongs to an organization, the account menu has a picker of owners, and
+`ViewerProfile.accounts` in `GitHubKit` supplies its rows. The Inbox and
+Repositories titles show the owner's login as a subtitle.
+
+`UserModel` stores the selected owner's login in `UserDefaults`, under a key
+for each user. At launch it shows the saved owner. If the user has left that
+organization, it shows the user's own account. Picking another owner closes
+the open pull requests and returns each tab to its first screen.
+
+### The store
+
+`AppModel` creates a `UserModel` for the current user, and a new one when the
+current user changes. A `UserModel` owns that user's `GitHubStore`, and every
+list reads its rows from the store, as on the Mac. The store reloads its
+`watched` pull requests by ID on each refresh. On iOS they are the open pull
+requests and the selected owner's attention list.
+
+The store's cache works as [store.md](store.md#cache-between-launches)
+describes. A `UserModel` restores the cache when it is created, and `RootView`
+saves it when the app goes to the background.
+
+### Rows
 
 The lists come from the code that builds the Mac's lists:
 
@@ -360,11 +392,11 @@ The iOS lists differ from the Mac's:
 
 ### Keeping the lists fresh
 
-The store polls GitHub while the tabs are on screen, because `MainView` applies
-`.showing(.account(login), in: store)`. The account reloads when the user
-pulls a list down, or taps the Try Again button that shows when the first load
-fails. When the app comes to the front, the store reloads the account if its
-lists are stale. If a reload fails, a row above the pull requests shows the
+The store polls GitHub for the selected owner while the tabs are on screen,
+because `MainView` applies `.showing(.account(owner), in: store)`. The owner's
+lists reload when the user pulls a list down, or taps the Try Again button
+that shows when the first load fails. When the app comes to the front, the
+store reloads the lists if they are stale. If a reload fails, a row above the pull requests shows the
 error, and the pull requests from the last load stay listed.
 
 ### Opening a pull request
