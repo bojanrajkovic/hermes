@@ -171,7 +171,7 @@ public final class ChangedFiles {
     @ObservationIgnored private var head: String
     @ObservationIgnored private var network: NetworkConditions?
     /// Whether the user asked to search the whole repository. A search then waits for the download.
-    @ObservationIgnored private var wantsWholeRepository = false
+    private(set) var wantsWholeRepository = false
 
     /// - Parameters:
     ///   - store: The app's store. The model reads the pull request's viewed files and
