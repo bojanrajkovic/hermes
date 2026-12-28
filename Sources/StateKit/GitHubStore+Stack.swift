@@ -1,0 +1,48 @@
+import Foundation
+import GitHubKit
+
+extension GitHubStore {
+    /// Returns the pull requests of `pullRequest`'s stack, bottom first, or an empty array when
+    /// `pullRequest` isn't in a stack.
+    ///
+    /// After `loadStack(of:)` finishes, the result has every member that GitHub lists, including
+    /// the merged and closed ones. Before then, it has only the members in the account's open list.
+    public func stackMembers(of pullRequest: PullRequest) -> [PullRequest] {
+        guard let stackID = pullRequest.stack?.stackID else { return [] }
+        return stacks[stackID]?.compactMap { pullRequests[$0] } ?? stack(of: pullRequest)
+    }
+
+    /// Loads the members of `pullRequest`'s stack from GitHub, for the iOS app's stack page.
+    ///
+    /// The account's refresh keeps the members in its open list current. `loadStack` sends one
+    /// request for each other member, all at the same time. The other members are:
+    ///
+    /// - a closed member;
+    /// - a merged member that the store doesn't have;
+    /// - every member of a stack that the account's lists don't have.
+    public func loadStack(of pullRequest: PullRequest) async {
+        guard let entry = pullRequest.stack else { return }
+        let repository = pullRequest.repository
+        do {
+            let members = try await client.stackPullRequests(repository: repository, number: entry.stackNumber)
+                .map { ItemKey(repository: repository, number: $0) }
+            let listed = Set(lists(of: repository.owner).openPullRequests)
+            await withTaskGroup(of: Void.self) { group in
+                // A merged pull request stays merged, so the load reuses the store's copy of it.
+                for key in members where !listed.contains(key) && pullRequests[key]?.state != .merged {
+                    group.addTask { await self.refetch(key) }
+                }
+            }
+            // A cancelled load leaves the table as it was, because its member requests didn't finish.
+            if Task.isCancelled { return }
+
+            stacks[entry.stackID] = members
+            let missing = members.filter { pullRequests[$0] == nil }.map { "#\($0.number)" }
+            stackErrors[entry.stackID] = missing.isEmpty ? nil : "Couldn't load \(missing.formatted(.list(type: .and)))."
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            stackErrors[entry.stackID] = describe(error)
+        }
+    }
+}

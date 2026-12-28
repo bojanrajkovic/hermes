@@ -40,5 +40,26 @@ extension GitHubStore {
             for: pullRequest.key, startedAt: .now
         )
     }
+
+    /// Stores `issues` as the only page of `repository`'s issue list, with each issue's
+    /// description and comments, so the issue list and the issue pages show them without a load.
+    public func fill(issues: [(issue: Issue, detail: IssueDetail)], of repository: RepositoryRef) {
+        var list = IssueList()
+        list.hasNextPage = false
+        for (issue, detail) in issues {
+            let key = ItemKey(repository: repository, number: issue.number)
+            self.issues[key] = issue
+            issueDetails[key] = detail
+            list.keys.append(key)
+        }
+        issueLists[repository] = list
+    }
+
+    /// Stores the invented members of a stack, bottom first, as `loadStack(of:)` stores them.
+    /// The members can include a merged pull request, which the account's lists don't have.
+    public func fill(stack stackID: String, members: [PullRequest]) {
+        for member in members { pullRequests[member.key] = member }
+        stacks[stackID] = members.map(\.key)
+    }
 }
 #endif

@@ -39,6 +39,7 @@ graph TD
 | `revisions[key]` | A pull request's head commit, update time, and viewed files. | The pull request's poll, the diff's own load, and viewed marks. |
 | `checks[commit]` | A commit's checks, keyed by repository and commit SHA, so a pull request's checks are its head commit's. The checks tab and the conversation's summary read the same list. | The commit's poll, webhook changes, retries, and reruns. |
 | `issueDetails[key]` | An issue's description and first 100 comments. The comment count is in the issue's record, which the detail load also writes, so the row and the detail show the same number. | The issue view, when it opens and when the issue's update time moves, and a sent comment, which also raises the count. |
+| `stacks[stackID]` | The members of a stack as GitHub lists them, bottom first, merged and closed ones included. The iOS stack page reads it. | The stack page, when it opens and when the user pulls it down. |
 | `viewer` | The signed-in user's login. | Sign-in. |
 
 Records stay until the app quits. A screen that shows one again makes the
@@ -80,7 +81,7 @@ What it keeps:
 | Kept | Left out |
 |---|---|
 | The pull requests in an account's open list, and their `details`, `readiness`, and `revisions`. | Pull requests that are in no list, such as one opened by link. |
-| `repositories`, with each record's fetch time. The sidebar's issue counts live here. | `issues`, `issueLists`, and `issueDetails`. |
+| `repositories`, with each record's fetch time. The sidebar's issue counts live here. | `issues`, `issueLists`, `issueDetails`, and `stacks`. |
 | `accounts`: the open list, repositories, review signals, `hasLoaded`, and `pullRequestsLoadedAt`. | `detailErrors`, `issueDetailErrors`, and the errors in `AccountLists` and `CommitChecks`. |
 | The loaded checks of each kept pull request's head commit. | Load state: `isRefreshing`, `lastAttempt`, `repositoriesTriedAt`, `lastRefresh`. |
 | | The bookkeeping that orders loads: write counters, load counters, `AppliedPayloads`, and what each detail was loaded for. |

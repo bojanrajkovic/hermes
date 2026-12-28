@@ -12,21 +12,21 @@ import Testing
 
     @Test func aPullRequestLinkOpensThePageAndIgnoresTheCommentOrFile() {
         let key = ItemKey(repository: app, number: 12)
-        #expect(route("hermes://octo/app/pull/12") == .pullRequest(key))
-        #expect(route("https://github.com/octo/app/pull/12/files#r456") == .pullRequest(key))
-        #expect(route("hermes://octo/app/pull/12#issuecomment-123") == .pullRequest(key))
+        #expect(route("hermes://octo/app/pull/12") == .item(key))
+        #expect(route("https://github.com/octo/app/pull/12/files#r456") == .item(key))
+        #expect(route("hermes://octo/app/pull/12#issuecomment-123") == .item(key))
     }
 
     @Test func anIssueLinkOpensLikeAPullRequestLink() {
-        #expect(route("https://github.com/octo/app/issues/5") == .pullRequest(ItemKey(repository: app, number: 5)))
+        #expect(route("https://github.com/octo/app/issues/5") == .item(ItemKey(repository: app, number: 5)))
     }
 
     @Test func aWebLinkToThePullRequestOnScreenOpensInTheBrowser() {
         let key = ItemKey(repository: app, number: 12)
         let comment = "https://github.com/octo/app/pull/12#discussion_r456"
         #expect(route(comment, open: key) == .browser(URL(string: comment)!))
-        #expect(route("hermes://octo/app/pull/12", open: key) == .pullRequest(key))
-        #expect(route("https://github.com/octo/app/pull/13", open: key) == .pullRequest(ItemKey(repository: app, number: 13)))
+        #expect(route("hermes://octo/app/pull/12", open: key) == .item(key))
+        #expect(route("https://github.com/octo/app/pull/13", open: key) == .item(ItemKey(repository: app, number: 13)))
     }
 
     @Test func aStackLinkOpensTheStack() {

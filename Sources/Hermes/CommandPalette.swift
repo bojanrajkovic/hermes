@@ -110,7 +110,7 @@ struct CommandPalette: View {
     }
 
     private var emptyText: String {
-        if case .reference(nil, let number) = PaletteQuery(query) {
+        if case .reference(nil, let number) = SearchQuery(query) {
             "No repository is open. Type a repository first, such as airway#\(number)."
         } else {
             "No matches"

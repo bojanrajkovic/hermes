@@ -43,19 +43,19 @@ The `Hermes` and `HermesUI` targets also import `GitHubKit` directly, and
 | Target       | Owns |
 |--------------|------|
 | `GitHubKit`  | Token from `gh auth token`, REST and GraphQL calls, domain models, the bot filter. Device sign-in and its Keychain token store, which the iOS app uses. |
-| `StateKit`   | `GitHubStore`: the one copy of every pull request, issue, and repository Hermes has loaded, each account's lists, and the polling that keeps them fresh. See [store.md](store.md). The attention ranking and the Inbox filters are here too. |
+| `StateKit`   | `GitHubStore`: the one copy of every pull request, issue, and repository Hermes has loaded, each account's lists, and the polling that keeps them fresh. See [store.md](store.md). The attention ranking, the Inbox filters, and the query matching for the command palette and the iOS Search tab are here too. |
 | `RepoKit`    | Running `git`. A cache of bare clones for reading files at a PR's head commit. Local checkouts, worktrees, working-tree diffs, and file change watching. For the iOS app, a cache of unpacked commit archives and a search of their files without `git`. |
 | `DiffKit`    | Parsing unified diffs, pairing lines for split view, intraline changes, review comment positions. Pure. |
 | `SyntaxKit`  | Tree-sitter: language detection, highlighting, finding definitions in a source file. Pure. |
 | `TreeSitterScanners` | C sources of four grammar scanners that their packages do not compile as dependencies. See [PROBLEMS.md](../PROBLEMS.md). |
 | `MarkdownUI` | GitHub-flavored Markdown in a `WKWebView`, including Mermaid, and a rendered ("rich") diff of two Markdown versions. Clicking an image opens it in a lightbox window. |
-| `HermesUI`   | `Theme` (type scale and metrics), small shared views, the pull request rows, stack rows, and header badges that both apps show, and the `.showing` modifier that tells the store what a view shows. |
+| `HermesUI`   | `Theme` (type scale and metrics), small shared views, the rows and header badges that both apps show (the pull request, issue, repository, and stack rows), and the `.showing` modifier that tells the store what a view shows. |
 | `DiffUI`     | The diff viewer: file list, unified and split layouts, review comments, definition lookup. The target also has the iOS app's file list and unified diff. |
 | `ChecksUI`   | CI check lists and the log viewer. |
 | `SessionsUI` | The embedded terminal and Claude Code session launching. |
 | `Hermes`     | Window, navigation, account picker, PR and issue lists, command palette, settings. |
 | `AccountsUI` | The iOS app's sign-in screens and account menu, and the model of who is signed in. |
-| `MobileShell` | The iOS app's window, tabs, pull request lists, pull request page, changed-files page, and diff page, plus the code that decides what a link opens. It is the place features meet on iOS. |
+| `MobileShell` | The iOS app's window, tabs, lists, and Search, its pages for a pull request, an issue, a stack, the changed files, and a diff, and the code that decides what a link opens. It is the place features meet on iOS. |
 
 A `*UI` target never imports another feature's `*UI` target, except
 `MarkdownUI` and `HermesUI`. The app target is the only place features meet.

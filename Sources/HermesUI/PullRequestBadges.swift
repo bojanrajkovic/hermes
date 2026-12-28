@@ -99,9 +99,12 @@ public struct FlowLayout: Layout {
     }
 
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)) }
+        // Wraps the rows at the proposed width, as `sizeThatFits` does. SwiftUI rounds the size that
+        // `sizeThatFits` returns to whole pixels, so the bounds can be a fraction too narrow for the same rows.
+        let width = proposal.width ?? .infinity
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
         var y = bounds.minY
-        for row in Self.rows(widths: sizes.map(\.width), fitting: bounds.width, spacing: spacing) {
+        for row in Self.rows(widths: sizes.map(\.width), fitting: width, spacing: spacing) {
             let height = row.map { sizes[$0].height }.max() ?? 0
             var x = bounds.minX
             for index in row {

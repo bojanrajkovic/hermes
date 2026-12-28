@@ -17,7 +17,7 @@ struct PullRequestPage: View {
     let key: ItemKey
     let store: GitHubStore
     /// The page that a row pushed.
-    @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : nil
+    @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : Demo.screen == "stack" ? .stack : nil
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.isListPane) private var isListPane
     @Environment(\.isDemo) private var isDemo
@@ -185,8 +185,8 @@ struct PullRequestPage: View {
     }
 }
 
-/// Opens the pull request's page on github.com.
-private struct OpenOnGitHub: View {
+/// Opens the page of a pull request or an issue on github.com.
+struct OpenOnGitHub: View {
     let url: URL
 
     var body: some View {
@@ -194,18 +194,6 @@ private struct OpenOnGitHub: View {
         // pull request link in the app.
         Button("Open on GitHub", systemImage: "arrow.up.forward.square") { UIApplication.shared.open(url) }
             .labelStyle(.iconOnly)
-    }
-}
-
-/// The page that the Stack row opens. It will list the pull requests of the stack.
-struct StackPage: View {
-    let pullRequest: PullRequest
-    let store: GitHubStore
-
-    var body: some View {
-        ContentUnavailableView(
-            "Stack", systemImage: "square.stack.3d.up", description: Text("This build can't show a stack yet.")
-        )
     }
 }
 

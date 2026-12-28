@@ -10,11 +10,12 @@ enum AppTab: Hashable {
     case inbox, repositories, search
 }
 
-/// The app for one signed-in user. It shows the tabs and the pull request that a tab has open.
+/// The app for one signed-in user. It shows the tabs and the pull request or issue that a tab
+/// has open.
 ///
-/// On a narrow screen, a tab pushes its open pull request onto its own navigation stack. On a
+/// On a narrow screen, a tab pushes its open item onto its own navigation stack. On a
 /// wide screen, such as an unfolded phone or an iPad, the tabs are in a pane
-/// `Theme.listPaneWidth` wide, with the tab bar under the list, and the open pull request
+/// `Theme.listPaneWidth` wide, with the tab bar under the list, and the open item
 /// fills the rest of the screen.
 struct MainView: View {
     private let accounts: AccountsModel
@@ -38,6 +39,11 @@ struct MainView: View {
         var tab = AppTab.inbox
         #if DEBUG
         if ProcessInfo.processInfo.environment["HERMES_SCREEN"] == "repositories" { tab = .repositories }
+        if ["issues", "issue"].contains(Demo.screen) {
+            tab = .repositories
+            _repositoryPath = State(initialValue: [RepositoryRef(owner: user.owner, name: "hermes")])
+        }
+        if Demo.screen == "search" { tab = .search }
         #endif
         _tab = State(initialValue: tab)
     }
@@ -61,13 +67,13 @@ struct MainView: View {
                             // The list pane lists the files, and this pane shows the open file's diff.
                             FileDiffPage(files: files, store: store)
                         } else if let key = user.open[tab] {
-                            PullRequestPage(key: key, store: store)
+                            ItemPage(key: key, store: store)
                         } else {
                             ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
                         }
                     }
                 }
-                // When the open pull request changes, the stack resets to the new pull request's overview.
+                // When the open item changes, the stack resets to the new item's page.
                 .id(user.open[tab])
             }
         }
@@ -121,9 +127,11 @@ struct MainView: View {
                 }
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
-                ContentUnavailableView(
-                    "Search", systemImage: "magnifyingglass", description: Text("This build can't search yet.")
-                )
+                withFiles(of: .search) {
+                    NavigationStack {
+                        SearchView(store: store, owner: user.owner, open: $user.open[.search])
+                    }
+                }
             }
         }
     }
@@ -150,11 +158,11 @@ struct MainView: View {
     /// when the app can't show it.
     private func follow(_ url: URL) {
         switch LinkRoute(url: url, open: user.open[tab], lists: { store.lists(of: user.owner).repositories.contains($0) }) {
-        case .pullRequest(let key):
-            if store.pullRequest(key) == nil { Task { await resolve(key) } } else { show(key) }
+        case .item(let key):
+            if store.pullRequest(key) == nil, store.issue(key) == nil { Task { await resolve(key) } } else { show(key) }
         case .repository(let repository):
             tab = .repositories
-            // Closes the pull request that the tab had open, so the repository's list shows.
+            // Closes the item that the tab had open, so the repository's list shows.
             user.open[.repositories] = nil
             repositoryPath = [repository]
         case .stack(let repository, let number):
@@ -167,16 +175,15 @@ struct MainView: View {
         }
     }
 
-    /// Opens a pull request's page in the current tab, or in the Inbox when the current tab
-    /// can't push a page.
+    /// Opens the page of a pull request or an issue in the current tab, or in the Inbox when the
+    /// current tab can't push a page.
     private func show(_ key: ItemKey) {
-        // Only a list of pull requests pushes a page, and the Repositories tab starts on its repositories.
-        if tab == .search || (tab == .repositories && repositoryPath.isEmpty) { tab = .inbox }
+        // The Repositories tab starts on its list of repositories, which doesn't push a page on a narrow screen.
+        if tab == .repositories && repositoryPath.isEmpty && sizeClass != .regular { tab = .inbox }
         user.open[tab] = key
     }
 
-    /// Fetches the item for `key` from GitHub. Opens a pull request's page in the app, and opens
-    /// an issue in the browser.
+    /// Fetches the item for `key` from GitHub, and opens its page.
     private func resolve(_ key: ItemKey) async {
         do {
             let item = try await store.client.item(key)
@@ -186,8 +193,9 @@ struct MainView: View {
                 // the repository's name in a different letter case.
                 store.store(item, for: pullRequest.key)
                 show(pullRequest.key)
-            case .issue(let issue):
-                await UIApplication.shared.open(issue.url)
+            case .issue:
+                store.store(item, for: key)
+                show(key)
             }
         } catch {
             linkError = "Couldn't load \(key): \(describe(error))"
@@ -201,7 +209,9 @@ struct MainView: View {
                 linkError = "Stack \(number) in \(repository) has no pull requests."
                 return
             }
-            show(ItemKey(repository: repository, number: bottom))
+            // A stack's bottom pull request is often merged, so the store may not have it.
+            let key = ItemKey(repository: repository, number: bottom)
+            if store.pullRequest(key) == nil { await resolve(key) } else { show(key) }
         } catch {
             linkError = "Couldn't open stack \(number) in \(repository): \(describe(error))"
         }
@@ -209,11 +219,11 @@ struct MainView: View {
 }
 
 extension View {
-    /// Pushes the tab's open pull request above this list of pull requests, except in the list
-    /// pane, where the pull request shows beside the pane.
+    /// Pushes the tab's open pull request or issue above this list, except in the list pane,
+    /// where the item shows beside the pane.
     ///
-    /// The list itself declares the destination, so the tab's navigation stack pushes the pull
-    /// request above the list at any depth.
+    /// The list itself declares the destination, so the tab's navigation stack pushes the item
+    /// above the list at any depth.
     func pushing(_ open: Binding<ItemKey?>, in store: GitHubStore) -> some View {
         modifier(PushesOpenPullRequest(open: open, store: store))
     }
@@ -227,8 +237,8 @@ private struct PushesOpenPullRequest: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationDestination(item: isListPane ? .constant(nil) : $open) { key in
-                // When the open pull request changes, the page drops the page that a row pushed.
-                PullRequestPage(key: key, store: store).id(key)
+                // When the open item changes, the page drops the page that a row pushed.
+                ItemPage(key: key, store: store).id(key)
             }
             .modifier(PushesFilesInListPane(store: store))
     }
@@ -257,7 +267,7 @@ private struct PushesFilesInListPane: ViewModifier {
 }
 
 extension EnvironmentValues {
-    /// True in the list pane beside the open pull request, where rows have less room.
+    /// True in the list pane beside the open item, where rows have less room.
     @Entry var isListPane = false
 }
 

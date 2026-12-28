@@ -207,8 +207,14 @@ What is built and works, and what is known not to work or is unverified.
 - After sign-in the app shows the Inbox, Repositories, and Search tabs. The
   Inbox lists an owner's open pull requests under the Mac's Inbox filters, and
   Needs You is selected at launch. The Repositories tab lists the repositories
-  that have open pull requests, and a tap on a repository lists its pull
-  requests. Search is a placeholder.
+  that have open pull requests or open issues, and a tap on a repository shows
+  its pull requests and its issues.
+- A tap on an issue opens its page: the title, state, labels, and assignees,
+  then the description, the linked pull requests, and the comments. The page
+  is read-only.
+- The Search tab finds the loaded pull requests and issues by title, and by a
+  reference such as `repo#123`. For a reference to a number that isn't
+  loaded, the tab shows a row that loads the item from GitHub.
 - The account menu has a picker for the owner whose lists show: the user, or
   one of the user's organizations. The app saves the selection for the next launch.
 - The app saves the lists when it goes to the background, and shows them at
@@ -218,7 +224,8 @@ What is built and works, and what is known not to work or is unverified.
   stack, then the description and a read-only timeline with review threads.
   On an unfolded phone or an iPad, the lists are in a pane beside the page.
 - The Checks row opens the checks, grouped by workflow. A tap on a check opens
-  it on github.com. The Stack row opens a placeholder.
+  it on github.com. The Stack row opens the stack's pull requests, merged and
+  closed ones included, and a tap on one shows its page.
 - The Files changed row opens a list of the pull request's changed files. Each
   file shows its kind of change, line counts, review comment count, and
   whether the user marked it as viewed. A tap on a file shows its diff in the
@@ -235,8 +242,8 @@ What is built and works, and what is known not to work or is unverified.
   offers to download the repository. See
   [plans/ios.md](plans/ios.md#code-navigation).
 - The app opens `hermes://` links, and a link in a comment that points to a
-  pull request. "Open in Hermes" in the share sheet opens a github.com link in
-  the app. See [plans/ios.md](plans/ios.md#links).
+  pull request or an issue. "Open in Hermes" in the share sheet opens a
+  github.com link in the app. See [plans/ios.md](plans/ios.md#links).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.
 
@@ -294,15 +301,20 @@ What is built and works, and what is known not to work or is unverified.
   checked with invented data. A debug build also loaded a pull request's
   header, description, comments, and checks from GitHub using `HERMES_TOKEN`.
   Nobody has loaded review threads from GitHub, or watched the page poll.
-- **Links to an issue or a stack on iOS.** The app loads both from GitHub
-  first, so they can't be checked with invented data. A pull request link, a
+- **A link to a stack on iOS.** The app loads the stack from GitHub first, so
+  the link can't be checked with invented data. A pull request link, a
   repository link, a link in a comment, and the share extension were checked
-  in the simulator.
+  in the simulator. A Search row that loads an item from GitHub by number
+  was also checked there.
 - **Go to Definition on a device, and on cellular data.** In the simulator, a
   debug build downloaded a public repository's archive, found a definition
   outside the changed files, and listed references. The simulator's network
   is never cellular, so only the tests of `ArchiveDownloadDecision` cover the
   wait on cellular data and in Low Data Mode.
+- **Issues, the stack page, and Search on a device.** They were checked in
+  the simulator, with invented data and with data that a debug build loaded
+  from GitHub using `HERMES_TOKEN`. Nobody has used them on a phone or an
+  iPad.
 - **The share extension on a device.** It was checked in the simulator. It
   opens the app in a way that Apple doesn't document.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold

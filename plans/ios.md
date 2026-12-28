@@ -2,10 +2,11 @@
 
 Hermes for iPhone and iPad shares this package with the Mac app. The app signs
 in to GitHub, lists the signed-in user's open pull requests, and shows a pull
-request's overview: its state, description, timeline, and checks. It lists a
-pull request's changed files and shows each file's diff with its review
-threads. It opens `hermes://` links, and its share extension opens github.com
-links.
+request's overview: its state, description, timeline, checks, and stack. It
+lists a pull request's changed files and shows each file's diff with its
+review threads. It lists a repository's issues, shows an issue, and searches
+the loaded pull requests and issues. It opens `hermes://` links, and its share
+extension opens github.com links.
 
 ## What builds for iOS
 
@@ -190,10 +191,16 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=references` | The same, with the sheet listing the lines that use the identifier. |
 | `HERMES_SCREEN=definition-partial` | The same, without the invented files, so the sheet shows a search of the diff's lines and the Search Whole Repository button. |
 | `HERMES_FILE=<path>` | The file that the `diff`, `threads`, and definition screens open. The default is the file that has the invented review threads. |
+| `HERMES_SCREEN=stack` | Opens the stack page of the first stacked pull request in the Inbox. |
+| `HERMES_SCREEN=issues` | Opens the issues of the invented `hermes` repository. |
+| `HERMES_SCREEN=issue` | Opens the first issue of the invented `hermes` repository. |
+| `HERMES_SCREEN=search` | Starts on the Search tab with a query typed. |
 
 The invented pull requests each have a description, comments, review threads,
 commits, and checks. They share one invented diff: Markdown, Swift, and
-TypeScript changes, a long added file, a renamed file, and a deleted file.
+TypeScript changes, a long added file, a renamed file, and a deleted file. One
+repository has invented issues, and four of the pull requests form a stack
+whose bottom pull request is merged.
 
 To load the lists with the token that `gh` has, without printing the token:
 
@@ -374,8 +381,8 @@ After sign-in, `RootView` shows `MainView`, which has these tabs:
 | Tab | What it shows |
 |-----|---------------|
 | Inbox | The owner's open pull requests under one Inbox filter. The user picks the filter from a row of chips, and each chip shows its filter's count. Needs You, the attention list, is selected at launch. |
-| Repositories | The owner's repositories that have an open pull request. A tap on a repository lists its pull requests. |
-| Search | A placeholder. |
+| Repositories | The owner's repositories that have an open pull request or an open issue. A tap on a repository shows its pull requests and its issues. See [Issues](#issues). |
+| Search | The owner's loaded pull requests and issues, found by title or by a reference such as `repo#123`. See [Search](#search). |
 
 ### Owners
 
@@ -388,8 +395,8 @@ Repositories screens show the owner's login as a subtitle under the title.
 `UserModel` stores the selected owner's login in `UserDefaults`, under a key
 for each user. At launch the app shows the saved owner, or the user's own
 account if the user has left that organization. Picking another owner closes
-the pull request that each tab has open and returns each tab to its first
-screen.
+the pull request or issue that each tab has open and returns each tab to its
+first screen.
 
 ### The store
 
@@ -397,7 +404,9 @@ screen.
 current user changes. A `UserModel` owns that user's `GitHubStore`, and every
 list reads its rows from the store, as on the Mac. The store reloads its
 `watched` pull requests by ID on each refresh. On iOS, these are the pull
-request that each tab has open and the selected owner's attention list.
+request that each tab has open and the selected owner's attention list. The
+store reloads an open issue when it reloads the issue list of the issue's
+repository.
 
 The store's cache works as [store.md](store.md#cache-between-launches)
 describes. A `UserModel` restores the cache in its initializer, and `RootView`
@@ -412,8 +421,9 @@ The lists come from the code that builds the Mac's lists:
   stacks, with each row's attention reason.
 - `repositorySections` in `StateKit` returns the repositories and each one's
   pull requests.
-- `PullRequestRow` and `StackRow` in `HermesUI` draw the rows. On iOS a title
-  wraps to two lines, and the attention reason's badge is colored by reason.
+- `PullRequestRow`, `StackRow`, `RepositoryRow`, and `IssueRow` in `HermesUI`
+  draw the rows. On iOS a title wraps to two lines, and the attention reason's
+  badge is colored by reason.
 
 The iOS lists differ from the Mac's:
 
@@ -434,28 +444,60 @@ that shows when the first load fails. When the app comes to the front, the
 store reloads the lists if they are stale. If a reload fails, a row above the pull requests shows the
 error, and the pull requests from the last load stay listed.
 
-### Opening a pull request
+### Opening a pull request or an issue
 
-A tap on a row opens the pull request. `UserModel` stores the open pull request
-of each tab, and the screen's width decides where `MainView` shows it:
+A tap on a row opens the pull request or the issue. `UserModel` stores the
+open item of each tab as an `ItemKey`. `ItemPage` shows the issue's page when
+the store has an issue for the key, and the pull request's page otherwise.
+The screen's width decides where `MainView` shows the page:
 
 ```mermaid
 graph LR
     subgraph narrow["Compact width: folded phone"]
-        L1[Tab's list] -->|push| P1[Pull request]
+        L1[Tab's list] -->|push| P1[Pull request or issue]
     end
     subgraph wide["Regular width: unfolded phone, iPad"]
-        L2["Tabs in a 320 pt pane"] --- P2["Pull request fills the rest"]
+        L2["Tabs in a 320 pt pane"] --- P2["Pull request or issue fills the rest"]
     end
 ```
 
-- **Compact width.** The tab's navigation stack pushes the pull request above
-  the list that was tapped. Each list of pull requests declares the push with
-  `.pushing(_:in:)`.
+- **Compact width.** The tab's navigation stack pushes the page above the
+  list that was tapped. Each list declares the push with `.pushing(_:in:)`.
 - **Regular width.** The tabs sit in a pane `Theme.listPaneWidth` wide, with
-  the tab bar under the list, and the open pull request fills the rest of the
-  screen. The open pull request's row is highlighted. The pane's rows leave
-  out the line counts.
+  the tab bar under the list, and the open item's page fills the rest of the
+  screen.
+  The open item's row is highlighted. The pane's rows leave out the line
+  counts.
+
+A page opens another item through the `openURL` action, with the item's
+`hermes://` link from `ItemKey.appURL`. The stack page, an issue's linked pull
+requests, and a Search row for a number that isn't loaded all open an item
+with this link, so the app handles the item as it handles the target of any
+other link. See [Links](#links).
+
+### Issues
+
+A repository's screen in the Repositories tab has two lists, Pull Requests
+and Issues, and a segmented picker that switches between them. Each segment
+shows its list's count. A repository with no open pull request starts on
+Issues.
+
+`IssueRows` lists the repository's open issues from the store, a page at a
+time. The next page loads when the last row scrolls into view, and that row
+shows how many of the issues have loaded. On each refresh of the owner's
+lists, the store also reloads the issue lists that it has loaded.
+
+`IssuePage` is a read-only page for one issue.
+
+- **The header** shows the title and number, the repository, the author, when
+  the issue last changed, the state, the labels, and the assignees.
+- **The description and comments** use the card that draws a comment on the
+  pull request page. The page loads them when it opens, and again when the
+  issue's update time changes. GitHub returns the first 100 comments.
+- **Linked Pull Requests** lists the pull requests that close the issue. A tap
+  opens the pull request in the app.
+
+A pull down reloads the issue, its description, and its comments.
 
 ## The pull request page
 
@@ -473,7 +515,7 @@ graph TD
     Page --> Timeline["PullRequestTimeline<br/>description, review requests, activity, commits"]
     Files -->|opens| FilesChangedPage["FilesChangedPage: see Files and diff"]
     Checks -->|push| ChecksList["ChecksList in ChecksUI"]
-    Stack -->|push| StackPage["StackPage (placeholder)"]
+    Stack -->|push| StackPage["StackPage"]
 ```
 
 - **The header** shows the title and number, the repository, the author, and
@@ -486,9 +528,9 @@ graph TD
   many files the user has marked as viewed and the line counts. Checks shows
   how many checks passed, failed, or are still running. Stack shows the pull
   request's position in its stack, and only a stacked pull request has it.
-  `PullRequestRoute` lists the pages that Checks and Stack push. `StackPage`
-  is a placeholder. Files changed opens the changed files: see
-  [Files and diff](#files-and-diff).
+  `PullRequestRoute` lists the pages that Checks and Stack push, and
+  [The stack page](#the-stack-page) describes `StackPage`. Files changed opens
+  the changed files: see [Files and diff](#files-and-diff).
 - **The timeline** is `PullRequestTimeline`. It shows, in the order of the
   Mac's Conversation tab, the description, the requested reviewers, the
   activity, and the commits. `activity(of:)` in `GitHubKit` returns the
@@ -518,6 +560,34 @@ workflow, with each check's state and duration. `CheckList.grouped` groups
 them, as on the Mac. A tap on a check opens its page on github.com. The list
 polls while it is on screen, and a pull down reloads it. `ChecksCount` draws
 the Checks row's summary.
+
+### The stack page
+
+`StackPage` lists the pull requests of a stack, bottom first, under the
+stack's row. The current pull request's row is highlighted. A tap on another
+row shows that pull request's page in place of the current one.
+
+The iOS app can't run `git`, so the members come from GitHub alone.
+`GitHubStore.loadStack(of:)` requests the stack's pull request numbers, loads
+the members that the owner's open list doesn't have, and stores the order in
+the store's `stacks` table. So the page also lists the merged and closed
+members. Until the request finishes, and when it fails, the page lists the
+members in the open list. When a member fails to load, a row above the list
+shows its number. The store keeps its copy of a merged member and doesn't
+load it again.
+
+```mermaid
+sequenceDiagram
+    participant P as StackPage
+    participant S as GitHubStore
+    participant G as GitHub
+    P->>S: loadStack(of: pull request)
+    S->>G: the stack's pull request numbers
+    G-->>S: numbers, bottom first
+    S->>G: each member that the open list doesn't have
+    G-->>S: merged and closed members
+    S-->>P: stackMembers(of:) returns every member, bottom first
+```
 
 ## Files and diff
 
@@ -731,6 +801,23 @@ uses the same type for the pointer. A tap within 5 points of an identifier
 counts as a tap on it. For VoiceOver, each line has a "Go to Definition of"
 action for each of its identifiers.
 
+## Search
+
+The Search tab searches what the store has loaded for the selected owner: the
+open pull requests, and the issues of each repository whose Issues list the
+user has opened. It doesn't use GitHub's search API. `SearchQuery` in
+`StateKit` reads the text, as it does for the Mac's command palette, and
+`GitHubStore.search(_:in:)` returns the rows:
+
+| Text | Rows |
+|------|------|
+| Words, such as `relay socket` | The pull requests and issues whose titles match, best match first. `fuzzyScore` ranks them. |
+| `#123` | The loaded pull requests and issues with that number. |
+| `repo#123` or `owner/repo#123` | The pull request or issue with that number in each repository that the name matches. For a number that isn't loaded, the row loads the item from GitHub and opens it. |
+| A github.com or `hermes://` link | One row that opens the link's target. |
+
+A tap on a pull request or an issue opens its page, as in the other tabs.
+
 ## Links
 
 The app opens `hermes://` links: its Info.plist registers the scheme.
@@ -743,8 +830,8 @@ user taps in a comment, because it sets the `openURL` action.
 
 | Link | What the app does |
 |------|-------------------|
-| A pull request or an issue | Shows the pull request's page in the current tab, or in the Inbox when the current tab isn't showing a list of pull requests. The app ignores the link's comment, file, or line. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub, and opens an issue in the browser. |
-| A github.com link to the pull request on screen | Opens in the browser, because it points to something the page doesn't show, such as a comment or a commit. |
+| A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. The app ignores the link's comment, file, or line. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
+| A github.com link to the pull request or issue on screen | Opens in the browser, because it points to something the page doesn't show, such as a comment or a commit. |
 | A stack | Shows the stack's bottom pull request. |
 | `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. The app follows the link after the lists have loaded. |
 | A github.com repository page, or any other web page | Opens in the browser. The app can't tell a repository from a page such as `/settings/tokens`, because both paths have two parts. |

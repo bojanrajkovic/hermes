@@ -12,7 +12,7 @@ public func pullRequest(
     _ number: Int, in repository: RepositoryRef = airway, title: String = "A pull request", author: User? = user("bojan"),
     draft: Bool = false, checks: ChecksRollup? = .passed, stack: StackEntry? = nil, created: Date = .distantPast,
     review: ReviewDecision? = nil, mergeable: MergeableState = .mergeable, head: String = "abc", base: String = "main",
-    requested: [Reviewer] = [], reviewed: String? = nil
+    requested: [Reviewer] = [], reviewed: String? = nil, state: LinkedPullRequest.State = .open
 ) -> PullRequest {
     PullRequest(
         id: "PR_\(repository.name)_\(number)", number: number, title: title,
@@ -20,7 +20,7 @@ public func pullRequest(
         isDraft: draft, createdAt: created, updatedAt: .distantPast, headRefName: "branch-\(number)",
         baseRefName: base, headOID: head, reviewDecision: review, additions: 1, deletions: 1, changedFileCount: 1,
         mergeable: mergeable, labels: [], checkState: checks, stack: stack, closingIssueNumbers: [],
-        requestedReviewers: requested, viewerReviewedCommit: reviewed
+        requestedReviewers: requested, viewerReviewedCommit: reviewed, state: state
     )
 }
 
