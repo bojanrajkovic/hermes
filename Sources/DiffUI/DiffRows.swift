@@ -55,6 +55,45 @@ struct HunkHeader: Hashable, Sendable {
     let canExpandDown: Bool
     /// Whether lines can be revealed toward the hunk below (false after the last hunk).
     let canExpandUp: Bool
+
+    /// A button that reveals hidden lines.
+    struct Expander: Hashable {
+        let title: String
+        /// The name of the control's SF Symbol.
+        let symbol: String
+        let amount: Expansion
+    }
+
+    /// The number of lines that a "Show 20 More Lines" button reveals.
+    static let step = 20
+
+    /// Lists the row's buttons in order. When more than `step` lines are hidden, the list
+    /// starts with the buttons that reveal `step` lines from an end that borders a hunk. The
+    /// last button reveals every hidden line. The list is empty when nothing is hidden.
+    var expanders: [Expander] {
+        guard hidden > 0 else { return [] }
+        var expanders: [Expander] = []
+        if hidden > Self.step {
+            if canExpandDown {
+                expanders.append(Expander(
+                    title: "Show \(Self.step) More Lines Below the Previous Change", symbol: "chevron.down", amount: .down(Self.step)
+                ))
+            }
+            if canExpandUp {
+                expanders.append(Expander(
+                    title: "Show \(Self.step) More Lines Above the Next Change", symbol: "chevron.up", amount: .up(Self.step)
+                ))
+            }
+        }
+        let all = hidden == 1 ? "Show the Hidden Line" : "Show All \(hidden) Hidden Lines"
+        return expanders + [Expander(title: all, symbol: "arrow.up.and.down", amount: .all)]
+    }
+
+    /// The text that the row shows for the number of hidden lines, such as "3 hidden lines".
+    /// Empty when nothing is hidden.
+    var hiddenLabel: String {
+        hidden == 0 ? "" : hidden == 1 ? "1 hidden line" : "\(hidden) hidden lines"
+    }
 }
 
 /// What a file shows in place of, or above, its lines.

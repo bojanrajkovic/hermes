@@ -117,6 +117,21 @@ struct RowTests {
         let shown = diffRows(file: file, expansion: FileExpansion(), layout: .unified, showsLargeDiff: true, text: plain)
         #expect(shown.count == largeFileLineLimit + 2)
     }
+
+    @Test(arguments: [
+        (0, true, true, [Expansion]()),
+        (1, true, true, [.all]),
+        (20, true, true, [.all]),
+        (21, true, true, [.down(20), .up(20), .all]),
+        // Above the first hunk, hidden lines can extend only the hunk below.
+        (21, false, true, [.up(20), .all]),
+        // After the last hunk, hidden lines can extend only the hunk above.
+        (21, true, false, [.down(20), .all]),
+    ])
+    func aHunkRowHasStepButtonsOnlyWhenMoreThanOneStepIsHidden(hidden: Int, down: Bool, up: Bool, amounts: [Expansion]) {
+        let header = HunkHeader(region: 0, range: "@@", heading: "", hidden: hidden, canExpandDown: down, canExpandUp: up)
+        #expect(header.expanders.map(\.amount) == amounts)
+    }
 }
 
 struct StylerTests {
