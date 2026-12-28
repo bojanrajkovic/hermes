@@ -5,9 +5,7 @@ import GitHubKit
 /// One file in the iOS diff's scroll. It has the rows that show under the file's header, and the
 /// values that the rows' gutters show.
 struct DiffSection: Equatable {
-    let file: FileDiff.ID
-    /// The file's path, which determines the language of its code.
-    var path = ""
+    let diff: FileDiff
     /// Empty while the file is collapsed to its header.
     var rows: [DiffRow] = []
     /// How many digits a line number is padded to.
@@ -16,6 +14,10 @@ struct DiffSection: Equatable {
     var badges: [DiffLine.Numbers: LineBadge] = [:]
     /// The lines with a comment added since the user's last visit.
     var newLines: Set<DiffLine.Numbers> = []
+
+    var file: FileDiff.ID { diff.id }
+    /// The file's path, which determines the language of its code.
+    var path: String { diff.path }
 
     /// Returns whether each row has the same height, at every width, as the row at the same index
     /// in `other`.
@@ -27,13 +29,51 @@ struct DiffSection: Equatable {
     }
 }
 
+extension DiffRow {
+    /// The text that the row shows, without its line numbers, which change when a line is added above.
+    fileprivate var text: String {
+        switch kind {
+        case .unified(let cell), .split(_, let cell?), .split(let cell?, nil):
+            switch cell.line.kind {
+            case .addition: "+" + cell.line.text
+            case .deletion: "-" + cell.line.text
+            case .context: " " + cell.line.text
+            }
+        case .hunk(let header): "@@" + header.heading
+        case .notice, .split(nil, nil): ""
+        }
+    }
+}
+
+/// Returns the index in `new` of each row of `old` that both have, by the row's index in `old`.
+///
+/// It first pairs the keys that occur once in each array. A key that repeats, such as a blank
+/// line, is paired when it is next to a pair.
+func matchingRows<Key: Hashable>(from old: [Key], to new: [Key]) -> [Int: Int] {
+    let newIndexes = Dictionary(grouping: new.indices) { new[$0] }
+    var matches: [Int: Int] = [:]
+    for (key, indexes) in Dictionary(grouping: old.indices, by: { old[$0] }) {
+        guard indexes.count == 1, let found = newIndexes[key], found.count == 1 else { continue }
+        matches[indexes[0]] = found[0]
+        for step in [-1, 1] {
+            var (oldIndex, newIndex) = (indexes[0] + step, found[0] + step)
+            while old.indices.contains(oldIndex), new.indices.contains(newIndex), matches[oldIndex] == nil, old[oldIndex] == new[newIndex] {
+                matches[oldIndex] = newIndex
+                oldIndex += step
+                newIndex += step
+            }
+        }
+    }
+    return matches
+}
+
 /// Builds the iOS diff's sections, one for each file in the diff's order.
 @MainActor
 func diffSections(files: [FileModel], review: ReviewLayout?, writing: ReviewModel.LineRef?, isNew: (Comment) -> Bool) -> [DiffSection] {
     let badges = review?.badges(writing: writing) ?? [:]
     return files.map { file in
         DiffSection(
-            file: file.id, path: file.diff.path, rows: file.isCollapsed ? [] : file.rows, digits: file.gutterDigits,
+            diff: file.diff, rows: file.isCollapsed ? [] : file.rows, digits: file.gutterDigits,
             badges: badges[file.id] ?? [:], newLines: review?.lines(in: file.id, withCommentWhere: isNew) ?? []
         )
     }
@@ -175,17 +215,22 @@ struct DiffScrollLayout {
     /// The first row on the screen stays where it is. When `new` doesn't have that row, the
     /// nearest row or header above it stays instead. So a file that collapses while its header
     /// is stuck leaves the header at the top, with the next file under it.
+    ///
+    /// When a file has a new diff, the function matches the file's rows by their text, because a
+    /// line has another number after a push adds or removes lines above it.
     func visibleTop(keeping visibleTop: CGFloat, in new: DiffScrollLayout) -> CGFloat {
         guard let start = topPlace(visibleTop: visibleTop) else { return visibleTop }
         let newSections = Dictionary(new.sections.enumerated().map { ($1.file, $0) }) { first, _ in first }
 
         for section in stride(from: start.section, through: 0, by: -1) {
             guard let newSection = newSections[sections[section].file] else { continue }
-            let rows = sections[section].rows
-            let newRows = Dictionary(new.sections[newSection].rows.enumerated().map { ($1.id, $0) }) { first, _ in first }
+            let rows = sections[section].rows, after = new.sections[newSection]
+            let newRows = sections[section].diff == after.diff
+                ? matchingRows(from: rows.map(\.id), to: after.rows.map(\.id))
+                : matchingRows(from: rows.map(\.text), to: after.rows.map(\.text))
             let last = section == start.section ? start.row ?? -1 : rows.count - 1
             for row in stride(from: last, through: 0, by: -1) {
-                guard let newRow = newRows[rows[row].id] else { continue }
+                guard let newRow = newRows[row] else { continue }
                 return visibleTop + new.top(of: Place(section: newSection, row: newRow)) - top(of: Place(section: section, row: row))
             }
             return visibleTop + new.sectionTops[newSection] - shownHeaderTop(ofSection: section, visibleTop: visibleTop)

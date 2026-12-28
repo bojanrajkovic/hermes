@@ -142,6 +142,30 @@ struct DiffScrollLayoutTests {
         #expect(before.visibleTop(keeping: 135, in: layout(of: files)) == 130)
     }
 
+    @Test func aPushThatAddsLinesAboveTheTopRowKeepsTheRowInPlace() {
+        let before = layout(of: files)
+        // "+two and a half" is under the header.
+        #expect(before.topPlace(visibleTop: 170) == place(1, 2))
+        let pushed = sample.replacingOccurrences(of: "+++ b/b.md\n@@ -2,2 +2,3 @@\n two\n", with: """
+        +++ b/b.md
+        @@ -2,2 +2,5 @@
+         two
+        +two and a quarter
+        +two and a third
+
+        """)
+        files[1].replace(Diff(parsing: pushed).files[1])
+        #expect(before.visibleTop(keeping: 170, in: layout(of: files)) == 210)
+    }
+
+    @Test func rowsMatchByTheirPlaceNextToARowThatOccursOnce() {
+        // "}" at 3 follows "b". The new "}" at 0 is another line.
+        #expect(matchingRows(from: ["a", "}", "b", "}"], to: ["}", "x", "a", "}", "c", "b", "}"]) == [0: 2, 1: 3, 2: 5, 3: 6])
+        // The "}" at 2 went away with "b", and the "}" after "c" doesn't take its place.
+        #expect(matchingRows(from: ["a", "b", "}", "c", "}"], to: ["a", "c", "}"]) == [0: 0, 3: 1, 4: 2])
+        #expect(matchingRows(from: ["}", "}"], to: ["}", "}"]) == [:])
+    }
+
     @Test func whenAFileLeavesTheDiffTheFileAboveKeepsItsPlace() {
         let before = layout(of: files)
         let after = layout(of: [files[0], files[2]])

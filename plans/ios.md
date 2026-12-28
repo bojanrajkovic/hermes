@@ -794,8 +794,9 @@ graph TD
 - **Updates.** When only a row's colors change, as when syntax highlighting
   arrives, the visible cells redraw in place. Any other change adds and
   removes rows without animation, and the first row under the stuck header
-  stays where it is on the screen. When a file collapses, its header stays in
-  place instead. After the view's size changes, the row that was at the top is
+  stays where it is on the screen. After a push, the app finds that row by its
+  text, because its line number can change. When a file collapses, its header
+  stays in place instead. After the view's size changes, the row that was at the top is
   still at the top.
 
 The iOS diff has no side-by-side layout or find bar.
