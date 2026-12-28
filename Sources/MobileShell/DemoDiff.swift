@@ -2,7 +2,10 @@
 extension Demo {
     /// The diff that every demo pull request shows. It is made of changes from this repository's
     /// history: modified Swift, TypeScript, and Markdown files, an added file that is long enough
-    /// to scroll, a renamed file, and a deleted file.
+    /// to scroll, a renamed file, and a deleted file. The diff's last two files,
+    /// `Sources/StateKit/Polling.swift` and `plans/polling.md`, are invented. `repositoryFiles`
+    /// has their whole text, which the demo needs to show a diff's hidden lines, a whole file,
+    /// and a rendered Markdown file.
     static let diff = #"""
 diff --git a/PROGRESS.md b/PROGRESS.md
 index 258bb08..2a5e3db 100644
@@ -415,6 +418,63 @@ index aa9bbcd..6fdcff3 100644
    it("deletes the tenant when the App is uninstalled", () => {
      expect(classifyDelivery("installation", body({ action: "deleted" }))).toEqual({
        action: "delete",
+diff --git a/Sources/StateKit/Polling.swift b/Sources/StateKit/Polling.swift
+index b8a437a..9451d40 100644
+--- a/Sources/StateKit/Polling.swift
++++ b/Sources/StateKit/Polling.swift
+@@ -8,8 +8,8 @@ import GitHubKit
+ public struct PollingSchedule: Sendable {
+     /// The wait after a refresh that found a change.
+     public static let shortest: Duration = .seconds(15)
+-    /// The longest wait.
+-    public static let longest: Duration = .seconds(120)
++    /// The longest wait, which a quiet repository reaches after a few refreshes.
++    public static let longest: Duration = .seconds(300)
+ 
+     public let repository: RepositoryRef
+     private var wait = PollingSchedule.shortest
+@@ -57,7 +57,8 @@ extension Duration {
+         Int(components.seconds)
+     }
+ 
++    /// The time interval that `Timer` and `Date` take.
+     var timeInterval: TimeInterval {
+-        TimeInterval(components.seconds)
++        TimeInterval(components.seconds) + TimeInterval(components.attoseconds) / 1e18
+     }
+ }
+diff --git a/plans/polling.md b/plans/polling.md
+index 54c20ba..6a4b7f2 100644
+--- a/plans/polling.md
++++ b/plans/polling.md
+@@ -6,15 +6,17 @@ webhook forwarder reports most changes within seconds, and polling finds the res
+ ## Schedule
+ 
+ Each repository has its own wait between refreshes. A refresh that finds a change sets the
+-wait to 15 seconds. Each refresh that finds nothing doubles the wait, up to 2 minutes.
++wait to 15 seconds. Each refresh that finds nothing doubles the wait, up to 5 minutes.
++Opening a repository starts its schedule over.
+ 
+ ```mermaid
+ flowchart LR
+     Refresh --> Changed{Changed?}
+     Changed -- yes --> Short[Wait 15 s]
+     Changed -- no --> Double[Double the wait]
++    Double --> Cap[At most 5 min]
+     Short --> Refresh
+-    Double --> Refresh
++    Cap --> Refresh
+ ```
+ 
+ ## Limits
+@@ -22,6 +24,6 @@ flowchart LR
+ | Wait | When |
+ | --- | --- |
+ | 15 seconds | After a refresh that found a change |
+-| 2 minutes | After about three quiet refreshes |
++| 5 minutes | After about five quiet refreshes |
+ 
+ The app stops polling a repository while a relay covers it.
 """#
 }
 
@@ -466,6 +526,107 @@ extension Demo {
             }
 
             """,
+        // The whole text of the new versions of two changed files, so their diffs can show
+        // hidden lines and the rendered Markdown.
+        "Sources/StateKit/Polling.swift": #"""
+            import Foundation
+            import GitHubKit
+
+            /// Decides how long the app waits between two refreshes of a repository's pull requests.
+            ///
+            /// A repository that changed a moment ago is likely to change again, so the app asks about
+            /// it often. Each refresh that finds nothing new doubles the wait, up to `longest`.
+            public struct PollingSchedule: Sendable {
+                /// The wait after a refresh that found a change.
+                public static let shortest: Duration = .seconds(15)
+                /// The longest wait, which a quiet repository reaches after a few refreshes.
+                public static let longest: Duration = .seconds(300)
+
+                public let repository: RepositoryRef
+                private var wait = PollingSchedule.shortest
+                private var quietRefreshes = 0
+
+                public init(repository: RepositoryRef) {
+                    self.repository = repository
+                }
+
+                /// The wait before the next refresh.
+                public var next: Duration { wait }
+
+                /// Whether the repository has been quiet long enough to wait the longest time.
+                public var isIdle: Bool { wait == Self.longest }
+
+                /// Records the result of a refresh.
+                ///
+                /// - Parameter changed: Whether the refresh found a pull request that changed.
+                public mutating func record(changed: Bool) {
+                    if changed {
+                        wait = Self.shortest
+                        quietRefreshes = 0
+                    } else {
+                        quietRefreshes += 1
+                        wait = min(wait * 2, Self.longest)
+                    }
+                }
+
+                /// Starts over with the shortest wait. The app calls it when the user opens the repository.
+                public mutating func reset() {
+                    wait = Self.shortest
+                    quietRefreshes = 0
+                }
+            }
+
+            extension PollingSchedule: CustomStringConvertible {
+                public var description: String {
+                    "\(repository) every \(wait.formatted()) after \(quietRefreshes) quiet refreshes"
+                }
+            }
+
+            extension Duration {
+                /// The duration in whole seconds, rounded down.
+                var wholeSeconds: Int {
+                    Int(components.seconds)
+                }
+
+                /// The time interval that `Timer` and `Date` take.
+                var timeInterval: TimeInterval {
+                    TimeInterval(components.seconds) + TimeInterval(components.attoseconds) / 1e18
+                }
+            }
+
+            """#,
+        "plans/polling.md": #"""
+            # Polling
+
+            Hermes asks GitHub about each repository's pull requests on a schedule. A relay or a
+            webhook forwarder reports most changes within seconds, and polling finds the rest.
+
+            ## Schedule
+
+            Each repository has its own wait between refreshes. A refresh that finds a change sets the
+            wait to 15 seconds. Each refresh that finds nothing doubles the wait, up to 5 minutes.
+            Opening a repository starts its schedule over.
+
+            ```mermaid
+            flowchart LR
+                Refresh --> Changed{Changed?}
+                Changed -- yes --> Short[Wait 15 s]
+                Changed -- no --> Double[Double the wait]
+                Double --> Cap[At most 5 min]
+                Short --> Refresh
+                Cap --> Refresh
+            ```
+
+            ## Limits
+
+            | Wait | When |
+            | --- | --- |
+            | 15 seconds | After a refresh that found a change |
+            | 5 minutes | After about five quiet refreshes |
+
+            The app stops polling a repository while a relay covers it.
+
+            """#,
     ]
 }
 #endif

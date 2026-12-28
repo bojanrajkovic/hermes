@@ -193,6 +193,7 @@ final class UserModel {
             files.inventedDrafts = Demo.drafts
             if Demo.screen != "definition-partial" { files.inventedFiles = Demo.repositoryFiles }
             if Demo.showsDefinition { files.inventedLookup = (Demo.identifier, Demo.screen == "references") }
+            files.inventedView = Demo.screen == "file" ? .wholeFile : Demo.screen == "rendered" ? .rendered : nil
             // The pull request's page shows the number of pending comments, and the invented comments are added only
             // after the diff loads. A screen that shows the files loads the diff itself.
             if !Demo.showsFiles { Task { await files.run() } }

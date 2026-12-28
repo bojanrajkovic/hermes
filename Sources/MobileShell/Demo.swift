@@ -15,10 +15,13 @@ enum Demo {
     /// True when `screen` shows the definition sheet over a diff.
     static let showsDefinition = ["definition", "references", "definition-partial"].contains(screen)
     /// True when `screen` shows a pull request's changed files.
-    static let showsFiles = ["files", "diff", "threads", "composer"].contains(screen) || showsDefinition
-    /// The path of the file whose diff the `diff`, `threads`, `composer`, and definition screens show,
-    /// from `HERMES_FILE`. The default is the file that the demo's review threads are on.
-    static let file = ProcessInfo.processInfo.environment["HERMES_FILE"] ?? "Sources/Hermes/Relays.swift"
+    static let showsFiles = ["files", "diff", "threads", "composer", "file", "rendered"].contains(screen) || showsDefinition
+    /// The path of the file that the `diff`, `threads`, `composer`, `file`, `rendered`, and definition screens
+    /// show, from `HERMES_FILE`. The default is the file that the demo's review threads are on. The `file` and
+    /// `rendered` screens need a file whose whole text is in `Demo.repositoryFiles`, so they have their own defaults.
+    static let file = ProcessInfo.processInfo.environment["HERMES_FILE"] ?? [
+        "file": "Sources/StateKit/Polling.swift", "rendered": "plans/polling.md",
+    ][screen ?? ""] ?? "Sources/Hermes/Relays.swift"
     /// The identifier that the definition screens look up. The default file's diff uses it,
     /// and `Demo.repositoryFiles` defines it.
     static let identifier = "RepositoryRef"
@@ -68,7 +71,7 @@ extension Demo {
                 author: user(author, bot: author == "renovate"), isDraft: draft,
                 createdAt: updated.addingTimeInterval(-2 * 86400), updatedAt: updated, headRefName: "branch-\(number)",
                 baseRefName: "main", headOID: "head-\(number)", reviewDecision: review, additions: lines.added,
-                deletions: lines.deleted, changedFileCount: 8, mergeable: .mergeable, labels: [], checkState: checks,
+                deletions: lines.deleted, changedFileCount: 10, mergeable: .mergeable, labels: [], checkState: checks,
                 stack: stack, closingIssueNumbers: [], requestedReviewers: requested, viewerReviewedCommit: reviewed,
                 state: state
             )

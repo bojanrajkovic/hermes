@@ -29,9 +29,9 @@ struct DiffCollectionContent: Equatable {
 }
 
 /// One file's diff in a `UICollectionView`, in the unified layout. A code line is a
-/// `LineRowCell`, which draws itself as the Mac's `NativeLineCell` does. A hunk header is a
-/// label, and a notice is a SwiftUI view in a hosting cell. A tap on an identifier looks it
-/// up, and a tap elsewhere on a line that has review threads shows the threads.
+/// `LineRowCell`, which draws itself as the Mac's `NativeLineCell` does. A hunk's row and a
+/// notice are SwiftUI views in hosting cells. A tap on an identifier looks it up, and a tap
+/// elsewhere on a line that has review threads shows the threads.
 ///
 /// The layout computes every row's height without building the row's cell. So the scroll
 /// indicator's size stays the same during a scroll, and the view builds about a screenful of cells.
@@ -47,6 +47,8 @@ struct DiffCollectionView: UIViewRepresentable {
     let review: ReviewModel?
     /// Called with an identifier's name and its place in the diff when the user taps it.
     let lookUp: (String, SymbolMark) -> Void
+    /// Called when the user taps a button in a hunk's row, with the hidden region's index and how many lines to show.
+    let expand: (Int, Expansion) -> Void
 
     func makeCoordinator() -> DiffCollectionCoordinator {
         DiffCollectionCoordinator(firstRow: firstRow)
@@ -62,6 +64,7 @@ struct DiffCollectionView: UIViewRepresentable {
         coordinator.loadLargeDiff = loadLargeDiff
         coordinator.review = review
         coordinator.lookUp = lookUp
+        coordinator.expand = expand
         coordinator.show(content)
     }
 }
@@ -84,6 +87,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     var loadLargeDiff: () -> Void = {}
     var review: ReviewModel?
     var lookUp: (String, SymbolMark) -> Void = { _, _ in }
+    var expand: (Int, Expansion) -> Void = { _, _ in }
 
     private var content = DiffCollectionContent()
     /// Row heights at `heightsWidth`. Measuring a notice's height builds a hosting controller, so
@@ -99,8 +103,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     private var hasSheetRoom = false
 
     private let lineCell = UICollectionView.CellRegistration<LineRowCell, DiffRow> { _, _, _ in }
-    private let hunkCell = UICollectionView.CellRegistration<HunkRowCell, DiffRow> { _, _, _ in }
-    private let noticeCell = UICollectionView.CellRegistration<UICollectionViewCell, DiffRow> { _, _, _ in }
+    /// A cell that hosts a SwiftUI view: a hunk's row or a notice.
+    private let hostedCell = UICollectionView.CellRegistration<UICollectionViewCell, DiffRow> { _, _, _ in }
 
     init(firstRow: RowID?) {
         let layout = UICollectionViewFlowLayout()
@@ -160,7 +164,10 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             }
             cell.startComment = { [weak self] in self?.review?.startComment(file: row.id.file, from: line.line, to: line.line) }
         case .hunk(let header):
-            (cell as? HunkRowCell)?.show(header, font: content.metrics.codeFont)
+            cell.contentConfiguration = UIHostingConfiguration { [expand, metrics = content.metrics] in
+                HunkRow(header: header, metrics: metrics) { expand(header.region, $0) }
+            }
+            .margins(.all, 0)
         case .notice(let notice):
             cell.contentConfiguration = UIHostingConfiguration { [loadLargeDiff] in
                 NoticeRow(notice: notice, loadLargeDiff: loadLargeDiff)
@@ -182,8 +189,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         let row = content.rows[indexPath.item]
         let cell: UICollectionViewCell = switch row.kind {
         case .unified, .split: collectionView.dequeueConfiguredReusableCell(using: lineCell, for: indexPath, item: row)
-        case .hunk: collectionView.dequeueConfiguredReusableCell(using: hunkCell, for: indexPath, item: row)
-        case .notice: collectionView.dequeueConfiguredReusableCell(using: noticeCell, for: indexPath, item: row)
+        case .hunk, .notice: collectionView.dequeueConfiguredReusableCell(using: hostedCell, for: indexPath, item: row)
         }
         configure(cell, with: row)
         return cell
@@ -219,7 +225,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             let badge = row.cells.first.flatMap { content.badges[$0.line.numbers] }
             return lineRowHeight(rowSides(of: row, badge: badge, digits: content.digits, width: width, metrics: metrics), metrics: metrics)
         case .hunk:
-            return HunkRowCell.height(metrics: metrics)
+            return HunkRow.height(metrics: metrics)
         case .notice(let notice):
             return UIHostingController(rootView: NoticeRow(notice: notice) {})
                 .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
@@ -533,35 +539,6 @@ private final class LineRowCell: UICollectionViewCell {
                 UIBezierPath(ovalIn: dot).fill()
             }
         }
-    }
-}
-
-/// The row above a hunk. It shows the function heading from the hunk's `@@` line, or the `@@`
-/// range when the heading is empty.
-private final class HunkRowCell: UICollectionViewCell {
-    private let label = UILabel()
-
-    static func height(metrics: DiffMetrics) -> CGFloat {
-        metrics.lineHeight + 2 * DiffMetrics.headerPaddingVertical
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .systemBackground
-        contentView.backgroundColor = .tintColor.withAlphaComponent(0.08)
-        label.textColor = .secondaryLabel
-        label.lineBreakMode = .byTruncatingTail
-        label.frame = contentView.bounds.insetBy(dx: DiffMetrics.gutterPadding, dy: 0)
-        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        contentView.addSubview(label)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    func show(_ header: HunkHeader, font: UIFont) {
-        label.font = font
-        label.text = header.heading.isEmpty ? header.range : header.heading
     }
 }
 #endif

@@ -68,6 +68,18 @@ struct ShownLinesTests {
             DefinitionLocation(path: "Sources/Cart.swift", line: 4, kind: .function, lineText: "    func total() -> Int {"),
         ]))
     }
+
+    @Test @MainActor func aChangedFileThatCanBeReadIsSearchedWhole() async {
+        let shown = MemoryTree(files: ["Sources/Cart.swift": "\n\nlet tax = 1", "Sources/New.swift": "let a = 1"], isPartial: true)
+        let head = MemoryTree(files: ["Sources/Cart.swift": "struct Cart {\n}\nlet tax = 1\n", "Sources/Other.swift": "let b = 2\n"])
+
+        let tree = await changedFilesTree(shown: shown, readingFrom: head)
+
+        // The commit's tree can't read `New.swift`, so the result has only the diff's lines for it.
+        // `Other.swift` isn't a changed file, so the search leaves it out.
+        #expect(tree.files == ["Sources/Cart.swift": "struct Cart {\n}\nlet tax = 1\n", "Sources/New.swift": "let a = 1"])
+        #expect(tree.isPartial)
+    }
 }
 
 struct DirectoryTreeSearchTests {
