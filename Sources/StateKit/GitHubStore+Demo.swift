@@ -24,14 +24,17 @@ extension GitHubStore {
         accounts[login] = lists
     }
 
-    /// Stores the invented detail, checks, and viewed files of one pull request, as the first
-    /// poll of its page would.
+    /// Stores the invented detail, checks, viewed files, and merge readiness of one pull request,
+    /// as the first poll of its page would.
     ///
     /// - Parameters:
     ///   - checks: The checks of the pull request's head commit.
     ///   - viewedPaths: The files that the viewer marked viewed.
-    public func fill(_ pullRequest: PullRequest, detail: PullRequestDetail, checks: [Check], viewedPaths: Set<String>) {
+    public func fill(
+        _ pullRequest: PullRequest, detail: PullRequestDetail, checks: [Check], viewedPaths: Set<String>, readiness: MergeReadiness
+    ) {
         details[pullRequest.key] = detail
+        self.readiness[pullRequest.key] = readiness
         self.checks[CommitKey(repository: pullRequest.repository, oid: pullRequest.headOID)] = CommitChecks(
             checks: checks, isLoaded: true
         )

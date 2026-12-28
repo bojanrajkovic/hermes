@@ -89,6 +89,7 @@ final class UserModel {
     var open: [AppTab: ItemKey] = [:] {
         didSet {
             for (tab, shown) in files where open[tab] != shown.pullRequest { files[tab] = nil }
+            openFilesChanged()
         }
     }
     /// The changed files that each tab shows, for the pull request that the tab has open.
@@ -96,6 +97,10 @@ final class UserModel {
     /// The unpacked archives of the repositories whose pull requests the user opened. Go to
     /// Definition searches them.
     let archives: ArchiveCache
+    /// The changed files of the pull request that each tab has open, whether or not the tab
+    /// shows them. The pull request's page and its files read the review from the same
+    /// instance, so the pending comments have one model.
+    private(set) var openFiles: [AppTab: ChangedFiles] = [:]
 
     private let client: GitHubClient
     private let defaults: UserDefaults
@@ -129,7 +134,7 @@ final class UserModel {
 
         #if DEBUG
         if Demo.isOn { Demo.fill(github, viewer: login) }
-        if ["pull-request", "timeline", "checks"].contains(Demo.screen) || Demo.showsFiles {
+        if ["pull-request", "timeline", "checks", "review"].contains(Demo.screen) || Demo.showsFiles {
             open[.inbox] = github.lists(of: owner).openPullRequests.first
         }
         if Demo.showsFiles, let pullRequest = open[.inbox].flatMap({ github.pullRequest($0) }) {
@@ -138,28 +143,75 @@ final class UserModel {
         }
         if Demo.screen == "stack" { open[.inbox] = github.openPullRequests(of: owner).first { $0.stack != nil }?.key }
         if Demo.screen == "issue" { open[.repositories] = github.issueLists.values.first?.keys.first }
+        // A property's `didSet` doesn't run in an initializer.
+        openFilesChanged()
         #endif
+    }
+
+    /// Makes `openFiles` match `open`. It stores the new pull request's files for a tab that
+    /// opened another pull request, and removes the files of a tab that closed its pull request.
+    private func openFilesChanged() {
+        for tab in Set(open.keys).union(openFiles.keys) where openFiles[tab]?.pullRequest != open[tab] {
+            // The store contains every pull request that the user opens from a list or a link.
+            openFiles[tab] = open[tab].flatMap { github.pullRequest($0) }.map(sharedFiles)
+        }
+    }
+
+    /// Returns the changed files of `pullRequest`, creating them on first use. Two tabs that
+    /// have the same pull request open share one instance, so only one model writes the file
+    /// that stores the pending review.
+    private func sharedFiles(of pullRequest: PullRequest) -> ChangedFiles {
+        openFiles.values.first { $0.pullRequest == pullRequest.key } ?? changedFiles(of: pullRequest)
+    }
+
+    /// Looks up when the user last visited the files of `pullRequest`. Nil before the first visit.
+    private func lastFilesVisit(of pullRequest: PullRequest) -> Date? {
+        #if DEBUG
+        // The invented visit is between the two comments of the demo's open thread, so the later comment is new.
+        if Demo.isOn { return pullRequest.createdAt.addingTimeInterval(12 * 3600) }
+        #endif
+        return filesVisits[pullRequest.id]
+    }
+
+    /// Creates the changed files of `pullRequest`. They mark a comment as new when somebody else
+    /// added it after the user's last visit, and they save the review's pending comments in this
+    /// user's directory.
+    private func changedFiles(of pullRequest: PullRequest) -> ChangedFiles {
+        var draftsRoot = Drafts.defaultRoot.appending(path: "users/\(login)")
+        #if DEBUG
+        if Demo.isOn { draftsRoot = Demo.draftsRoot }
+        #endif
+        let files = ChangedFiles(
+            pullRequest: pullRequest, store: github, lastVisit: lastFilesVisit(of: pullRequest), archives: archives,
+            draftsRoot: draftsRoot
+        )
+        // A review changes the pull request's review decision, and the lists show it.
+        files.onReviewSubmitted { [github, key = pullRequest.key] in Task { await github.refetch(key) } }
+        #if DEBUG
+        if Demo.isOn {
+            files.inventedDiff = Demo.diff
+            files.inventedDrafts = Demo.drafts
+            if Demo.screen != "definition-partial" { files.inventedFiles = Demo.repositoryFiles }
+            if Demo.showsDefinition { files.inventedLookup = (Demo.identifier, Demo.screen == "references") }
+            // The pull request's page shows the number of pending comments, and the invented comments are added only
+            // after the diff loads. A screen that shows the files loads the diff itself.
+            if !Demo.showsFiles { Task { await files.run() } }
+        }
+        #endif
+        return files
     }
 
     /// When the user last visited each pull request's files, by the pull request's ID.
     private var filesVisits: [String: Date] { defaults.dictionary(forKey: visitsKey) as? [String: Date] ?? [:] }
 
-    /// Opens the changed files of `pullRequest` in `tab`. The files mark a comment as new when
-    /// somebody else added it after the user's last visit.
+    /// Shows the changed files of `pullRequest` in `tab`, starting at the file list. They are the
+    /// `ChangedFiles` that the tab created when it opened the pull request.
     func showFiles(of pullRequest: PullRequest, in tab: AppTab) {
-        var lastVisit = filesVisits[pullRequest.id]
-        #if DEBUG
-        // The invented visit is between the two comments of the demo's open thread, so the later comment is new.
-        if Demo.isOn { lastVisit = pullRequest.createdAt.addingTimeInterval(12 * 3600) }
-        #endif
-        let shown = ChangedFiles(pullRequest: pullRequest, store: github, lastVisit: lastVisit, archives: archives)
-        #if DEBUG
-        if Demo.isOn {
-            shown.inventedDiff = Demo.diff
-            if Demo.screen != "definition-partial" { shown.inventedFiles = Demo.repositoryFiles }
-            if Demo.showsDefinition { shown.inventedLookup = (Demo.identifier, Demo.screen == "references") }
-        }
-        #endif
+        let shown = sharedFiles(of: pullRequest)
+        shown.selection = nil
+        // The files were created when the tab opened the pull request, and the user may have visited them since.
+        shown.lastVisit = lastFilesVisit(of: pullRequest)
+        openFiles[tab] = shown
         files[tab] = shown
     }
 

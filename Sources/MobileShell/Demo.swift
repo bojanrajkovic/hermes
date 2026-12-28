@@ -15,13 +15,24 @@ enum Demo {
     /// True when `screen` shows the definition sheet over a diff.
     static let showsDefinition = ["definition", "references", "definition-partial"].contains(screen)
     /// True when `screen` shows a pull request's changed files.
-    static let showsFiles = ["files", "diff", "threads"].contains(screen) || showsDefinition
-    /// The path of the file whose diff the `diff`, `threads`, and definition screens show, from `HERMES_FILE`.
-    /// The default is the file that the demo's review threads are on.
+    static let showsFiles = ["files", "diff", "threads", "composer"].contains(screen) || showsDefinition
+    /// The path of the file whose diff the `diff`, `threads`, `composer`, and definition screens show,
+    /// from `HERMES_FILE`. The default is the file that the demo's review threads are on.
     static let file = ProcessInfo.processInfo.environment["HERMES_FILE"] ?? "Sources/Hermes/Relays.swift"
     /// The identifier that the definition screens look up. The default file's diff uses it,
     /// and `Demo.repositoryFiles` defines it.
     static let identifier = "RepositoryRef"
+    /// The directory where the demo saves pending comments. Each launch has its own, so a
+    /// launch starts with only the invented drafts.
+    static let draftsRoot = FileManager.default.temporaryDirectory.appending(path: "hermes-demo-\(UUID().uuidString)")
+    /// The pending comments that every demo pull request's review starts with. The paths and
+    /// lines are from `Demo.diff`.
+    static let drafts = [
+        (path: "Sources/Hermes/Relays.swift", line: 161, body: "Does anything call this before the first session ends?"),
+        (path: "relay/src/delivery.ts", line: 12, body: "Name the two cases in the comment above."),
+    ]
+    /// The text that the `composer` screen shows in the comment editor.
+    static let reply = "A test for the first session would settle it. Could you add one?"
     #else
     static let isOn = false
     static let screen: String? = nil
@@ -106,9 +117,17 @@ extension Demo {
         )
         store.fill(stack: "S_relay", members: [merged] + pullRequests.filter { $0.stack != nil }.sorted { $0.number < $1.number })
         for pullRequest in pullRequests + [merged] {
+            // The viewer administers the invented repositories, so GitHub lets the viewer merge past a missing review.
+            let isBlocked = [.reviewRequired, .changesRequested].contains(pullRequest.reviewDecision)
+            let readiness = MergeReadiness(
+                state: isBlocked ? .blocked : .clean, allowedMethods: [.merge, .squash, .rebase], defaultMethod: .squash,
+                viewerCanPush: true, isDraft: pullRequest.isDraft, viewerCanBypass: true, autoMergeAllowed: true,
+                viewerCanEnableAutoMerge: true
+            )
             store.fill(
                 pullRequest, detail: detail(of: pullRequest, viewer: user(viewer), reviewer: user("hubot")),
-                checks: checks(of: pullRequest), viewedPaths: ["PROGRESS.md", "Sources/StateKit/GitHubStore+Loading.swift"]
+                checks: checks(of: pullRequest), viewedPaths: ["PROGRESS.md", "Sources/StateKit/GitHubStore+Loading.swift"],
+                readiness: readiness
             )
         }
     }

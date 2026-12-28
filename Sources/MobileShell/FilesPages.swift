@@ -13,6 +13,8 @@ struct TabFiles {
 
     /// The files that the tab shows. Nil while the tab shows none.
     @MainActor var shown: ChangedFiles? { user.files[tab] }
+    /// The files of the pull request that the tab has open, whether or not the tab shows them.
+    @MainActor var open: ChangedFiles? { user.openFiles[tab] }
 
     @MainActor func show(_ pullRequest: PullRequest) { user.showFiles(of: pullRequest, in: tab) }
     @MainActor func close() { user.files[tab] = nil }
@@ -45,66 +47,25 @@ struct FilesChangedPage: View {
 }
 
 /// The page that shows one file's diff. A tap on an identifier shows its definition in a
-/// sheet, and a tap elsewhere on a line that has review threads shows the threads in a sheet.
+/// sheet, and `FileDiffView` shows a line's comments in a sheet.
 struct FileDiffPage: View {
     @Bindable var files: ChangedFiles
     let store: GitHubStore
-    @State private var shownThreads: LineThreads?
-
-    /// The threads of one line, by ID. The sheet reads the threads from the store, so the sheet
-    /// shows a reply that arrives while it is open.
-    private struct LineThreads: Identifiable {
-        let id: [ReviewThread.ID]
-    }
 
     var body: some View {
-        FileDiffView(files: files) {
-            // The user can tap a line while the definition sheet is open, and a page shows one sheet
-            // at a time, so close the definition sheet first.
-            files.showsDefinition = false
-            shownThreads = LineThreads(id: $0.map(\.id))
-        }
+        FileDiffView(files: files)
             .showing(.pullRequest(files.pullRequest), in: store)
             .sheet(isPresented: $files.showsDefinition) { DefinitionSheet(files: files) }
-            .sheet(item: $shownThreads) { shown in
-                if let url = store.pullRequest(files.pullRequest)?.url {
-                    let threads = store.details[files.pullRequest]?.reviewThreads.filter { shown.id.contains($0.id) } ?? []
-                    ThreadsSheet(threads: threads, baseURL: url, isNew: files.isNew)
-                }
-            }
             #if DEBUG
-            .task {
-                guard Demo.screen == "threads", let threads = store.details[files.pullRequest]?.reviewThreads else { return }
-                shownThreads = LineThreads(id: threads.filter { $0.path == files.selection && !$0.isResolved }.map(\.id))
+            // A thread has a line only after the diff loads, so the demo opens its sheets then.
+            .task(id: files.hasLoaded) {
+                guard files.hasLoaded, let threads = store.details[files.pullRequest]?.reviewThreads,
+                      let thread = threads.first(where: { $0.path == files.selection && !$0.isResolved })
+                else { return }
+                if Demo.screen == "threads" { files.showComments(ofThread: thread.id) }
+                if Demo.screen == "composer" { files.startInventedReply(toThread: thread.id, text: Demo.reply) }
             }
             #endif
-    }
-}
-
-/// The review threads of one line of a diff.
-private struct ThreadsSheet: View {
-    let threads: [ReviewThread]
-    /// The pull request's page on github.com. Relative links in a comment resolve against it.
-    let baseURL: URL
-    let isNew: (Comment) -> Bool
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.cardPadding) {
-                    // The user tapped the line to read its threads, so a resolved thread shows its comments too.
-                    ForEach(threads) { ThreadCard(thread: $0, baseURL: baseURL, startsExpanded: true, isNew: isNew) }
-                }
-                .padding()
-            }
-            .navigationTitle(threads.count == 1 ? "1 Thread" : "\(threads.count) Threads")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }
 #endif

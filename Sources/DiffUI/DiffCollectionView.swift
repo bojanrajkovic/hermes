@@ -24,6 +24,8 @@ struct DiffCollectionContent: Equatable {
     var mark: SymbolMark?
     /// Whether the definition sheet is open over the diff.
     var hasSheet = false
+    /// The lines of the range that the user is selecting or commenting on.
+    var selection: Set<DiffLine.Numbers> = []
 }
 
 /// One file's diff in a `UICollectionView`, in the unified layout. A code line is a
@@ -40,8 +42,9 @@ struct DiffCollectionView: UIViewRepresentable {
     /// Called with the row at the top after each scroll.
     let topRowChanged: (RowID) -> Void
     let loadLargeDiff: () -> Void
-    /// Called with a line's threads when the user taps the line.
-    let showThreads: ([ReviewThread]) -> Void
+    /// The pull request's review. A tap on a line that has a comment badge shows the line's
+    /// comments, and a long press on a line starts a comment.
+    let review: ReviewModel?
     /// Called with an identifier's name and its place in the diff when the user taps it.
     let lookUp: (String, SymbolMark) -> Void
 
@@ -57,7 +60,7 @@ struct DiffCollectionView: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.topRowChanged = topRowChanged
         coordinator.loadLargeDiff = loadLargeDiff
-        coordinator.showThreads = showThreads
+        coordinator.review = review
         coordinator.lookUp = lookUp
         coordinator.show(content)
     }
@@ -79,7 +82,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     let collectionView: UICollectionView
     var topRowChanged: (RowID) -> Void = { _ in }
     var loadLargeDiff: () -> Void = {}
-    var showThreads: ([ReviewThread]) -> Void = { _ in }
+    var review: ReviewModel?
     var lookUp: (String, SymbolMark) -> Void = { _, _ in }
 
     private var content = DiffCollectionContent()
@@ -116,6 +119,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.delegate = self
         collectionView.addGestureRecognizer(tap)
+        collectionView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(pressed)))
     }
 
     // MARK: Updating
@@ -148,11 +152,13 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             guard let cell = cell as? LineRowCell else { break }
             cell.show(
                 row, path: content.path, digits: content.digits, metrics: content.metrics, badge: content.badges[numbers],
-                hasNewComments: content.newLines.contains(numbers), mark: content.mark?.row == row.id ? content.mark?.range : nil
+                hasNewComments: content.newLines.contains(numbers), mark: content.mark?.row == row.id ? content.mark?.range : nil,
+                isInSelection: content.selection.contains(numbers)
             )
             cell.lookUp = { [weak self] identifier in
                 self?.lookUp(identifier.name, SymbolMark(row: row.id, range: identifier.range))
             }
+            cell.startComment = { [weak self] in self?.review?.startComment(file: row.id.file, from: line.line, to: line.line) }
         case .hunk(let header):
             (cell as? HunkRowCell)?.show(header, font: content.metrics.codeFont)
         case .notice(let notice):
@@ -257,14 +263,20 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     // MARK: Taps
 
-    /// The threads of the line at `point`. Nil when the row there isn't a line with threads.
-    private func threads(at point: CGPoint) -> [ReviewThread]? {
+    /// Returns the code line at `point`, with its file, or nil when the row there isn't a code line.
+    private func line(at point: CGPoint) -> (file: FileDiff.ID, line: DiffLine)? {
         // After a reload and until the next layout, `indexPathForItem(at:)` can return a row that no longer exists.
         guard let indexPath = collectionView.indexPathForItem(at: point), content.rows.indices.contains(indexPath.item),
-              case .unified(let line) = content.rows[indexPath.item].kind,
-              let threads = content.items[line.line.numbers]?.threads, !threads.isEmpty
+              case .unified(let cell) = content.rows[indexPath.item].kind
         else { return nil }
-        return threads
+        return (content.rows[indexPath.item].id.file, cell.line)
+    }
+
+    /// Returns the line at `point` when that line has a comment badge. A line has a badge when
+    /// it has threads, pending comments, or the comment being written.
+    private func commentedLine(at point: CGPoint) -> ReviewModel.LineRef? {
+        guard let (file, line) = line(at: point), content.badges[line.numbers] != nil else { return nil }
+        return ReviewModel.LineRef(file: file, line: line.numbers)
     }
 
     /// Finds the identifier that a code line draws at `point`, and returns it with the line's cell
@@ -277,11 +289,11 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return (identifier, cell, content.rows[indexPath.item].id)
     }
 
-    /// Looks up the tapped identifier. A tap elsewhere on a line shows the line's threads.
+    /// Looks up the tapped identifier. A tap elsewhere on a line with a comment badge shows the line's comments.
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: collectionView)
         guard let (identifier, cell, row) = identifier(at: point) else {
-            if let threads = threads(at: point) { showThreads(threads) }
+            if let line = commentedLine(at: point) { review?.focusedLine = line }
             return
         }
         lookUp(identifier.name, SymbolMark(row: row, range: identifier.range))
@@ -312,11 +324,32 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         }
     }
 
-    /// Lets the tap recognizer receive a touch only on an identifier or on a line with threads,
+    /// Lets the tap recognizer receive a touch only on an identifier or on a line with comments,
     /// so a notice's button handles its own taps.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         let point = touch.location(in: collectionView)
-        return threads(at: point) != nil || identifier(at: point) != nil
+        return commentedLine(at: point) != nil || identifier(at: point) != nil
+    }
+
+    // MARK: Comments
+
+    /// Starts a comment on the pressed line when the finger lifts. A drag before the finger lifts
+    /// extends the comment over the lines up to the finger, as a drag in the Mac's gutter does.
+    @objc private func pressed(_ recognizer: UILongPressGestureRecognizer) {
+        guard let review else { return }
+        let pressed = line(at: recognizer.location(in: collectionView))
+        switch recognizer.state {
+        case .began:
+            guard let pressed else { return }
+            review.beginDrag(file: pressed.file, line: pressed.line)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .changed:
+            if let pressed { review.drag(over: [pressed.line]) }
+        case .ended:
+            review.endDrag(extendsSelection: false)
+        default:
+            review.cancelDrag()
+        }
     }
 }
 
@@ -343,6 +376,10 @@ private final class LineRowCell: UICollectionViewCell {
     private var hasNewComments = false
     /// The identifier to mark, as UTF-16 offsets in the line's text.
     private var mark: Range<Int>?
+    /// Whether the line is in the range that the user is selecting or commenting on.
+    private var isInSelection = false
+    /// Starts a comment on the line. VoiceOver offers it as an action, because a long press is slow with VoiceOver on.
+    var startComment: () -> Void = {}
     /// The line numbers and code, ready to draw. Built on the first draw and after the appearance changes.
     private var texts: [LineText?]?
 
@@ -370,10 +407,11 @@ private final class LineRowCell: UICollectionViewCell {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func show(
-        _ row: DiffRow, path: String, digits: Int, metrics: DiffMetrics, badge: LineBadge?, hasNewComments: Bool, mark: Range<Int>?
+        _ row: DiffRow, path: String, digits: Int, metrics: DiffMetrics, badge: LineBadge?, hasNewComments: Bool, mark: Range<Int>?,
+        isInSelection: Bool
     ) {
         guard row != self.row || path != self.path || digits != self.digits || metrics != self.metrics || badge != self.badge
-            || hasNewComments != self.hasNewComments || mark != self.mark
+            || hasNewComments != self.hasNewComments || mark != self.mark || isInSelection != self.isInSelection
         else { return }
         self.row = row
         self.path = path
@@ -382,6 +420,7 @@ private final class LineRowCell: UICollectionViewCell {
         self.metrics = metrics
         self.badge = badge
         self.hasNewComments = hasNewComments
+        self.isInSelection = isInSelection
         texts = nil
         setNeedsDisplay()
 
@@ -431,11 +470,16 @@ private final class LineRowCell: UICollectionViewCell {
         set { super.accessibilityActivationPoint = newValue }
     }
 
-    /// One action for each identifier of the line, so VoiceOver can look up a definition.
+    /// An action that starts a comment on the line, and one action for each identifier of the
+    /// line, so VoiceOver can look up a definition.
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {
             var seen: Set<String> = []
-            return identifiers.filter { seen.insert($0.name).inserted }.map { identifier in
+            let addComment = UIAccessibilityCustomAction(name: "Add Comment") { [weak self] _ in
+                self?.startComment()
+                return true
+            }
+            return [addComment] + identifiers.filter { seen.insert($0.name).inserted }.map { identifier in
                 UIAccessibilityCustomAction(name: "Go to Definition of \(identifier.name)") { [weak self] _ in
                     self?.lookUp?(identifier)
                     return true
@@ -455,6 +499,10 @@ private final class LineRowCell: UICollectionViewCell {
         let isDark = traitCollection.userInterfaceStyle == .dark
 
         LineRowPainter.drawTints(of: row, sides: sides, height: bounds.height)
+        // The lines of the comment being written have the accent color over their line numbers, as on the Mac.
+        if isInSelection, let side = sides.first {
+            LineRowPainter.fill(.tintColor.withAlphaComponent(0.25), CGRect(x: side.x, y: 0, width: side.gutterWidth, height: bounds.height))
+        }
         for (index, side) in sides.enumerated() {
             guard let cell = side.cell, let text = texts[index] else { continue }
             if let mark {

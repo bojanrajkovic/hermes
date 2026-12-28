@@ -20,16 +20,6 @@ enum ReviewMetrics {
     static let attachmentMaxWidth: CGFloat = 780
 }
 
-/// "line 25", "old line 12", or "lines 94 to 96".
-func lineRangeLabel(_ anchor: CommentAnchor) -> String {
-    func name(_ position: DiffPosition) -> String { position.side == .left ? "old line \(position.line)" : "line \(position.line)" }
-    guard let start = anchor.start else { return name(anchor.end) }
-    if start.side == anchor.end.side {
-        return "\(start.side == .left ? "old lines" : "lines") \(start.line) to \(anchor.end.line)"
-    }
-    return "\(name(start)) to \(name(anchor.end))"
-}
-
 extension View {
     fileprivate func card() -> some View {
         background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: ReviewMetrics.cardCornerRadius))

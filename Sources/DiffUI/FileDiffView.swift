@@ -5,19 +5,17 @@ import HermesUI
 import SwiftUI
 
 /// The diff of the file that is open in `files`, in the unified layout. A line that has
-/// review threads shows a badge with their count, and a tap on the line shows the threads.
-/// A tap on an identifier looks up its definition, which `DefinitionSheet` shows.
+/// comments shows a badge with their count, and a tap on the line shows them in a sheet. A long
+/// press on a line starts a comment. A tap on an identifier looks up its definition, which
+/// `DefinitionSheet` shows. The button in the navigation bar marks the file as viewed.
 public struct FileDiffView: View {
     private let files: ChangedFiles
-    private let showThreads: ([ReviewThread]) -> Void
     /// The code font follows the system's text size. Reading the size here makes SwiftUI rebuild
     /// the diff when the size changes.
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// - Parameter showThreads: Called with a line's threads when the user taps a line that has any.
-    public init(files: ChangedFiles, showThreads: @escaping ([ReviewThread]) -> Void) {
+    public init(files: ChangedFiles) {
         self.files = files
-        self.showThreads = showThreads
     }
 
     public var body: some View {
@@ -42,13 +40,15 @@ public struct FileDiffView: View {
 
     private func diff(of file: FileModel) -> some View {
         let model = files.model
-        let layout = model.review?.layout
+        let review = model.review
+        let layout = review?.layout
         _ = typeSize
         let content = DiffCollectionContent(
             path: file.diff.path, rows: file.rows, digits: file.gutterDigits, metrics: DiffMetrics(),
-            items: layout?.lines[file.id] ?? [:], badges: layout?.badges(writing: nil)[file.id] ?? [:],
+            items: layout?.lines[file.id] ?? [:], badges: layout?.badges(writing: review?.writingLine)[file.id] ?? [:],
             newLines: layout?.lines(in: file.id, withCommentWhere: files.isNew) ?? [], mark: files.mark,
-            hasSheet: files.showsDefinition
+            hasSheet: files.showsDefinition,
+            selection: review?.selection.flatMap { $0.file == file.id ? $0.lines : nil } ?? []
         )
         let path = nameAndDirectory(of: file.diff.path)
         let position = (model.files.firstIndex { $0 === file } ?? 0) + 1
@@ -56,7 +56,7 @@ public struct FileDiffView: View {
 
         return DiffCollectionView(
             content: content, firstRow: files.topRows[file.id], topRowChanged: { [files] in files.topRows[file.id] = $0 },
-            loadLargeDiff: { model.showLargeDiff(file) }, showThreads: showThreads,
+            loadLargeDiff: { model.showLargeDiff(file) }, review: review,
             lookUp: { [files] name, mark in files.lookUp(name, at: mark, in: file.diff.path) }
         )
         // The rows scroll under the navigation bar and the tab bar. UIKit insets the collection view's content for both bars.
@@ -66,6 +66,11 @@ public struct FileDiffView: View {
         .id("\(files.revealCount) \(file.id)")
         .navigationTitle(path.name)
         .navigationSubtitle(path.directory.map { "\($0) · \(summary)" } ?? summary)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { ViewedButton(file: file, model: model) }
+        }
+        .viewedError(of: model)
+        .lineComments(of: file, in: files)
     }
 }
 #endif
