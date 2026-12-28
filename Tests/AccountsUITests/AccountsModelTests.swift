@@ -1,5 +1,6 @@
 import Foundation
 import GitHubKit
+import os
 import Testing
 import TestSupport
 @testable import AccountsUI
@@ -11,7 +12,37 @@ private struct UnreadableStorage: SignInStorage {
     func remove(login: String) {}
 }
 
-@MainActor struct AccountsModelTests {
+/// Stubs GitHub's responses to a device sign-in, as if the user has already approved the code.
+/// The first profile request returns `firstProfileStatus`, and later ones return 200.
+private final class SignInProtocol: URLProtocol {
+    static let state = OSAllocatedUnfairLock(initialState: (firstProfileStatus: 200, paths: [String]()))
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let path = request.url!.path
+        let status = Self.state.withLock { state in
+            defer { state.paths.append(path) }
+            return path == "/user" && !state.paths.contains(path) ? state.firstProfileStatus : 200
+        }
+        let body = switch path {
+        case "/login/device/code":
+            #"{"device_code": "d", "user_code": "WDJB-MJHT", "verification_uri": "https://github.com/login/device", "expires_in": 900, "interval": 0}"#
+        case "/login/oauth/access_token":
+            #"{"access_token": "a", "expires_in": 28800, "refresh_token": "r", "refresh_token_expires_in": 15897600}"#
+        default:
+            #"{"login": "octocat", "name": null, "avatar_url": "https://example.com/octocat.png", "html_url": "https://github.com/octocat"}"#
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@Suite(.serialized) @MainActor struct AccountsModelTests {
     /// A `UserDefaults` suite that only this test uses.
     private let defaults = UserDefaults(suiteName: "AccountsModelTests-\(UUID().uuidString)")!
 
@@ -81,5 +112,32 @@ private struct UnreadableStorage: SignInStorage {
 
         #expect(model.signIns.map(\.login) == ["octocat"])
         #expect(model.currentLogin == "octocat")
+    }
+
+    /// Try Again requests another code only after GitHub rejects the approved tokens.
+    @Test(arguments: [(500, 1), (401, 2)])
+    func tryAgainAfterAFailedProfileRequest(status: Int, codeRequests: Int) async throws {
+        SignInProtocol.state.withLock { $0 = (status, []) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SignInProtocol.self]
+        let model = AccountsModel(storage: MemoryStorage(), session: URLSession(configuration: configuration), defaults: defaults)
+        func finishAttempt() async throws {
+            for _ in 0..<2000 {
+                switch model.attempt {
+                case nil, .failed: return
+                default: try await Task.sleep(for: .milliseconds(1))
+                }
+            }
+        }
+
+        model.startSignIn()
+        try await finishAttempt()
+        guard case .failed = model.attempt else { Issue.record("The profile request should fail."); return }
+
+        model.startSignIn()
+        try await finishAttempt()
+
+        #expect(model.currentLogin == "octocat")
+        #expect(SignInProtocol.state.withLock(\.paths).count { $0 == "/login/device/code" } == codeRequests)
     }
 }

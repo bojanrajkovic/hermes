@@ -315,6 +315,12 @@ each poll:
 | Any other error | Stops with GitHub's description of it. |
 | A failed poll | Polls again until the code expires. A poll fails when the network is down or GitHub returns an HTTP error. iOS suspends the app while the user approves in a browser, so a poll can fail then. |
 
+The Keychain stores a token pair under the user's login, so the app can't save
+the pair until the user's profile loads. When the profile request fails,
+`AccountsModel` keeps the pair in memory, and Try Again sends only the profile
+request. If GitHub rejected the access token with HTTP 401, or the user
+cancelled, the next sign-in requests a new code.
+
 ### Tokens
 
 The OAuth App issues tokens that expire. An access token lasts about eight

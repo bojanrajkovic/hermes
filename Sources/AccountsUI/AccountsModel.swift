@@ -12,7 +12,9 @@ public final class AccountsModel {
         case requestingCode
         /// The user has the code and hasn't approved it on GitHub yet.
         case waiting(DeviceCode)
-        /// The sign-in ended without a token. `message` says why.
+        /// The user approved the code, and the app is loading their profile.
+        case loadingProfile
+        /// The sign-in failed. `message` says why.
         case failed(message: String)
     }
 
@@ -37,6 +39,10 @@ public final class AccountsModel {
     private let session: URLSession
     private let defaults: UserDefaults
     private var signingIn: Task<Void, Never>?
+    /// The tokens that GitHub sent after the user approved a code. The model keeps them here until
+    /// the profile loads, because the Keychain stores tokens under the user's login, and the
+    /// profile contains the login.
+    private var approvedToken: UserToken?
     private static let currentLoginKey = "currentLogin"
     private static let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "sign-in")
 
@@ -57,24 +63,38 @@ public final class AccountsModel {
         }
     }
 
-    /// Starts a device sign-in. Cancels the sign-in in progress, if there is one.
+    /// Starts a device sign-in. Cancels the sign-in in progress, if there is one. If the
+    /// last attempt failed after the user approved the code, reuses that attempt's tokens and sends
+    /// only the profile request.
     public func startSignIn() {
         signingIn?.cancel()
-        attempt = .requestingCode
+        attempt = approvedToken == nil ? .requestingCode : .loadingProfile
         signingIn = Task {
             do {
-                let code = try await DeviceSignIn.requestCode(session: session)
-                try Task.checkCancellation()
-                attempt = .waiting(code)
-                let token = try await DeviceSignIn.token(for: code, session: session)
+                let token: UserToken
+                if let approvedToken {
+                    token = approvedToken
+                } else {
+                    let code = try await DeviceSignIn.requestCode(session: session)
+                    try Task.checkCancellation()
+                    attempt = .waiting(code)
+                    token = try await DeviceSignIn.token(for: code, session: session)
+                    try Task.checkCancellation()
+                    approvedToken = token
+                    attempt = .loadingProfile
+                }
                 let signIn = try await DeviceSignIn.signIn(with: token, session: session)
                 try await tokens.add(signIn)
+                approvedToken = nil
 
                 reload(showing: signIn.login)
                 // After a cancel, `cancelSignIn()` or a newer `startSignIn()` has already set `attempt`.
                 if !Task.isCancelled { attempt = nil }
             } catch {
-                if !Task.isCancelled { attempt = .failed(message: Self.message(for: error)) }
+                guard !Task.isCancelled else { return }
+                // GitHub rejected the approved tokens, so the next attempt needs a new code.
+                if case GitHubError.http(status: 401, _) = error { approvedToken = nil }
+                attempt = .failed(message: Self.message(for: error))
             }
         }
     }
@@ -82,6 +102,7 @@ public final class AccountsModel {
     /// Cancels the sign-in in progress, which closes the sign-in sheet.
     public func cancelSignIn() {
         signingIn?.cancel()
+        approvedToken = nil
         attempt = nil
     }
 
@@ -130,8 +151,6 @@ public final class AccountsModel {
             "The code expired before you entered it on GitHub."
         case DeviceSignInError.denied:
             "You cancelled the sign-in on GitHub."
-        case DeviceSignInError.rejected(_, let description):
-            description
         default:
             describe(error)
         }
