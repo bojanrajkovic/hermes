@@ -427,6 +427,16 @@ final class DiffModel {
         startBackgroundWork()
     }
 
+    #if DEBUG
+    /// Shows `text` in place of a load from GitHub, with the viewed files and review threads
+    /// that the store holds. The iOS app's demo mode calls it, because GitHub rejects the
+    /// demo users' tokens.
+    func showInvented(text: String) async {
+        await show(text: text, viewedPaths: storedViewedPaths)
+        review?.show(diff: diff, head: head)
+    }
+    #endif
+
     /// Shows a parsed diff. Files that are unchanged keep their model and everything in it.
     private func apply(_ diff: Diff) {
         let existing = Dictionary(files.map { ($0.id, $0) }) { first, _ in first }
