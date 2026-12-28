@@ -254,7 +254,8 @@ extension Demo {
                 assignees: [assignee],
                 linked: [
                     LinkedPullRequest(
-                        number: 236, title: "Reload review threads when a delivery names them", state: .open, headRefName: "branch-236"
+                        repository: repository, number: 236, title: "Reload review threads when a delivery names them", state: .open,
+                        headRefName: "branch-236"
                     ),
                 ]
             ),

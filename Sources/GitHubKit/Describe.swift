@@ -19,6 +19,8 @@ public func describe(_ error: any Error) -> String {
         "The GitHub CLI (gh) is not logged in."
     case GitHubError.signedOut:
         "You are signed out of GitHub. Sign in again."
+    case DeviceSignInError.rejected(_, let description):
+        description
     default:
         error.localizedDescription
     }

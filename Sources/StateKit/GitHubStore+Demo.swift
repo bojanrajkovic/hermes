@@ -21,6 +21,7 @@ extension GitHubStore {
         lists.repositories = repositories.map(\.ref)
         lists.signals.mentions = mentions
         lists.hasLoaded = true
+        lists.lastRefresh = .now
         accounts[login] = lists
     }
 

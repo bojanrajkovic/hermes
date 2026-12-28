@@ -67,6 +67,14 @@ struct DeviceSignInDecisionTests {
         #expect(step(after: nil, at: now.addingTimeInterval(900)) == .failed(.codeExpired))
     }
 
+    @Test func aRefreshSignsTheUserOutOnlyWhenGitHubRejectsTheRefreshToken() {
+        #expect(DeviceSignIn.step(afterRefresh: .token(token())) == .save(token()))
+        #expect(DeviceSignIn.step(afterRefresh: error("bad_refresh_token")) == .signOut)
+        for code in ["incorrect_client_credentials", "unverified_user_email", "slow_down", "an_unknown_error"] {
+            #expect(DeviceSignIn.step(afterRefresh: error(code)) == .keep(.rejected(code: code, description: "About \(code).")))
+        }
+    }
+
     @Test func aTokenIsUsableUntilFiveMinutesBeforeItExpires() {
         let token = token()
         #expect(token.freshness(now: now.addingTimeInterval(28800 - 301)) == .usable)
@@ -238,6 +246,18 @@ extension ClientTests {
 
         await #expect(throws: GitHubError.http(status: 502, message: "")) { try await store.accessToken(for: "octocat") }
         #expect(storage.all().map(\.token.refreshToken) == ["refresh-octocat"])
+    }
+
+    @Test func theNextRequestRetriesARefreshThatFailedWithAnErrorOtherThanBadRefreshToken() async throws {
+        let answers = OSAllocatedUnfairLock(initialState: [errorJSON("unverified_user_email"), tokenJSON()])
+        let (store, storage) = tokenStore(
+            [signIn("octocat", expiresIn: 60, now: now)], session: stub { _ in .init(body: answers.withLock { $0.removeFirst() }) }
+        )
+
+        await #expect(throws: DeviceSignInError.self) { try await store.accessToken(for: "octocat") }
+        #expect(storage.all().map(\.token.refreshToken) == ["refresh-octocat"])
+
+        #expect(try await store.accessToken(for: "octocat") == "access-new")
     }
 
     @Test func anExpiredRefreshTokenSignsTheUserOutWithoutARequest() async throws {

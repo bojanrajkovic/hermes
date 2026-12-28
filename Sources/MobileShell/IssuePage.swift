@@ -141,11 +141,10 @@ struct IssuePage: View {
     /// Lists the pull requests that close the issue, one per row. A tap on a row opens the pull request in the app.
     private func linkedPullRequests(_ pullRequests: [LinkedPullRequest]) -> some View {
         VStack(spacing: 0) {
-            ForEach(pullRequests, id: \.number) { linked in
-                if linked.number != pullRequests.first?.number { Divider().padding(.leading, Theme.cardPadding) }
+            ForEach(pullRequests, id: \.key) { linked in
+                if linked.key != pullRequests.first?.key { Divider().padding(.leading, Theme.cardPadding) }
                 Button {
-                    // `LinkedPullRequest` stores only the number, so the link uses the issue's repository.
-                    openURL(ItemKey(repository: key.repository, number: linked.number).appURL)
+                    openURL(linked.key.appURL)
                 } label: {
                     HStack(spacing: Theme.rowGlyphSpacing) {
                         Image(systemName: linked.state.symbol)

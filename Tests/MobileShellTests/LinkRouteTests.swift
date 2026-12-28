@@ -6,8 +6,8 @@ import Testing
 @Suite struct LinkRouteTests {
     private let app = RepositoryRef(owner: "octo", name: "app")
 
-    private func route(_ string: String, open: ItemKey? = nil, listed: Bool = true) -> LinkRoute {
-        LinkRoute(url: URL(string: string)!, open: open) { _ in listed }
+    private func route(_ string: String, open: ItemKey? = nil, listed: Bool = true, loaded: Bool = true) -> LinkRoute {
+        LinkRoute(url: URL(string: string)!, open: open, repositories: listed ? [app] : [], hasLoadedLists: loaded)
     }
 
     @Test func aPullRequestLinkOpensThePageAndIgnoresTheCommentOrFile() {
@@ -36,6 +36,12 @@ import Testing
     @Test func aHermesRepositoryLinkOpensAListedRepository() {
         #expect(route("hermes://octo/app") == .repository(app))
         #expect(route("hermes://octo/app", listed: false) == .browser(URL(string: "https://github.com/octo/app")!))
+    }
+
+    @Test func aRepositoryLinkWaitsUntilTheListsLoadUnlessTheRepositoryIsAlreadyListed() {
+        #expect(route("hermes://octo/app", listed: false, loaded: false) == .waitForLists)
+        #expect(route("hermes://octo/app", listed: true, loaded: false) == .repository(app))
+        #expect(route("hermes://octo/app/pull/12", listed: false, loaded: false) == .item(ItemKey(repository: app, number: 12)))
     }
 
     @Test func otherWebLinksOpenInTheBrowser() {

@@ -315,6 +315,12 @@ each poll:
 | Any other error | Stops with GitHub's description of it. |
 | A failed poll | Polls again until the code expires. A poll fails when the network is down or GitHub returns an HTTP error. iOS suspends the app while the user approves in a browser, so a poll can fail then. |
 
+The Keychain stores a token pair under the user's login, so the app can't save
+the pair until the user's profile loads. When the profile request fails,
+`AccountsModel` keeps the pair in memory, and Try Again sends only the profile
+request. If GitHub rejected the access token with HTTP 401, or the user
+cancelled, the next sign-in requests a new code.
+
 ### Tokens
 
 The OAuth App issues tokens that expire. An access token lasts about eight
@@ -339,9 +345,9 @@ stateDiagram-v2
     Usable --> NeedsRefresh: five minutes before the access token expires
     Usable --> NeedsRefresh: GitHub rejects the access token with HTTP 401
     NeedsRefresh --> Usable: GitHub sends a new pair, and the store saves it
-    NeedsRefresh --> NeedsRefresh: the refresh request fails
-    NeedsRefresh --> SignedOut: GitHub rejects the refresh token
+    NeedsRefresh --> SignedOut: GitHub returns bad_refresh_token
     NeedsRefresh --> SignedOut: the refresh token has expired
+    NeedsRefresh --> NeedsRefresh: the refresh fails for any other reason
     Usable --> SignedOut: the user signs out
     SignedOut --> [*]
 ```
@@ -352,8 +358,9 @@ stateDiagram-v2
   that arrive during a refresh wait for its result, so each user has one
   refresh running at most. GitHub refreshes a token from device sign-in
   without a client secret.
-- **Signed out.** GitHub returned an OAuth error for the refresh, or the
-  refresh token's expiry time passed. The store deletes the Keychain item,
+- **Signed out.** The refresh token's expiry time passed, or GitHub returned
+  `bad_refresh_token` for the refresh. GitHub returns that error when the
+  refresh token is invalid or expired. The store deletes the Keychain item,
   reports the login on its `signOuts` stream, and throws
   `GitHubError.signedOut`.
 
@@ -362,9 +369,12 @@ GitHub's settings. The request fails, and the client has the store refresh
 that user's tokens. GitHub rejects the refresh token of a revoked sign-in too,
 so the store signs the user out.
 
-When a refresh request fails, the store keeps the sign-in and throws the
-network error. If GitHub accepted the refresh token but its response was lost,
-GitHub rejects the next refresh, and the user has to sign in again.
+When a refresh fails with a network error, an HTTP error, or any OAuth error
+other than `bad_refresh_token`, the store keeps the sign-in and throws the
+error. The next request tries the refresh again. If GitHub accepted the refresh
+token but its response was lost, GitHub rejects the next refresh, and the user
+has to sign in again. `DeviceSignIn.step(afterRefresh:)` decides which OAuth
+errors sign the user out.
 
 ### Accounts
 
@@ -517,7 +527,8 @@ lists, the store also reloads the issue lists that it has loaded.
   pull request page. The page loads them when it opens, and again when the
   issue's update time changes. GitHub returns the first 100 comments.
 - **Linked Pull Requests** lists the pull requests that close the issue. A tap
-  opens the pull request in the app.
+  opens the pull request in the app. A linked pull request can be in another
+  repository, so `LinkedPullRequest` stores its repository too.
 
 A pull down reloads the issue, its description, and its comments.
 
@@ -1090,8 +1101,8 @@ user taps in a comment, because it sets the `openURL` action.
 |------|-------------------|
 | A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. The app ignores the link's comment, file, or line. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
 | A github.com link to the pull request or issue on screen | Opens in the browser, because it points to something the page doesn't show, such as a comment or a commit. |
-| A stack | Shows the stack's bottom pull request. |
-| `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. The app follows the link after the lists have loaded. |
+| A stack | Shows [the stack page](#the-stack-page). Back returns to the page of the stack's bottom pull request. |
+| `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. If the repository isn't in the lists yet, the app follows the link after the lists finish loading. |
 | A github.com repository page, or any other web page | Opens in the browser. The app can't tell a repository from a page such as `/settings/tokens`, because both paths have two parts. |
 | Any other `hermes://` link | Shows an alert. |
 
@@ -1122,9 +1133,18 @@ isn't a pull request, issue, stack, or repository on github.com, and when it
 can't open the app. It reads only the shared link, so it runs without an App
 Group or Keychain access.
 
-iOS has no supported way for a share extension to open its app.
-`NSExtensionContext.open(_:)` returns false in a share extension. The
-extension's `openInHermes(_:)` instead walks up the responder chain to the
-`UIApplication` that hosts the extension and calls `open(_:)` on it. Apple
-doesn't document this, so check that it still works on each new version of
-iOS.
+The extension's `openInHermes(_:)` first calls `NSExtensionContext.open(_:)`.
+Apple's documentation says that each kind of extension decides whether to
+allow the call. For iOS, the documentation lists only Today widgets and
+iMessage apps as supporting the call. When the call returns false,
+`openInHermes(_:)` walks up the responder chain to the `UIApplication` that
+hosts the extension and calls `open(_:)` on it. Apple doesn't document opening
+an app through the responder chain, so check that it still works on each new
+version of iOS.
+
+iOS presents every share extension in a sheet, and this extension has nothing
+to show in it. The view controller sets the sheet's height to zero when its
+view loads, and reads the link in `viewIsAppearing`, before the sheet finishes
+appearing. iOS can show the sheet before it has started the extension. A blank
+sheet then stays on the screen until the view loads. The alert needs the sheet,
+so the view controller restores the sheet's height before it shows the alert.

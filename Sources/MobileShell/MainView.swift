@@ -20,7 +20,8 @@ enum AppTab: Hashable {
 struct MainView: View {
     private let accounts: AccountsModel
     @Bindable private var user: UserModel
-    /// A link that another app asked Hermes to open. The view follows it, then clears it.
+    /// A link that the view hasn't followed yet. It comes from another app, or from a tap in
+    /// Hermes before the lists loaded.
     @Binding private var link: URL?
     @State private var tab: AppTab
     /// The navigation path of the Repositories tab. It is empty while the tab shows its list of
@@ -90,7 +91,8 @@ struct MainView: View {
             return .handled
         })
         .onChange(of: link, initial: true) { followIncomingLink() }
-        .onChange(of: store.lists(of: user.owner).hasLoaded) { followIncomingLink() }
+        // Observes `lastRefresh` because `hasLoaded` becomes true before the repositories load.
+        .onChange(of: store.lists(of: user.owner).lastRefresh) { followIncomingLink() }
         // A change of owner rebuilds the tabs. The Repositories tab's path is stored outside the
         // tabs, so `onChange` empties it.
         .onChange(of: user.owner) { repositoryPath = [] }
@@ -147,9 +149,6 @@ struct MainView: View {
     /// Follows the link that another app opened, then clears it.
     private func followIncomingLink() {
         guard let url = link else { return }
-        // The app follows a repository link after the lists load, because the lists determine
-        // whether the Repositories tab shows the repository.
-        if case .repository = DeepLink(url: url), !store.lists(of: user.owner).hasLoaded { return }
         link = nil
         follow(url)
     }
@@ -157,7 +156,8 @@ struct MainView: View {
     /// Opens the target of `url` in the app, on the tab and page that show it, or in the browser
     /// when the app can't show it.
     private func follow(_ url: URL) {
-        switch LinkRoute(url: url, open: user.open[tab], lists: { store.lists(of: user.owner).repositories.contains($0) }) {
+        let lists = store.lists(of: user.owner)
+        switch LinkRoute(url: url, open: user.open[tab], repositories: lists.repositories, hasLoadedLists: lists.lastRefresh != nil) {
         case .item(let key):
             if store.pullRequest(key) == nil, store.issue(key) == nil { Task { await resolve(key) } } else { show(key) }
         case .repository(let repository):
@@ -165,6 +165,8 @@ struct MainView: View {
             // Closes the item that the tab had open, so the repository's list shows.
             user.open[.repositories] = nil
             repositoryPath = [repository]
+        case .waitForLists:
+            link = url
         case .stack(let repository, let number):
             Task { await showStack(number, in: repository) }
         case .browser(let page):
@@ -202,7 +204,7 @@ struct MainView: View {
         }
     }
 
-    /// Opens the bottom pull request of a stack.
+    /// Opens the page of a stack's bottom pull request, then opens the stack's page on top of it.
     private func showStack(_ number: Int, in repository: RepositoryRef) async {
         do {
             guard let bottom = try await store.client.stackPullRequests(repository: repository, number: number).first else {
@@ -212,6 +214,13 @@ struct MainView: View {
             // A stack's bottom pull request is often merged, so the store may not have it.
             let key = ItemKey(repository: repository, number: bottom)
             if store.pullRequest(key) == nil { await resolve(key) } else { show(key) }
+
+            // Continues only if the bottom pull request opened, because `resolve` can fail. Compares numbers
+            // instead of keys, because `resolve` can open a key in a different letter case.
+            guard let opened = user.open[tab], opened.number == bottom, store.pullRequest(opened)?.stack?.stackNumber == number
+            else { return }
+            user.files[tab] = nil
+            user.linkedStack = opened
         } catch {
             linkError = "Couldn't open stack \(number) in \(repository): \(describe(error))"
         }

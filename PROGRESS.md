@@ -70,7 +70,7 @@ What is built and works, and what is known not to work or is unverified.
   draft, a Ready for Review button replaces the Merge menu. The button marks
   each of those drafts ready for review.
 - An issue pane shows the description, comments, assignees, labels, and the
-  pull requests that close it.
+  pull requests that close it, including ones in other repositories.
 
 **Diff viewer**
 
@@ -203,7 +203,10 @@ What is built and works, and what is known not to work or is unverified.
   the Keychain. More than one user can be signed in. An account menu switches
   between users, adds a user, and signs the current user out.
 - The app refreshes a user's access token before it expires, and signs the
-  user out when GitHub rejects the refresh token.
+  user out when GitHub rejects the refresh token. After any other failure, it
+  keeps the tokens and tries again on the next request.
+- If the profile request fails after the user approves a code, Try Again sends
+  only that request.
 - After sign-in the app shows the Inbox, Repositories, and Search tabs. The
   Inbox lists an owner's open pull requests under the Mac's Inbox filters, and
   Needs You is selected at launch. The Repositories tab lists the repositories
@@ -269,7 +272,8 @@ What is built and works, and what is known not to work or is unverified.
   [plans/ios.md](plans/ios.md#file-contents).
 - The app opens `hermes://` links, and a link in a comment that points to a
   pull request or an issue. "Open in Hermes" in the share sheet opens a
-  github.com link in the app. See [plans/ios.md](plans/ios.md#links).
+  github.com link in the app. A stack link opens the stack page. See
+  [plans/ios.md](plans/ios.md#links).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.
 
@@ -353,11 +357,12 @@ What is built and works, and what is known not to work or is unverified.
   checked with invented data. A debug build also loaded a pull request's
   header, description, comments, and checks from GitHub using `HERMES_TOKEN`.
   Nobody has loaded review threads from GitHub, or watched the page poll.
-- **A link to a stack on iOS.** The app loads the stack from GitHub first, so
-  the link can't be checked with invented data. A pull request link, a
-  repository link, a link in a comment, and the share extension were checked
-  in the simulator. A Search row that loads an item from GitHub by number
-  was also checked there.
+- **Links on a device.** In the simulator, the app opened a pull request link,
+  a link in a comment, and a Search row that loads an item from GitHub by
+  number. With an empty cache, it also opened a repository link and a stack
+  link that arrived at launch. Nobody has opened a link on a phone or an iPad.
+  Nobody has tapped a linked pull request that is in another repository, on a
+  device or in the simulator.
 - **Go to Definition on a device, and on cellular data.** In the simulator, a
   debug build downloaded a public repository's archive, found a definition
   outside the changed files, and listed references. The simulator's network
@@ -372,8 +377,12 @@ What is built and works, and what is known not to work or is unverified.
   Markdown file. It read them once from the downloaded repository and once
   from GitHub, one file at a time. Nobody has tapped the comment badge of
   a real review thread on a rendered page.
-- **The share extension on a device.** It was checked in the simulator. It
-  opens the app in a way that Apple doesn't document.
+- **The share extension on a device.** The extension calls
+  `NSExtensionContext.open` first. In the simulator, that call doesn't open the
+  app, so the extension opens the app through the responder chain. Apple doesn't
+  document that method. Nobody has checked which of the two opens the app on a
+  phone. In the simulator, a blank sheet shows until the extension's view
+  loads. Nobody has checked how long it shows on a phone.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
   the device from the command line. The screens were checked on its folded
   display and on an iPad.

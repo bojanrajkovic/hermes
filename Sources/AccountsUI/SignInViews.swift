@@ -60,6 +60,8 @@ struct SignInView: View {
                     ProgressView("Asking GitHub for a code…")
                 case .waiting(let code):
                     DeviceCodeView(code: code)
+                case .loadingProfile:
+                    ProgressView("Loading your profile…")
                 case .failed(let message):
                     ContentUnavailableView {
                         Label("Couldn't Sign In", systemImage: "exclamationmark.triangle")

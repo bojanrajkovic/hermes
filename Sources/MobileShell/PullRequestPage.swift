@@ -33,6 +33,11 @@ struct PullRequestPage: View {
             if let pullRequest = store.pullRequest(key) { page(pullRequest) }
         }
         .showing(.pullRequest(key), in: store)
+        .onChange(of: files?.user.linkedStack, initial: true) { _, linked in
+            guard linked == key else { return }
+            pushed = .stack
+            files?.user.linkedStack = nil
+        }
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: areFilesPushed) {
             if let shown = files?.shown { FilesChangedPage(files: shown, store: store) }

@@ -120,8 +120,13 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         #expect(issue.url.absoluteString == "https://github.com/bojanrajkovic/airway/issues/6")
         #expect(issue.linkedPullRequests == [
             LinkedPullRequest(
-                number: 96, title: "feat(contract): define query results and the agent row cap",
-                state: .open, headRefName: "query-results"
+                repository: RepositoryRef(owner: "bojanrajkovic", name: "airway"), number: 96,
+                title: "feat(contract): define query results and the agent row cap", state: .open, headRefName: "query-results"
+            ),
+            // A pull request in another repository can have the same number.
+            LinkedPullRequest(
+                repository: RepositoryRef(owner: "octo", name: "tools"), number: 96, title: "Read the query contract",
+                state: .merged, headRefName: "contract"
             ),
         ])
     }
