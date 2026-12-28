@@ -167,7 +167,8 @@ public struct FinishReviewSheet: View {
                 Image(systemName: symbol).foregroundStyle(.tint).frame(width: Self.symbolWidth)
                 VStack(alignment: .leading, spacing: Theme.rowVerticalPadding) {
                     Text(title).foregroundStyle(.primary)
-                    Text(detail).font(Theme.Fonts.pageMeta).foregroundStyle(.secondary)
+                    // A form limits a button's label to one line, and the longest detail is wider than a folded phone.
+                    Text(detail).font(Theme.Fonts.pageMeta).foregroundStyle(.secondary).lineLimit(nil)
                 }
                 Spacer(minLength: 0)
                 if event == value { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
