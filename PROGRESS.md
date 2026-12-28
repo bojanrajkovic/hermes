@@ -377,8 +377,12 @@ What is built and works, and what is known not to work or is unverified.
   Markdown file. It read them once from the downloaded repository and once
   from GitHub, one file at a time. Nobody has tapped the comment badge of
   a real review thread on a rendered page.
-- **The share extension on a device.** It was checked in the simulator. It
-  opens the app in a way that Apple doesn't document.
+- **The share extension on a device.** The extension calls
+  `NSExtensionContext.open` first. In the simulator, that call doesn't open the
+  app, so the extension opens the app through the responder chain. Apple doesn't
+  document that method. Nobody has checked which of the two opens the app on a
+  phone. In the simulator, a blank sheet shows until the extension's view
+  loads. Nobody has checked how long it shows on a phone.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
   the device from the command line. The screens were checked on its folded
   display and on an iPad.

@@ -1133,9 +1133,18 @@ isn't a pull request, issue, stack, or repository on github.com, and when it
 can't open the app. It reads only the shared link, so it runs without an App
 Group or Keychain access.
 
-iOS has no supported way for a share extension to open its app.
-`NSExtensionContext.open(_:)` returns false in a share extension. The
-extension's `openInHermes(_:)` instead walks up the responder chain to the
-`UIApplication` that hosts the extension and calls `open(_:)` on it. Apple
-doesn't document this, so check that it still works on each new version of
-iOS.
+The extension's `openInHermes(_:)` first calls `NSExtensionContext.open(_:)`.
+Apple's documentation says that each kind of extension decides whether to
+allow the call. For iOS, the documentation lists only Today widgets and
+iMessage apps as supporting the call. When the call returns false,
+`openInHermes(_:)` walks up the responder chain to the `UIApplication` that
+hosts the extension and calls `open(_:)` on it. Apple doesn't document opening
+an app through the responder chain, so check that it still works on each new
+version of iOS.
+
+iOS presents every share extension in a sheet, and this extension has nothing
+to show in it. The view controller sets the sheet's height to zero when its
+view loads, and reads the link in `viewIsAppearing`, before the sheet finishes
+appearing. iOS can show the sheet before it has started the extension. A blank
+sheet then stays on the screen until the view loads. The alert needs the sheet,
+so the view controller restores the sheet's height before it shows the alert.
