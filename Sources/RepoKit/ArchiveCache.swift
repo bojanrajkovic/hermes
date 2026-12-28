@@ -41,7 +41,16 @@ public actor ArchiveCache {
     /// The progress of each commit that is downloading or unpacking, by the commit's directory.
     private nonisolated let progress = OSAllocatedUnfairLock(initialState: [URL: ArchiveProgress]())
     /// The commits that are downloading or unpacking, by the commit's directory.
-    private var running: [URL: Task<DirectoryTree, any Error>] = [:]
+    private var running: [URL: Running] = [:]
+
+    /// One commit's download and unpack.
+    private struct Running {
+        /// The key of the commit's repository.
+        let repository: String
+        let task: Task<DirectoryTree, any Error>
+        /// The numbers of the pull requests that need the commit.
+        var pullRequests: Set<Int>
+    }
 
     /// Downloads a repository's zip archive at a commit and returns the file's URL. It calls its
     /// last parameter as the download proceeds, with the bytes received so far and the archive's
@@ -82,15 +91,28 @@ public actor ArchiveCache {
     /// Returns a commit's files. It downloads and unpacks the commit's archive first, unless the
     /// cache already has the commit. Concurrent calls for one commit share one download. The
     /// download continues when the caller's task is cancelled, so the next call finds the commit.
+    /// Only `cancelDownloads(repo:pullRequestNumber:except:)` stops it.
     ///
+    /// - Parameter pullRequestNumber: The pull request that needs the commit.
     /// - Throws: One of these errors:
     ///   - The download's error.
     ///   - `ArchiveError.unsafeEntry` for an archive with an entry outside its folder.
     ///   - A file error when the archive can't be unpacked.
-    public func ensureCommit(repo: RepoID, oid: String) async throws -> DirectoryTree {
+    ///   - `CancellationError` when `cancelDownloads` stops the download.
+    public func ensureCommit(repo: RepoID, pullRequestNumber: Int, oid: String) async throws -> DirectoryTree {
         let directory = directory(repo: repo, oid: oid)
+        // A cancelled download and its replacement would unpack into the same directory, so wait for the cancelled one to stop.
+        while let current = running[directory], current.task.isCancelled {
+            _ = try? await current.task.value
+            // This call can resume before the call that started the task has removed it from `running`.
+            // Awaiting a finished task doesn't suspend, so without this removal the loop would never end.
+            if running[directory]?.task == current.task { running[directory] = nil }
+        }
         if let tree = tree(repo: repo, oid: oid) { return tree }
-        if let current = running[directory] { return try await current.value }
+        if let current = running[directory] {
+            running[directory]?.pullRequests.insert(pullRequestNumber)
+            return try await current.task.value
+        }
 
         let (download, progress) = (download, progress)
         let task = Task {
@@ -104,9 +126,23 @@ public actor ArchiveCache {
             }
             return Self.tree(in: directory)
         }
-        running[directory] = task
-        defer { running[directory] = nil }
+        running[directory] = Running(repository: repo.key, task: task, pullRequests: [pullRequestNumber])
+        // A call that waited for this task may have removed it and started the next one.
+        defer { if running[directory]?.task == task { running[directory] = nil } }
         return try await task.value
+    }
+
+    /// Stops the downloads of a pull request's earlier head commits, except for commits that
+    /// another pull request also needs.
+    ///
+    /// - Parameter oid: The pull request's current head commit, whose download continues.
+    public func cancelDownloads(repo: RepoID, pullRequestNumber: Int, except oid: String) {
+        let current = directory(repo: repo, oid: oid)
+        for (directory, download) in running where download.repository == repo.key && directory != current {
+            guard download.pullRequests.contains(pullRequestNumber) else { continue }
+            running[directory]?.pullRequests.remove(pullRequestNumber)
+            if download.pullRequests.count == 1 { download.task.cancel() }
+        }
     }
 
     /// Deletes the commits that were last used 7 or more days ago.
@@ -140,7 +176,7 @@ public actor ArchiveCache {
     /// Unpacks a zip archive's files into `directory` and writes the list of their paths there.
     ///
     /// The files unpack into a temporary directory that is renamed at the end, so `directory`
-    /// exists only when it has every file. If the unpack fails,
+    /// exists only when it has every file. If the unpack fails or its task is cancelled,
     /// `unpack` deletes the temporary directory.
     ///
     /// - Parameter progress: A closure that `unpack` calls before it unpacks each file. Its
@@ -160,6 +196,7 @@ public actor ArchiveCache {
         var paths: [String] = []
         var parents: Set<URL> = []
         for (index, entry) in entries.enumerated() {
+            try Task.checkCancellation()
             progress(index, entries.count)
             guard let path = try archiveEntryDestination(entry.path) else { continue }
             let file = unpacked.directory.appending(path: path)

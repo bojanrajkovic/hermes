@@ -936,9 +936,10 @@ Without the archive, a lookup reads each changed file through the diff's
 search of the `MemoryTree` can miss a definition, so the tree's `isPartial` is
 true. The sheet then says that the search covered only the changed files, and
 shows a Search Whole Repository button. The button downloads
-the archive on any network and runs the search again. One tap starts one
-download. The archive of a later head commit downloads when the network allows
-it, or when the user taps the button again.
+the archive on any network and runs the search again. If the pull request gets
+a new head commit during that download, the search waits for the new commit's
+archive instead. If the new head commit comes later, the app downloads its
+archive when the network allows it, or when the user taps the button again.
 
 ### The archive
 
@@ -1031,10 +1032,15 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
   commits each time the app becomes active. The cache doesn't limit the number
   of commits or their total size, so the app downloads each commit in a stack
   once as the user moves through it.
+- **One download for each commit.** Pull requests with the same head commit
+  share a download. When a pull request gets a new head commit,
+  `ChangedFiles` calls `cancelDownloads`, which stops the old commit's
+  download unless another pull request needs that commit. A download continues
+  when the user leaves the files, so the archive is ready when they return.
 - **A whole commit or none.** The files unpack into `<commit>.partial`, which
   is renamed when the last file and the list of paths are written. A directory
-  named for a commit always has every file. An unpack that fails
-  deletes its `.partial` directory.
+  named for a commit always has every file. An unpack that fails or is
+  cancelled deletes its `.partial` directory.
 - **Entries stay inside the directory.** `archiveEntryDestination` drops the
   archive's top directory from each entry's path. It rejects an absolute path
   and a path with a `..` component. A rejected entry fails the whole unpack.

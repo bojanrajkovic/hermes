@@ -369,10 +369,17 @@ public final class ChangedFiles {
         if let inventedFiles { return MemoryTree(files: shown.files.merging(inventedFiles) { _, invented in invented }) }
         #endif
         if wantsWholeRepository {
-            // One request starts one download. After a failure, and after a new head commit on
-            // cellular data, a lookup searches the changed files and offers the download again.
+            // A request for the whole repository applies to one search. If the download failed, or a
+            // new head commit's download has to wait for Wi-Fi, the next lookup searches the changed
+            // files and offers the download again.
             defer { wantsWholeRepository = false }
-            return try await wholeRepository()
+            let asked = head
+            do {
+                return try await wholeRepository()
+            } catch where asked != head && !Task.isCancelled {
+                // A new head commit stopped the download, so the search waits for the new commit's files.
+                return try await searchTree()
+            }
         }
         if let tree = archives.tree(repo: repository, oid: head) { return tree }
         // The user may have allowed cellular downloads since the network last changed.
@@ -383,14 +390,20 @@ public final class ChangedFiles {
 
     // MARK: Archive
 
-    /// Starts the download when the network changes and when the pull request gets a new head commit.
+    /// Starts the download when the network changes and when the pull request gets a new head
+    /// commit, and stops the downloads of the pull request's earlier head commits.
     private func followArchive() async {
         async let network: Void = followNetwork()
         let (store, key) = (store, pullRequest)
         for await head in Observations({ @MainActor in store.revisions[key]?.value.headOID }) {
-            guard let head, head != self.head else { continue }
+            guard let head else { continue }
+            let isNew = head != self.head
+            // Set `head` before the cancellation, so a download that stops here doesn't show as failed.
             self.head = head
-            // A running download is for the previous head commit.
+            // Cancel downloads for the first head commit too. A download continues after the user
+            // leaves the files, so an earlier commit's download may still be running.
+            await archives.cancelDownloads(repo: repository, pullRequestNumber: key.number, except: head)
+            guard isNew else { continue }
             archive = .waiting(.offline)
             downloadIfAllowed()
         }
@@ -443,12 +456,15 @@ public final class ChangedFiles {
         }
         defer { progress.cancel() }
         do {
-            let tree = try await archives.ensureCommit(repo: repository, oid: head)
+            let tree = try await archives.ensureCommit(repo: repository, pullRequestNumber: pullRequest.number, oid: head)
             if head == self.head { archive = .ready }
             return tree
         } catch {
-            log.error("couldn't get the archive of \(self.repository, privacy: .public) at \(head, privacy: .public): \(error, privacy: .public)")
-            if head == self.head { archive = .failed(DiffLoader.message(for: error)) }
+            // A new head commit cancels the old commit's download. Don't report that cancellation as a failure.
+            if head == self.head {
+                log.error("couldn't get the archive of \(self.repository, privacy: .public) at \(head, privacy: .public): \(error, privacy: .public)")
+                archive = .failed(DiffLoader.message(for: error))
+            }
             throw error
         }
     }

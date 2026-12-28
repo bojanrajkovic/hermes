@@ -261,7 +261,8 @@ What is built and works, and what is known not to work or is unverified.
   when the user turns on "Download Repositories on Cellular". Without the
   download, a lookup searches the pull request's changed files, and the sheet
   offers to download the repository. A bar under the diff's title shows the
-  download's progress. A commit's files expire 7 days after their
+  download's progress. When the pull request gets a new head commit, the app
+  stops downloading the old one. A commit's files expire 7 days after their
   last use. See
   [plans/ios.md](plans/ios.md#code-navigation).
 - A hunk's row in a diff has buttons that show the lines that the diff leaves
