@@ -97,8 +97,16 @@ func snapshot(
     @Test func missingRequiredCheck() async throws {
         let checks = [run("Quality Checks", workflow: "CI"), run("Review Dependencies", workflow: "Dependency Review")]
         let shown = checks + Check.missing(required: ["Quality Checks", "Validate PR Title"], from: checks)
-        try await snapshot("missing-list", size: CGSize(width: 300, height: 260)) {
+        let failed = CheckRun.Workflow(name: "PR Title Check", runID: 1)
+        try await snapshot("missing-list", size: CGSize(width: 300, height: 320)) {
             CheckListView(groups: CheckList.grouped(shown), selection: .constant(nil), rerun: { _ in })
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    FailedToStartRow(run: failed, repository: playground)
+                        .padding(.horizontal, Metrics.barHorizontalPadding)
+                        .padding(.vertical, Metrics.barVerticalPadding)
+                        .background(.bar)
+                        .overlay(alignment: .bottom) { Divider() }
+                }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     CheckListFooter(rollup: CheckList.rollup(shown), rerunFailed: nil, isRerunning: false) {}
                 }

@@ -200,6 +200,27 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         #expect(suites.compactMap(\.awaitingApproval) == [CheckRun.Workflow(name: "Lint", runID: 44_657_416_107)])
     }
 
+    /// `failedToStart` ignores a failed run when the same workflow has a later run, even an
+    /// unfinished one. The suites are deliberately out of order.
+    @Test func onlyAWorkflowsLatestRunCountsAsFailedToStart() throws {
+        func suite(_ workflow: String, run: Int, _ conclusion: String?) -> String {
+            let conclusion = conclusion.map { #""\#($0)""# } ?? "null"
+            return #"{"conclusion": \#(conclusion), "workflowRun": {"databaseId": \#(run), "workflow": {"name": "\#(workflow)"}}}"#
+        }
+        let json = [
+            suite("Title", run: 9, "STARTUP_FAILURE"), suite("Title", run: 3, "STARTUP_FAILURE"),
+            suite("Fixed", run: 5, "SUCCESS"), suite("Fixed", run: 4, "STARTUP_FAILURE"),
+            suite("Running", run: 6, "STARTUP_FAILURE"), suite("Running", run: 7, nil),
+            suite("Broke", run: 2, "SUCCESS"), suite("Broke", run: 8, "STARTUP_FAILURE"),
+            #"{"conclusion": "STARTUP_FAILURE", "workflowRun": null}"#,
+        ].joined(separator: ",")
+        let suites = try JSONDecoder().decode([ChecksField.Commit.Suite].self, from: Data("[\(json)]".utf8))
+
+        #expect(ChecksField.Commit.Suite.failedToStart(suites) == [
+            CheckRun.Workflow(name: "Broke", runID: 8), CheckRun.Workflow(name: "Title", runID: 9),
+        ])
+    }
+
     // No repository at hand reports legacy statuses, so this response is written by hand.
     @Test func statusContextsAndThirdPartyRunsDecode() throws {
         let json = """

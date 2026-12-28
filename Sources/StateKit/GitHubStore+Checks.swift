@@ -18,6 +18,8 @@ public struct CommitChecks: Sendable {
     public internal(set) var checks: [Check] = []
     /// Workflow runs that wait for a maintainer's approval before they run.
     public internal(set) var awaitingApproval: [CheckRun.Workflow] = []
+    /// Workflow runs that GitHub could not start.
+    public internal(set) var failedToStart: [CheckRun.Workflow] = []
     /// False until the first load succeeds.
     public internal(set) var isLoaded = false
     /// Why the first load failed. A failed refresh keeps the checks it had.
@@ -101,7 +103,10 @@ extension GitHubStore {
                 let loaded = try await client.checks(repository: commit.repository, commitOID: commit.oid)
                 guard load == checkLoads[commit] else { return }
                 guard checkWrites[commit, default: 0] == before else { continue }
-                checks[commit] = CommitChecks(checks: loaded.checks, awaitingApproval: loaded.awaitingApproval, isLoaded: true)
+                checks[commit] = CommitChecks(
+                    checks: loaded.checks, awaitingApproval: loaded.awaitingApproval, failedToStart: loaded.failedToStart,
+                    isLoaded: true
+                )
                 checksWaitUntil[commit] = nil
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {

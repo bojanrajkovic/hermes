@@ -123,10 +123,14 @@ public struct CommitCheckList: Sendable, Hashable {
     /// fork does when the repository requires approval for outside contributors. Such a run has
     /// no jobs yet, so it is not among `checks`, and a required check it would report stays missing.
     public let awaitingApproval: [CheckRun.Workflow]
+    /// GitHub Actions workflow runs that GitHub could not start, for example because the
+    /// workflow's file is invalid. Such a run has no jobs, so it is not among `checks` either.
+    public let failedToStart: [CheckRun.Workflow]
 
-    public init(checks: [Check], awaitingApproval: [CheckRun.Workflow]) {
+    public init(checks: [Check], awaitingApproval: [CheckRun.Workflow], failedToStart: [CheckRun.Workflow]) {
         self.checks = checks
         self.awaitingApproval = awaitingApproval
+        self.failedToStart = failedToStart
     }
 }
 
