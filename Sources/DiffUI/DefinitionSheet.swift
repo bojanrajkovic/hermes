@@ -5,11 +5,11 @@ import SwiftUI
 
 /// The sheet over the diff that shows where a tapped identifier is defined: its name, its
 /// kind and place, and the code around the defining line. Its buttons list the lines that
-/// use the name and show the definition in the diff. For a name with several definitions, the
-/// sheet shows a list to pick from.
+/// use the name, show the definition in the diff, and open the whole file at the definition.
+/// For a name with several definitions, the sheet shows a list to pick from.
 ///
-/// Until the app has the repository's archive, a search covers only the lines that the diff
-/// shows. The sheet then shows a note that the search covered only the diff's lines, and
+/// Until the app has the repository's archive, a search covers only the pull request's
+/// changed files. The sheet then shows a note that the search covered only those files, and
 /// offers to download the repository and search again.
 public struct DefinitionSheet: View {
     private let files: ChangedFiles
@@ -117,19 +117,25 @@ public struct DefinitionSheet: View {
         }
     }
 
+    /// The height of a button's title. With a regular button's padding, the button is as tall as a large one.
+    private static let buttonTitleHeight: CGFloat = 30
+
     private func actions(_ page: DefinitionModel.Page, _ definitions: DefinitionModel) -> some View {
         var isSearching = false
         var row: RowID?
+        var place: (path: String, line: Int)?
         switch page.phase {
         case .searching: isSearching = true
-        case .file(let path, let line, _): row = files.model.diffRow(path: path, line: line)
+        case .file(let path, let line, _):
+            row = files.model.diffRow(path: path, line: line)
+            place = (path, line)
         case .message, .choices, .references: break
         }
         return HStack(spacing: Theme.rowGlyphSpacing) {
             Button {
                 definitions.lookUp(.references, name: page.name, from: page.origin)
             } label: {
-                Text("References").frame(maxWidth: .infinity)
+                Text("References").frame(maxWidth: .infinity, minHeight: Self.buttonTitleHeight)
             }
             .disabled(isSearching)
             .accessibilityHint("Lists the lines that use \(page.name)")
@@ -137,18 +143,31 @@ public struct DefinitionSheet: View {
             Button {
                 if let row { files.showInDiff(row, name: page.name) }
             } label: {
-                Text("Show in Diff").frame(maxWidth: .infinity)
+                Text("Show in Diff").frame(maxWidth: .infinity, minHeight: Self.buttonTitleHeight)
             }
             // "Show in Diff" needs a line that the diff shows.
             .disabled(row == nil)
+
+            Button {
+                if let place { files.openFile(place.path, line: place.line) }
+            } label: {
+                Text("Open File").frame(maxWidth: .infinity, minHeight: Self.buttonTitleHeight)
+            }
+            .disabled(place == nil)
+            .accessibilityHint("Shows the whole file at this line")
         }
+        // Three buttons share a phone's width. A large button's padding leaves too little of
+        // it for a title, so the buttons are regular ones with a smaller font. For the largest
+        // text sizes, a title shrinks before it truncates.
+        .font(Theme.Fonts.rowSummary.weight(.medium))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .buttonStyle(.bordered)
-        .controlSize(.large)
         .padding()
     }
 }
 
-/// The note above the results of a search that covered only the diff's lines, with the
+/// The note above the results of a search that covered only the changed files, with the
 /// button that searches the whole repository.
 private struct PartialSearchNote: View {
     let archive: ArchiveStatus
@@ -156,7 +175,7 @@ private struct PartialSearchNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.readingHeadingSpacing) {
-            Text("Searched only the lines in this pull request's diff. \(reason)")
+            Text("Searched only this pull request's changed files. \(reason)")
                 .font(Theme.Fonts.pageMeta)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +286,6 @@ private struct CodeSnippet: View {
     let file: CodeFile
     /// The zero-based line to mark.
     let line: Int
-    @Environment(\.diffMetrics) private var metrics
 
     /// How many lines show before and after the marked line.
     private static let linesBefore = 2
@@ -281,23 +299,7 @@ private struct CodeSnippet: View {
         let digits = String((shown.last?.id ?? 0) + 1).count
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(shown) { row in
-                    let number = String(row.id + 1)
-                    let isMarked = row.id == line
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        // The arrow marks the line for readers who can't tell the tint apart.
-                        Text(verbatim: String(repeating: " ", count: max(digits - number.count, 0)) + number + (isMarked ? " ▸ " : "   "))
-                            .foregroundStyle(isMarked ? .primary : .secondary)
-                            .accessibilityLabel(isMarked ? "Line \(number), marked" : "Line \(number)")
-                        Text(row.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .font(metrics.font)
-                    .padding(.horizontal, DiffMetrics.gutterPadding)
-                    .padding(.vertical, DiffMetrics.rowPadding)
-                    .background(isMarked ? Color.accentColor.opacity(0.18) : .clear)
-                    .accessibilityElement(children: .combine)
-                }
+                ForEach(shown) { CodeLineRow(line: $0, digits: digits, isMarked: $0.id == line) }
             }
             .padding(.vertical, DiffMetrics.hunkPadding)
         }

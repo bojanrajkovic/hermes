@@ -114,7 +114,7 @@ final class DefinitionModel {
                 model.update(page, .message(
                     title: "No Definition Found",
                     detail: tree.isPartial
-                        ? "No line of the diff defines “\(name)”."
+                        ? "None of this pull request's changed files defines “\(name)”."
                         : "Nothing in this repository defines “\(name)”. It may come from a library or from generated code."
                 ))
             case .unsupported(let files):
@@ -135,7 +135,9 @@ final class DefinitionModel {
             model.update(page, found.locations.isEmpty
                 ? .message(
                     title: "No References Found",
-                    detail: tree.isPartial ? "No line of the diff uses “\(name)”." : "No code in this repository uses “\(name)”."
+                    detail: tree.isPartial
+                        ? "None of this pull request's changed files uses “\(name)”."
+                        : "No code in this repository uses “\(name)”."
                 )
                 : .references(found.locations, isTruncated: found.isTruncated))
         }

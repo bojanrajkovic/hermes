@@ -250,9 +250,16 @@ What is built and works, and what is known not to work or is unverified.
   sheet lists the lines that use the name. The app downloads the repository at
   the head commit and searches it. It downloads on Wi-Fi, and on cellular data
   when the user turns on "Download Repositories on Cellular". Without the
-  download, a lookup searches the lines that the diff shows, and the sheet
+  download, a lookup searches the pull request's changed files, and the sheet
   offers to download the repository. See
   [plans/ios.md](plans/ios.md#code-navigation).
+- A hunk's row in a diff has buttons that show the lines that the diff leaves
+  out. Open File, in the diff's navigation bar and in the definition sheet,
+  shows the whole file at the head commit. A Markdown file's diff has a Rendered button, which
+  shows the file as a page with its changes marked and its Mermaid diagrams
+  drawn. The app reads a file from the downloaded repository, and from GitHub
+  when it doesn't have the download. See
+  [plans/ios.md](plans/ios.md#file-contents).
 - The app opens `hermes://` links, and a link in a comment that points to a
   pull request or an issue. "Open in Hermes" in the share sheet opens a
   github.com link in the app. See [plans/ios.md](plans/ios.md#links).
@@ -338,6 +345,11 @@ What is built and works, and what is known not to work or is unverified.
   the simulator, with invented data and with data that a debug build loaded
   from GitHub using `HERMES_TOKEN`. Nobody has used them on a phone or an
   iPad.
+- **File contents on iOS on a device.** In the simulator, a debug build
+  showed a public pull request's hidden lines, a whole file, and a rendered
+  Markdown file. It read them once from the downloaded repository and once
+  from GitHub, one file at a time. Nobody has tapped the comment badge of
+  a real review thread on a rendered page.
 - **The share extension on a device.** It was checked in the simulator. It
   opens the app in a way that Apple doesn't document.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
@@ -360,5 +372,5 @@ What is built and works, and what is known not to work or is unverified.
 - Find references searches the head commit, so it doesn't list a use that the
   pull request deletes.
 - On iOS, until the app has downloaded the repository, a lookup searches only
-  the lines that the diff shows, not the rest of each changed file. The sheet's code isn't
-  tappable, so a lookup always starts from the diff.
+  the pull request's changed files. The code in the sheet and on the
+  whole-file page isn't tappable, so a lookup always starts from the diff.

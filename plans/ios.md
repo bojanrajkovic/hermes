@@ -4,8 +4,9 @@ Hermes for iPhone and iPad shares this package with the Mac app. The app signs
 in to GitHub, lists the signed-in user's open pull requests, and shows a pull
 request's overview: its state, description, timeline, checks, and stack. It
 lists a pull request's changed files and shows each file's diff with its
-review threads. The user can mark a file as viewed, comment on lines, reply to
-threads, submit a review, and merge. The app lists a repository's issues,
+review threads. From a diff, it shows the lines that the diff leaves out, the
+whole file, and a Markdown file's rendered diff. The user can mark a file as
+viewed, comment on lines, reply to threads, submit a review, and merge. The app lists a repository's issues,
 shows an issue, and searches the loaded pull requests and issues. It opens
 `hermes://` links, and its share extension opens github.com links.
 
@@ -54,9 +55,9 @@ macOS:
 |--------|----------------------|
 | `DiffKit`, `SyntaxKit`, `TreeSitterScanners`, `StateKit` | Everything. |
 | `GitHubKit` | Everything except the code that runs `gh`: reading the token, forwarding webhooks, and merging a whole stack. |
-| `RepoKit` | The `SourceTree` protocol, `ArchiveCache`, and the two trees that search files without `git`: `DirectoryTree` and `MemoryTree`. The rest runs `git`. |
+| `RepoKit` | The `SourceTree` protocol, `ArchiveCache`, and the trees that read files without `git`: `DirectoryTree`, `MemoryTree`, and `RemoteCommitTree`. The rest runs `git`. |
 | `HermesUI` | Everything except the code built on AppKit. |
-| `MarkdownUI` | `MarkdownView`, the web view that hosts the bundled page, and the page itself. The image viewer and the Markdown diff are Mac-only. |
+| `MarkdownUI` | `MarkdownView`, `MarkdownDiffView`, the web view that hosts the bundled page, and the page itself. The image viewer is Mac-only. |
 | `DiffUI` | The models, the row layout, and the code that draws a line. The file list and the diff view in [Files and diff](#files-and-diff) build only for iOS. The Mac's views are Mac-only, and so are the working-tree and local-branch sources. |
 | `ChecksUI` | The check list's model, the views that draw one check, the log parser, and `ChecksList`, which builds only for iOS. The Mac's check list and the log viewer are Mac-only. The check detail model is Mac-only too, because it stores the log viewer's model. |
 | `AccountsUI` | Everything. Its model also compiles on macOS, where the tests run. Its views are iOS-only. |
@@ -72,11 +73,12 @@ On iOS, shared code works differently in these places:
   viewer is an AppKit window. A tap on a link to an anchor in the same comment
   doesn't scroll to the anchor, because the screen scrolls the page and the
   web view doesn't.
-- **`DiffModel` reads only the diff from GitHub.** `RepoCache` is an empty
-  type on iOS, because an iOS app can't run `git`. With an empty `RepoCache`,
-  the model can't read files at the head commit, so hidden context and
-  rendered Markdown are unavailable on iOS. A diff that GitHub rejects as too
-  large fails to load, and the error says that Hermes on a Mac can show it.
+- **`DiffModel` reads the diff from GitHub, and files through `headTree`.**
+  `RepoCache` is an empty type on iOS, because an iOS app can't run `git`. So
+  the model loads the diff from GitHub, and reads a file at the head commit
+  from the tree that `ChangedFiles` gives it. See
+  [File contents](#file-contents). A diff that GitHub rejects as too large
+  fails to load, and the error says that Hermes on a Mac can show it.
 - **Go to Definition searches a downloaded archive.** The Mac searches a
   clone with `git grep`. The iOS app downloads the head commit as a zip
   archive and searches the unpacked files itself. See
@@ -192,8 +194,11 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=review` | Opens the first pull request in the Inbox, with the sheet that submits a review. |
 | `HERMES_SCREEN=definition` | Opens a file's diff with the definition sheet over it, showing the definition of an identifier. Invented files stand in for the repository's archive. |
 | `HERMES_SCREEN=references` | The same, with the sheet listing the lines that use the identifier. |
-| `HERMES_SCREEN=definition-partial` | The same, without the invented files, so the sheet shows a search of the diff's lines and the Search Whole Repository button. |
-| `HERMES_FILE=<path>` | The file that the `diff`, `threads`, `composer`, and definition screens open. The default is the file that has the invented review threads. |
+| `HERMES_SCREEN=definition-partial` | The same, without the invented files, so the sheet shows a search of the changed files and the Search Whole Repository button. |
+| `HERMES_SCREEN=file` | Opens a whole file over its diff, at the file's first change. |
+| `HERMES_SCREEN=rendered` | Opens a Markdown file's rendered diff. |
+| `HERMES_FILE=<path>` | The file that the `diff`, `threads`, `composer`, `file`, `rendered`, and definition screens open. The default is the file that has the invented review threads. The `file` screen defaults to `Sources/StateKit/Polling.swift`, and the `rendered` screen to `plans/polling.md`. The demo has the whole text of both. |
+| `HERMES_ARCHIVE=wait` | The app waits to download a repository's archive, as it does on cellular data, and reads each file from GitHub. Search Whole Repository still downloads the archive. |
 | `HERMES_SCREEN=stack` | Opens the stack page of the first stacked pull request in the Inbox. |
 | `HERMES_SCREEN=issues` | Opens the issues of the invented `hermes` repository. |
 | `HERMES_SCREEN=issue` | Opens the first issue of the invented `hermes` repository. |
@@ -202,7 +207,9 @@ starts with `SIMCTL_CHILD_`.
 The invented pull requests each have a description, comments, review threads,
 commits, checks, and a merge state. They share one invented diff: Markdown,
 Swift, and TypeScript changes, a long added file, a renamed file, and a
-deleted file. One repository has invented issues, and four of the pull
+deleted file. The demo has the whole text of two of the changed files,
+`Sources/StateKit/Polling.swift` and `plans/polling.md`, so only their diffs
+show hidden lines, the whole file, and the rendered diff. One repository has invented issues, and four of the pull
 requests form a stack whose bottom pull request is merged. The invented review
 has two pending comments, saved in a temporary directory that each launch
 creates.
@@ -671,7 +678,7 @@ line emphasized. A long line wraps.
 graph TD
     FileModel["FileModel.rows<br/>the Mac's row models"] --> View["DiffCollectionView<br/>UICollectionView, one cell per row"]
     View --> Line["LineRowCell<br/>draws itself"]
-    View --> Hunk["HunkRowCell<br/>a label"]
+    View --> Hunk["HunkRow<br/>SwiftUI, in a hosting cell"]
     View --> Notice["NoticeRow<br/>SwiftUI, in a hosting cell"]
     Line --> Painter["LineRowPainter"]
     Mac["NativeLineCell on the Mac"] --> Painter
@@ -689,7 +696,8 @@ graph TD
   `caption2` text style, so it follows the system's text size. The size is
   small because a phone's diff is narrow, and fewer lines wrap in a small font.
 - **Hunks.** The row above a hunk shows the function heading from the hunk's
-  `@@` line, or the `@@` range when the heading is empty.
+  `@@` line, or the `@@` range when the heading is empty. Its buttons show the
+  lines that the diff leaves out. See [File contents](#file-contents).
 - **Notices.** A binary, renamed, or empty file shows the Mac's notice. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
 - **Updates.** When only a row's colors change, as when syntax highlighting
@@ -697,8 +705,7 @@ graph TD
   rows. After a change of width, the collection view lays the rows out again
   and keeps the same row at the top.
 
-The iOS diff doesn't reveal hidden lines, and it has no side-by-side layout
-or find bar.
+The iOS diff has no side-by-side layout or find bar.
 
 ### Comments
 
@@ -812,6 +819,55 @@ the rules.
   When GitHub refuses a merge, an alert shows GitHub's reason, and the app
   loads the merge state again.
 
+### File contents
+
+The diff that GitHub sends has the changed lines and a few lines around them.
+The diff's hidden lines, the whole-file page, and a Markdown file's rendered
+diff need the rest of the file. All three read it from one `SourceTree`:
+`RemoteCommitTree` in `RepoKit`. `ChangedFiles` makes one for the diff's head
+commit and gives it to `DiffModel` as `headTree`.
+
+```mermaid
+graph TD
+    Hidden["Hidden lines<br/>DiffModel.loadRegions(of:)"] --> Tree
+    Whole["Whole file<br/>ChangedFiles.content(of:)"] --> Tree
+    Rendered["Rendered Markdown<br/>DiffModel.setRendered"] --> Tree
+    Tree["RemoteCommitTree.readFile"] -->|the archive has the file| Archive["DirectoryTree<br/>the unpacked archive"]
+    Tree -->|no archive, or the archive lacks the file| Fetch["GitHubClient.fileText<br/>one file at the commit"]
+```
+
+- **Two sources.** On every read, the tree looks up the commit's files in
+  `ArchiveCache`. [The archive](#the-archive) says when the app downloads
+  them. Without them, the tree requests the file from GitHub with
+  `GET /repos/{owner}/{repo}/contents/{path}?ref={commit}` and keeps its text
+  in memory, so it requests each file once. It also requests a file that the
+  archive lacks: GitHub leaves `export-ignore` paths out of an archive, and
+  the app doesn't unpack symbolic links. `ChangedFiles` makes a new tree when
+  the head commit changes.
+- **Hidden lines.** `FileDiffView` reads a file's hidden lines when the
+  file's diff opens. The Mac reads them for every file after the diff loads.
+  The iOS app reads one file at a time, because each read can be a request to
+  GitHub. A hunk's row then has a button that says how many lines are hidden,
+  such as "Show 12 hidden lines". When more than 20 lines are hidden, the row
+  also has two buttons. One shows the 20 lines after the previous hunk, and
+  the other shows the 20 lines before the next hunk. `HunkHeader.expanders`
+  lists the buttons for both platforms. When the read fails, the row shows
+  only its heading. The app reads the file again the next time its diff
+  opens, or when the archive finishes downloading.
+- **A whole file.** The Open File button in the diff's navigation bar pushes
+  `FileContentView`, scrolled to the file's first change. The definition
+  sheet's Open File button pushes it scrolled to the definition's line. In
+  both cases the page marks the line that it scrolls to. Its code isn't
+  tappable, and a long press on a line doesn't start a comment. The
+  navigation bar's button is disabled for a deleted file and for a binary
+  file.
+- **Rendered Markdown.** A Markdown file's diff has a Rendered button in the
+  navigation bar. It shows `MarkdownDiffView` in place of the lines, with the
+  changed blocks marked and Mermaid diagrams drawn, as on the Mac. The page
+  hides the Mac's "+" button, because a comment on iOS starts with a long
+  press on a line of the diff. A tap on a block's comment badge opens the
+  sheet that shows the comments of the block's first commented line.
+
 ## Code navigation
 
 A tap on an identifier in a diff opens a sheet that shows where the identifier
@@ -826,13 +882,19 @@ iOS app can't run `git`, so the app searches one of two other trees:
 | Tree | What it contains | When a lookup searches it |
 |------|---------------|---------------------------|
 | `DirectoryTree` in `RepoKit` | The repository's files at the head commit, unpacked from an archive | The cache has the head commit's archive |
-| `MemoryTree` in `RepoKit` | The lines of each changed file's new version that the diff shows, at their own line numbers | The cache doesn't have the archive |
+| `MemoryTree` in `RepoKit` | The new version of each changed file | The cache doesn't have the archive |
 
 `DirectoryTree.grep` finds the lines that `git grep -w -F -I` finds: whole
 words, in text files, outside the vendored directories that the Mac's search
-skips. A search of the `MemoryTree` can miss a definition, so the tree's
-`isPartial` is true. The sheet then says that the search covered only the
-diff's lines, and shows a Search Whole Repository button. The button downloads
+skips.
+
+Without the archive, a lookup reads each changed file through the diff's
+`RemoteCommitTree`, which requests it from GitHub once. See
+[File contents](#file-contents). For a file whose request fails, the
+`MemoryTree` has only the lines that the diff shows, at their own line numbers. A
+search of the `MemoryTree` can miss a definition, so the tree's `isPartial` is
+true. The sheet then says that the search covered only the changed files, and
+shows a Search Whole Repository button. The button downloads
 the archive on any network and runs the search again. One tap starts one
 download. The archive of a later head commit downloads when the network allows
 it, or when the user taps the button again.
@@ -883,7 +945,7 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
 - **One commit per repository.** Unpacking a commit deletes the repository's
   other commits, so archives of old head commits don't accumulate. Two pull
   requests of one repository replace each other's archive. A lookup in the
-  pull request whose archive was replaced searches the diff's lines, and the
+  pull request whose archive was replaced searches the changed files, and the
   sheet offers the download again.
 - **A whole commit or none.** The files unpack into `<commit>.partial`, which
   is renamed when the last file is written. A directory named for a commit
@@ -913,6 +975,8 @@ when the user goes back from the diff to the file list.
 - **Show in Diff** closes the sheet and scrolls the diff to the line, with the
   name marked. It is enabled when the diff shows the line, or holds the
   line back as part of a large file's diff, which the button then loads.
+- **Open File** closes the sheet and shows the whole file at the line. See
+  [File contents](#file-contents).
 
 The diff draws a box around the tapped identifier while the sheet is open, and
 scrolls a tapped line in the lower half of the screen up above the sheet. It

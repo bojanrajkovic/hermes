@@ -274,6 +274,11 @@ final class DiffModel {
     @ObservationIgnored private var staleFetches = 0
     @ObservationIgnored private var tree: (any SourceTree)?
     @ObservationIgnored private var treeHead: String?
+    /// Returns the files of a pull request at a head commit, in place of the repository cache.
+    /// The iOS app sets this closure, because the app can't clone a repository. When the closure
+    /// is set, the model reads a file only when `loadRegions(of:)` is called for that file.
+    /// Otherwise it reads every file after a load.
+    @ObservationIgnored var headTree: (@MainActor (String) -> (any SourceTree)?)?
     /// Whether the source tree could not be read after the last load, so the next reload tries again.
     @ObservationIgnored private var treeFailed = false
     @ObservationIgnored private var fileOrder: [FileDiff.ID: Int] = [:]
@@ -300,9 +305,9 @@ final class DiffModel {
         #if os(macOS)
         let fetchStatus = review == nil ? "Reading the files…" : "Fetching the commit from GitHub…"
         #else
-        // On iOS, a lookup shows this status only while the app downloads the archive, after the
-        // user asks to search the whole repository.
-        let fetchStatus = "Downloading the repository…"
+        // On iOS, a lookup shows this status while the app downloads the archive that the user
+        // asked for, and while it fetches the changed files when it has no archive.
+        let fetchStatus = "Loading the files from GitHub…"
         #endif
         definitions = DefinitionModel(fetchStatus: fetchStatus)
         peek = DefinitionModel(fetchStatus: fetchStatus)
@@ -438,6 +443,7 @@ final class DiffModel {
     /// review threads from the store. The iOS app's demo mode calls it, because GitHub rejects
     /// the demo users' tokens.
     func showInvented(text: String) async {
+        if case .pullRequest(let pullRequest) = source { head = pullRequest.headOID }
         await show(text: text, viewedPaths: storedViewedPaths)
         review?.show(diff: diff, head: head)
     }
@@ -510,7 +516,11 @@ final class DiffModel {
     func sourceTree() async throws -> (any SourceTree)? {
         if tree == nil || treeHead != head {
             let head = head
-            tree = try await DiffLoader.tree(for: source, head: head, repoCache: repoCache)
+            if let headTree {
+                tree = head.flatMap(headTree)
+            } else {
+                tree = try await DiffLoader.tree(for: source, head: head, repoCache: repoCache)
+            }
             treeHead = head
         }
         return tree
@@ -519,6 +529,7 @@ final class DiffModel {
     private func loadRegions() async {
         // Before the tree is read: a file that can't be loaded shows why, not "Rendering…".
         for file in files where file.needsMarkdown { loadMarkdown(file) }
+        guard headTree == nil else { return }
         let tree: (any SourceTree)?
         do {
             tree = try await sourceTree()
@@ -541,6 +552,21 @@ final class DiffModel {
             model.apply(regions: full.regions, for: diff)
             model.apply(styled: full.styled, for: diff, isHunkText: false)
         }
+    }
+
+    /// Reads one file's text at the head commit, then loads the file's hidden lines and colors
+    /// its syntax from the whole text. It does nothing for a file that has its hidden lines, or
+    /// that can't have any. When the read fails, the file's rows don't change, and the next call
+    /// reads the file again.
+    ///
+    /// The iOS diff calls it when a file's diff opens. The iOS diff shows one file at a time,
+    /// and without the repository's archive each read is a request to GitHub.
+    func loadRegions(of file: FileModel) async {
+        guard file.wantsRegions, let tree = try? await sourceTree() else { return }
+        let diff = file.diff
+        guard let full = await Task.detached(operation: { await DiffLoader.fullFile(of: diff, in: tree) }).value else { return }
+        file.apply(regions: full.regions, for: diff)
+        file.apply(styled: full.styled, for: diff, isHunkText: false)
     }
 
     // MARK: Actions
