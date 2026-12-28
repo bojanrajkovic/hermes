@@ -8,6 +8,7 @@ import SwiftUI
 /// and a tap on a repository lists its pull requests.
 struct RepositoriesView: View {
     let store: GitHubStore
+    /// The owner whose repositories the tab lists.
     let login: String
     @Binding var open: ItemKey?
 
@@ -38,6 +39,7 @@ struct RepositoriesView: View {
             }
         }
         .navigationTitle("Repositories")
+        .navigationSubtitle(login)
         .navigationDestination(for: RepositoryRef.self) { repository in
             RepositoryPullRequests(
                 section: sections.first { $0.ref == repository }, repository: repository, store: store, login: login,

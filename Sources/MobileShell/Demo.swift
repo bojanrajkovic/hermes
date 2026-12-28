@@ -1,10 +1,11 @@
 #if os(iOS)
+import AccountsUI
 import Foundation
 import GitHubKit
 import StateKit
 
-/// A debug build launched with `HERMES_DEMO=1` shows invented users and pull requests, so a
-/// script can take screenshots without a sign-in.
+/// A debug build's launch switches. Launched with `HERMES_DEMO=1`, the app shows invented
+/// users and pull requests, so a script can take screenshots without a sign-in.
 enum Demo {
     #if DEBUG
     static let isOn = ProcessInfo.processInfo.environment["HERMES_DEMO"] == "1"
@@ -79,6 +80,49 @@ extension Demo {
         }
         store.fill(account: viewer, pullRequests: pullRequests, repositories: repositories, mentions: [mentioned.id])
     }
+}
+
+extension Demo {
+    /// Creates the app's `AccountsModel` as the launch switches say:
+    /// - `HERMES_DEMO=1` signs in two invented users.
+    /// - `HERMES_SCREEN=sign-in` starts a sign-in at launch.
+    @MainActor
+    static func accounts() -> AccountsModel {
+        let environment = ProcessInfo.processInfo.environment
+        let accounts: AccountsModel
+        if isOn {
+            accounts = AccountsModel(storage: MemoryStorage(demoUsers), defaults: UserDefaults(suiteName: "hermes-demo")!)
+        } else {
+            accounts = AccountsModel()
+        }
+        if environment["HERMES_SCREEN"] == "sign-in" { accounts.startSignIn() }
+        return accounts
+    }
+
+    /// The invented users of `HERMES_DEMO=1`. Their tokens are not real, so GitHub rejects
+    /// every request made with them.
+    private static var demoUsers: [SignIn] {
+        ["monalisa", "octocat"].map { login in
+            SignIn(
+                login: login, name: nil, avatarURL: URL(string: "https://github.com/\(login).png")!,
+                token: UserToken(
+                    accessToken: "demo", accessTokenExpiresAt: .distantFuture, refreshToken: "demo", refreshTokenExpiresAt: .distantFuture
+                )
+            )
+        }
+    }
+}
+
+/// Sign-ins kept in memory, for the launch switches that sign in without the Keychain.
+private final class MemoryStorage: SignInStorage, @unchecked Sendable {
+    private let lock = NSLock()
+    private var signIns: [SignIn]
+
+    init(_ signIns: [SignIn]) { self.signIns = signIns }
+
+    func all() -> [SignIn] { lock.withLock { signIns } }
+    func save(_ signIn: SignIn) { lock.withLock { signIns = signIns.filter { $0.login != signIn.login } + [signIn] } }
+    func remove(login: String) { lock.withLock { signIns.removeAll { $0.login == login } } }
 }
 #endif
 #endif

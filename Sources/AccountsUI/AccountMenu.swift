@@ -3,19 +3,41 @@ import GitHubKit
 import HermesUI
 import SwiftUI
 
-/// The current user's avatar as a toolbar button. Its menu lists the signed-in
+/// The current user's avatar as a toolbar button. Its menu picks the owner whose lists
+/// the app shows: the user, or one of the user's organizations. It also lists the signed-in
 /// users, switches between them, adds a user, and signs the current user out.
 public struct AccountMenu: View {
     private let model: AccountsModel
+    private let owners: [Account]
+    @Binding private var owner: String
     /// The avatar's width and height in the toolbar.
     private static let avatarSize: CGFloat = 28
 
-    public init(model: AccountsModel) {
+    /// - Parameters:
+    ///   - owners: The owners the current user can pick. The menu leaves the picker out when
+    ///     there are fewer than two.
+    ///   - owner: The login of the selected owner.
+    public init(model: AccountsModel, owners: [Account], owner: Binding<String>) {
         self.model = model
+        self.owners = owners
+        _owner = owner
     }
 
     public var body: some View {
         Menu {
+            if owners.count > 1 {
+                Picker("Owner", selection: $owner) {
+                    ForEach(owners) { account in
+                        Label(
+                            account.name ?? account.login,
+                            systemImage: account.kind == .personal ? "person.crop.circle" : "building.2.crop.circle"
+                        )
+                        .tag(account.login)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+
             Picker("Account", selection: Binding(get: { model.currentLogin }, set: { if let login = $0 { model.show(login) } })) {
                 ForEach(model.signIns) { signIn in
                     Text(signIn.login).tag(signIn.login as String?)

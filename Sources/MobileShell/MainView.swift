@@ -17,34 +17,20 @@ enum AppTab: Hashable {
 /// fills the rest of the screen.
 struct MainView: View {
     private let accounts: AccountsModel
-    private let login: String
-    @State private var store: GitHubStore
+    @Bindable private var user: UserModel
     @State private var tab: AppTab
-    /// The pull request that each tab has open.
-    @State private var open: [AppTab: ItemKey]
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    /// - Parameters:
-    ///   - login: The signed-in user. The app shows this user's own account.
-    ///   - client: Sends requests as that user.
-    init(accounts: AccountsModel, login: String, client: GitHubClient) {
+    private var store: GitHubStore { user.github }
+
+    init(accounts: AccountsModel, user: UserModel) {
         self.accounts = accounts
-        self.login = login
-        let store = GitHubStore(client: client)
-        store.signedIn(as: login)
+        self.user = user
         var tab = AppTab.inbox
-        var open: [AppTab: ItemKey] = [:]
         #if DEBUG
-        if Demo.isOn { Demo.fill(store, viewer: login) }
-        switch ProcessInfo.processInfo.environment["HERMES_SCREEN"] {
-        case "repositories": tab = .repositories
-        case "pull-request": open[.inbox] = store.lists(of: login).openPullRequests.first
-        default: break
-        }
+        if ProcessInfo.processInfo.environment["HERMES_SCREEN"] == "repositories" { tab = .repositories }
         #endif
-        _store = State(initialValue: store)
         _tab = State(initialValue: tab)
-        _open = State(initialValue: open)
     }
 
     var body: some View {
@@ -55,11 +41,13 @@ struct MainView: View {
                 // The pane is narrow on any screen, and a compact tab view puts its tab bar at the bottom.
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.isListPane, isWide)
-                .refreshing(login, in: store)
+                .refreshing(user.owner, in: store)
+                // Another owner's lists start over: the Inbox's filter, and each tab's navigation stack.
+                .id(user.owner)
             if isWide {
                 Divider().ignoresSafeArea()
                 NavigationStack {
-                    if let key = open[tab] {
+                    if let key = user.open[tab] {
                         PullRequestPlaceholder(key: key, store: store)
                     } else {
                         ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
@@ -73,15 +61,17 @@ struct MainView: View {
         TabView(selection: $tab) {
             Tab("Inbox", systemImage: "tray", value: .inbox) {
                 NavigationStack {
-                    InboxView(store: store, login: login, open: $open[.inbox])
+                    InboxView(store: store, owner: user.owner, viewer: user.login, open: $user.open[.inbox])
                         .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) { AccountMenu(model: accounts) }
+                            ToolbarItem(placement: .topBarTrailing) {
+                                AccountMenu(model: accounts, owners: user.owners, owner: $user.owner)
+                            }
                         }
                 }
             }
             Tab("Repositories", systemImage: "book.closed", value: .repositories) {
                 NavigationStack {
-                    RepositoriesView(store: store, login: login, open: $open[.repositories])
+                    RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
                 }
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
