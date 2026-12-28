@@ -4,12 +4,14 @@ import HermesUI
 import SwiftUI
 
 /// The changed files of a pull request, as a flat list in the diff's order. Each row shows the
-/// file's change, name, directory, comment count, and line counts, and whether the user marked
-/// the file as viewed on GitHub. A tap on a row opens the file's diff.
+/// file's change, name, directory, line counts, and how many comments and pending comments its
+/// diff has. A tap on a row opens the file's diff, and the circle at the end of a row marks the
+/// file as viewed on GitHub. The Review button opens the sheet that submits the review.
 public struct ChangedFilesList: View {
     @Bindable private var files: ChangedFiles
     private let isInListPane: Bool
     @State private var filter = ""
+    @State private var isFinishingReview = false
 
     /// - Parameter isInListPane: True in the pane beside the diff. There the rows have less
     ///   room, and the row of the open file is highlighted.
@@ -36,20 +38,34 @@ public struct ChangedFilesList: View {
         .navigationTitle("Files")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter files")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Review") { isFinishingReview = true }.fontWeight(.semibold) }
+        }
+        .sheet(isPresented: $isFinishingReview) { FinishReviewSheet(files: files) }
+        .viewedError(of: model)
     }
+
+    /// The width and height of a row's viewed button: the smallest tap target that Apple's guidelines allow.
+    private static let viewedTapSize: CGFloat = 44
 
     private func list(_ shown: [FileModel]) -> some View {
         List(shown) { file in
-            let comments = files.model.review?.layout.comments(in: file.id) ?? []
-            Button {
-                files.selection = file.id
-            } label: {
-                FileRow(
-                    file: file, commentCount: comments.count, hasNewComments: comments.contains(where: files.isNew),
-                    isInListPane: isInListPane
-                )
+            let layout = files.model.review?.layout
+            let comments = layout?.comments(in: file.id) ?? []
+            HStack(spacing: 0) {
+                Button {
+                    files.selection = file.id
+                } label: {
+                    FileRow(
+                        file: file, commentCount: comments.count, hasNewComments: comments.contains(where: files.isNew),
+                        draftCount: layout?.draftCount(in: file.id) ?? 0, isInListPane: isInListPane
+                    )
+                }
+                .tint(.primary)
+                ViewedButton(file: file, model: files.model, tapSize: Self.viewedTapSize).font(Theme.Fonts.detailTitle)
             }
-            .tint(.primary)
+            // A list row whose two buttons have the default style runs both actions on any tap. With the borderless style, each tap goes to the button under it.
+            .buttonStyle(.borderless)
             // The open file's row stays highlighted while its diff is beside the list.
             .listRowBackground(isInListPane && files.selection == file.id ? Theme.openRowFill : nil)
         }
@@ -72,6 +88,7 @@ private struct FileRow: View {
     let file: FileModel
     let commentCount: Int
     let hasNewComments: Bool
+    let draftCount: Int
     let isInListPane: Bool
 
     var body: some View {
@@ -99,14 +116,53 @@ private struct FileRow: View {
             }
             Spacer(minLength: 0)
             if commentCount > 0 { CommentCount(count: commentCount, hasNew: hasNewComments) }
+            if draftCount > 0 {
+                Badge("\(draftCount)", systemImage: "clock", tint: .orange)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(draftCount == 1 ? "1 pending comment" : "\(draftCount) pending comments")
+            }
             if !isInListPane { counts.font(Theme.Fonts.rowSummary) }
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.secondary)
-                .opacity(file.isViewed ? 1 : 0)
-                .accessibilityLabel("Viewed")
-                .accessibilityHidden(!file.isViewed)
         }
         .contentShape(.rect)
+    }
+}
+
+/// The circle that marks a file as viewed on GitHub, or takes the mark back. It is filled with
+/// a checkmark while the file is viewed.
+struct ViewedButton: View {
+    let file: FileModel
+    let model: DiffModel
+    /// The minimum width and height of the button's tap target. Nil in a toolbar, which sizes its own buttons.
+    var tapSize: CGFloat?
+
+    var body: some View {
+        Button {
+            model.setViewed(!file.isViewed, for: file)
+        } label: {
+            Image(systemName: file.isViewed ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(file.isViewed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                .frame(minWidth: tapSize, minHeight: tapSize, alignment: .trailing)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel("Viewed")
+        .accessibilityValue(file.isViewed ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+extension View {
+    /// Shows why GitHub refused the last viewed mark, in a bar at the bottom of this view. The
+    /// model clears the reason after a few seconds, because it already took the mark back.
+    func viewedError(of model: DiffModel) -> some View {
+        safeAreaInset(edge: .bottom) {
+            if let error = model.viewedError {
+                Label("Couldn't mark as viewed: \(error)", systemImage: "exclamationmark.triangle.fill")
+                    .font(Theme.Fonts.pageMeta)
+                    .padding(Theme.cardPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.bar)
+            }
+        }
     }
 }
 

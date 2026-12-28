@@ -249,7 +249,8 @@ struct DisplayRangeTests {
 /// threads or pending review, and a review that is accepted. A client whose token is `threads`
 /// gets a pull request with one thread of one comment. So does one whose token is in
 /// `held`, once the test calls `answer`, so the test decides what happens while GitHub is
-/// asked. Everything else, and every request of a client whose token is `offline`, gets
+/// asked. A client whose token is `rejecting` loads threads, and its reviews get status 500.
+/// Everything else, and every request of a client whose token is `offline`, gets
 /// status 500.
 private final class GitHubStub: URLProtocol {
     /// The body of every request so far.
@@ -316,7 +317,7 @@ private final class GitHubStub: URLProtocol {
                     {"data":{"repository":{"pullRequest":{"id":"PR_1","body":"","comments":\(empty),"reviews":\(empty),\
                     "reviewRequests":\(empty),"commits":\(empty),"reviewThreads":\(threads)}}}}
                     """
-            } else if body.contains("addPullRequestReview(") {
+            } else if body.contains("addPullRequestReview("), token != "Bearer rejecting" {
                 answer = #"{"data":{"result":{"pullRequestReview":{"id":"R_1","url":"https://github.com/acme/app/pull/7"}}}}"#
             }
         }
@@ -340,10 +341,11 @@ struct ReviewModelTests {
         makeModel(store: GitHubStore(client: client), showing: shown)
     }
 
-    private func makeModel(store: GitHubStore, showing shown: Diff? = nil) -> ReviewModel {
+    private func makeModel(store: GitHubStore, showing shown: Diff? = nil, author: String? = nil) -> ReviewModel {
+        let author = author.map { User(login: $0, avatarURL: URL(string: "https://example.com/\($0).png")!, isBot: false) }
         let pullRequest = PullRequest(
             id: "PR", number: 7, title: "Guide", url: URL(string: "https://github.com/acme/app/pull/7")!,
-            repository: RepositoryRef(owner: "acme", name: "app"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
+            repository: RepositoryRef(owner: "acme", name: "app"), author: author, isDraft: false, createdAt: .now, updatedAt: .now,
             headRefName: "guide", baseRefName: "main", headOID: "abc", reviewDecision: nil, additions: 2, deletions: 2,
             changedFileCount: 1, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
         )
@@ -502,6 +504,72 @@ struct ReviewModelTests {
         #expect(sent.count == 1 && sent[0].contains("second wording 7f3a"))
         #expect(model.composer == nil)
         #expect(model.pending.comments.isEmpty)
+    }
+
+    @Test func aReviewThatGitHubRejectsKeepsItsCommentsAndItsSummary() async {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = makeModel(client: GitHubStub.client(token: "rejecting"))
+        await model.reloadThreads()
+        model.startComment(file: file.id, from: lines[3], to: lines[3])
+        model.composer?.text = "kept 91c2"
+        model.addComposerToReview()
+        model.summary = "Close to done"
+
+        #expect(await model.submit(.approve) == false)
+        guard case .failed = model.submission else {
+            Issue.record("the submission did not fail")
+            return
+        }
+        #expect(model.pending.comments.map(\.body) == ["kept 91c2"])
+        #expect(model.summary == "Close to done")
+        // The user can submit the same review again.
+        #expect(model.canSubmit(.approve))
+
+        await model.flush()
+        let reopened = makeModel()
+        #expect(reopened.pending.comments.map(\.body) == ["kept 91c2"])
+        #expect(reopened.summary == "Close to done")
+    }
+
+    @Test func anApprovalCanBeEmptyAndTheOtherVerdictsNeedASummaryOrAComment() async {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = makeModel(client: GitHubStub.client())
+        await model.reloadThreads()
+        #expect(model.canSubmit(.approve))
+        #expect(!model.canSubmit(.comment))
+        #expect(!model.canSubmit(.requestChanges))
+
+        model.startComment(file: file.id, from: lines[3], to: lines[3])
+        model.composer?.text = "note"
+        model.addComposerToReview()
+        #expect(model.canSubmit(.comment))
+        #expect(model.canSubmit(.requestChanges))
+    }
+
+    @Test func theViewerCanOnlyCommentOnTheirOwnPullRequest() async {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = GitHubStore(client: GitHubStub.client())
+        store.signedIn(as: "monalisa")
+        let model = makeModel(store: store, author: "monalisa")
+        await model.reloadThreads()
+        model.summary = "A note to myself"
+        #expect(model.canSubmit(.comment))
+        #expect(!model.canSubmit(.approve))
+        #expect(!model.canSubmit(.requestChanges))
+    }
+
+    @Test func cancellingADragSelectsTheOpenCommentsLinesAgainWithoutStartingAComment() {
+        let model = makeModel()
+        model.beginDrag(file: file.id, line: lines[3])
+        model.cancelDrag()
+        #expect(model.selection == nil)
+        model.endDrag(extendsSelection: false)
+        #expect(model.composer == nil)
+
+        model.startComment(file: file.id, from: lines[3], to: lines[4])
+        model.beginDrag(file: file.id, line: lines[0])
+        model.cancelDrag()
+        #expect(model.selection?.lines == [.addition(new: 4), .addition(new: 5)])
     }
 
     @Test func aDragSelectsARangeAndAShiftClickExtendsIt() {

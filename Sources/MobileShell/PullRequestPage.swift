@@ -11,8 +11,9 @@ enum PullRequestRoute: Hashable {
     case checks, stack
 }
 
-/// A pull request's overview: its title and badges, the rows that open its files, checks, and
-/// stack, then its description and timeline. It reads everything it shows from the store.
+/// A pull request's overview: its title and badges, the Review button and the Merge menu, the
+/// rows that open its files, checks, and stack, then its description and timeline. It reads
+/// everything it shows from the store.
 struct PullRequestPage: View {
     let key: ItemKey
     let store: GitHubStore
@@ -68,6 +69,7 @@ struct PullRequestPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.cardPadding) {
                 header(pullRequest)
+                ReviewAndMerge(pullRequest: pullRequest, store: store)
                 rows(pullRequest)
                 PullRequestTimeline(pullRequest: pullRequest, store: store)
             }

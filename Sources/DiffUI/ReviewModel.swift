@@ -414,6 +414,23 @@ final class ReviewModel {
         }
     }
 
+    /// Clears the error of a failed submission. The review sheet calls it when the user closes the sheet.
+    func forgetFailedSubmission() {
+        if case .failed = submission { submission = .idle }
+    }
+
+    /// Ends a drag without starting a comment, for example when the system cancels the gesture.
+    /// It selects the lines of the open composer again.
+    func cancelDrag() {
+        guard dragOrigin != nil else { return }
+        dragOrigin = nil
+        if case .thread(let file, _, let anchor) = composer?.target {
+            selection = (file, lines(of: anchor, in: file))
+        } else {
+            selection = nil
+        }
+    }
+
     /// Changes the open composer's range to `first...last`, keeping its text.
     private func extend(from first: DiffLine, to last: DiffLine, in id: FileDiff.ID) {
         guard let file = file(id), let text = composer?.text else { return }

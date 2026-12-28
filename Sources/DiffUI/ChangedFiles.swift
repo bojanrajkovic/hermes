@@ -105,6 +105,9 @@ public final class ChangedFiles {
     /// An identifier of the open file's diff to look up once the invented diff shows, and
     /// whether to list its references instead of its definition.
     @ObservationIgnored public var inventedLookup: (name: String, references: Bool)?
+    /// Pending comments to add once the invented diff shows, for the app's demo mode. Each one
+    /// is a new thread on a line of the head version of the file at `path`.
+    @ObservationIgnored public var inventedDrafts: [(path: String, line: Int, body: String)] = []
     #endif
 
     let model: DiffModel
@@ -117,7 +120,9 @@ public final class ChangedFiles {
     private(set) var revealCount = 0
 
     @ObservationIgnored private let store: GitHubStore
-    @ObservationIgnored private let lastVisit: Date?
+    /// When the user last opened this pull request's files. A comment that somebody else added
+    /// later is marked as new. Nil on a first visit.
+    @ObservationIgnored public var lastVisit: Date?
     @ObservationIgnored private let archives: ArchiveCache
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let repository: RepoID
@@ -130,12 +135,14 @@ public final class ChangedFiles {
     /// - Parameters:
     ///   - store: The app's store. The model reads the pull request's viewed files and
     ///     review threads from it.
-    ///   - lastVisit: When the user last opened this pull request's files. A comment that
-    ///     somebody else added later is marked as new. Nil on a first visit.
+    ///   - lastVisit: The first value of `lastVisit`.
     ///   - archives: The app's cache of unpacked repository archives.
     ///   - defaults: Stores the setting that allows a download over cellular data.
+    ///   - draftsRoot: The directory that contains the `drafts` directory, where the review's
+    ///     pending comments are saved.
     public init(
-        pullRequest: PullRequest, store: GitHubStore, lastVisit: Date?, archives: ArchiveCache, defaults: UserDefaults = .standard
+        pullRequest: PullRequest, store: GitHubStore, lastVisit: Date?, archives: ArchiveCache, defaults: UserDefaults = .standard,
+        draftsRoot: URL = Drafts.defaultRoot
     ) {
         self.pullRequest = pullRequest.key
         self.store = store
@@ -145,7 +152,9 @@ public final class ChangedFiles {
         repository = RepoID(owner: pullRequest.repository.owner, name: pullRequest.repository.name)
         head = pullRequest.headOID
         // `RepoCache` is an empty type on iOS, so the model reads only the diff.
-        model = DiffModel(source: .pullRequest(pullRequest), store: store, client: store.client, repoCache: RepoCache())
+        model = DiffModel(
+            source: .pullRequest(pullRequest), store: store, client: store.client, repoCache: RepoCache(), draftsRoot: draftsRoot
+        )
         model.definitions.tree = { [weak self] in
             guard let self else { throw DefinitionError.noSourceTree }
             return try await searchTree()
@@ -168,7 +177,7 @@ public final class ChangedFiles {
                 revealCount += 1
                 model.definitions.lookUp(inventedLookup.references ? .references : .definition, name: inventedLookup.name, from: file.diff.path)
             }
-            return
+            return addInventedDrafts()
         }
         #endif
         async let diff: Void = model.run()

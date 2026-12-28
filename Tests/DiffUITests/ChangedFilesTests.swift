@@ -86,6 +86,25 @@ struct FileCommentTests {
         let lines = layout.lines(in: file) { isNew($0, since: lastVisit, viewer: "monalisa") }
         #expect(lines == [.addition(new: 5)])
     }
+
+    @Test func aFilesDraftCountIncludesNewThreadsAndRepliesAndLeavesOutOutdatedDrafts() {
+        func draft(line: Int, in path: String = "docs/guide.md") -> DraftComment {
+            DraftComment(anchor: CommentAnchor(path: path, end: DiffPosition(side: .right, line: line)), body: "A draft")
+        }
+        let layout = ReviewLayout(
+            diff: diff,
+            threads: [thread("t1", line: 4, [comment("a", by: "hubot", secondsAfterVisit: 1)])],
+            drafts: [
+                draft(line: 5),
+                DraftComment(target: .reply(threadID: "t1"), body: "A reply"),
+                // Line 40 isn't in the diff, and the diff doesn't have the other file.
+                draft(line: 40),
+                draft(line: 5, in: "another/file.md"),
+            ]
+        )
+        #expect(layout.draftCount(in: file) == 2)
+        #expect(layout.draftCount(in: "another/file.md") == 0)
+    }
 }
 
 struct RowHeightChangeTests {
