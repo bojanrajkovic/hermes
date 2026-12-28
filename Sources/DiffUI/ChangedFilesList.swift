@@ -51,7 +51,7 @@ public struct ChangedFilesList: View {
             }
             .tint(.primary)
             // The open file's row stays highlighted while its diff is beside the list.
-            .listRowBackground(isInListPane && files.selection == file.id ? Color.accentColor.opacity(0.12) : nil)
+            .listRowBackground(isInListPane && files.selection == file.id ? Theme.openRowFill : nil)
         }
         .listStyle(.plain)
         // The pane beside the list always shows a diff, so the list pane opens the first file.
