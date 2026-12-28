@@ -12,7 +12,10 @@ enum LinkRoute: Equatable {
     case item(ItemKey)
     /// Show the repository's pull requests in the Repositories tab.
     case repository(RepositoryRef)
-    /// Show the stack's bottom pull request.
+    /// Wait for the account's lists to load, then route the link again. Until then, the app
+    /// can't tell whether the Repositories tab lists the repository.
+    case waitForLists
+    /// Show the stack's page.
     case stack(RepositoryRef, number: Int)
     /// Open the web page in the browser. The app has no page for it.
     case browser(URL)
@@ -21,8 +24,9 @@ enum LinkRoute: Equatable {
 
     /// - Parameters:
     ///   - open: The pull request or issue whose page is on screen.
-    ///   - lists: Whether the account's Repositories tab lists a repository.
-    init(url: URL, open: ItemKey? = nil, lists: (RepositoryRef) -> Bool) {
+    ///   - repositories: The account's repositories that have loaded so far.
+    ///   - hasLoadedLists: Whether `repositories` is complete.
+    init(url: URL, open: ItemKey? = nil, repositories: [RepositoryRef], hasLoadedLists: Bool) {
         let isWeb = url.scheme?.lowercased() != "hermes"
         switch DeepLink(url: url) {
         case nil:
@@ -31,7 +35,11 @@ enum LinkRoute: Equatable {
             // A github.com path with two parts can be a page such as /settings/tokens.
             self = .browser(url)
         case .repository(let repository):
-            self = lists(repository) ? .repository(repository) : .browser(Self.page("\(repository)"))
+            if repositories.contains(repository) {
+                self = .repository(repository)
+            } else {
+                self = hasLoadedLists ? .browser(Self.page("\(repository)")) : .waitForLists
+            }
         case .issue(let repository, let number, _), .pullRequest(let repository, let number, _):
             let key = ItemKey(repository: repository, number: number)
             // A web link to the item on screen points to something the page doesn't show, such
