@@ -84,7 +84,7 @@ let package = Package(
         .target(name: "StateKit", dependencies: ["GitHubKit"], swiftSettings: swift6),
 
         // Shared type scale, metrics, and small reusable views.
-        .target(name: "HermesUI", dependencies: ["StateKit"], swiftSettings: swift6),
+        .target(name: "HermesUI", dependencies: ["StateKit", "GitHubKit"], swiftSettings: swift6),
         // GitHub-flavored Markdown (with Mermaid) and rendered Markdown diffs, in a web view.
         .target(name: "MarkdownUI", resources: [.copy("Page")], swiftSettings: swift6),
         // The diff viewer: review comments, go-to-definition.
