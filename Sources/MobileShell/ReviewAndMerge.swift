@@ -87,7 +87,7 @@ struct ReviewAndMerge: View {
         .sheet(isPresented: $isFinishingReview) {
             FinishReviewSheet(files: review)
                 // The review needs the diff to find each pending comment's line, and `MainView` loads the diff only while the files are on screen.
-                .task { await review.run() }
+                .task { if files?.shown == nil { await review.run() } }
         }
     }
 

@@ -64,8 +64,8 @@ struct MainView: View {
                 withFiles(of: tab) {
                     NavigationStack {
                         if let files = user.files[tab] {
-                            // The list pane lists the files, and this pane shows the open file's diff.
-                            FileDiffPage(files: files, store: store)
+                            // The pull request's page moves to the list pane while its files show here.
+                            FilesChangedPage(files: files, store: store)
                         } else if let key = user.open[tab] {
                             ItemPage(key: key, store: store)
                         } else {
@@ -121,8 +121,8 @@ struct MainView: View {
                     NavigationStack(path: $repositoryPath) {
                         RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
                             // The user can go back to this list while a pull request is open beside
-                            // the pane. While a repository's list covers this list, the repository's list pushes the files.
-                            .modifier(PushesFilesInListPane(store: store, isOnTop: repositoryPath.isEmpty))
+                            // the pane. While a repository's list covers this list, the repository's list pushes the page.
+                            .modifier(PushesPullRequestInListPane(store: store, isOnTop: repositoryPath.isEmpty))
                     }
                 }
             }
@@ -240,28 +240,29 @@ private struct PushesOpenPullRequest: ViewModifier {
                 // When the open item changes, the page drops the page that a row pushed.
                 ItemPage(key: key, store: store).id(key)
             }
-            .modifier(PushesFilesInListPane(store: store))
+            .modifier(PushesPullRequestInListPane(store: store))
     }
 }
 
-/// In the list pane, pushes the list of the tab's changed files above this view, while the diff
-/// shows beside the pane. Going back from the list closes the files.
-private struct PushesFilesInListPane: ViewModifier {
+/// In the list pane, pushes the page of the tab's open pull request above this view, while the
+/// pull request's files show beside the pane. Going back from the page closes the files, and
+/// the page shows beside the pane again.
+private struct PushesPullRequestInListPane: ViewModifier {
     let store: GitHubStore
-    /// False while another page of the tab's stack covers this view. That page pushes the files.
+    /// False while another page of the tab's stack covers this view. That page pushes the pull request's page.
     var isOnTop = true
     @Environment(\.isListPane) private var isListPane
     @Environment(\.tabFiles) private var files
 
     func body(content: Content) -> some View {
-        let pushesFiles = isListPane && isOnTop
-        let areFilesPushed = Binding {
-            pushesFiles && files?.shown != nil
+        let pushesPage = isListPane && isOnTop
+        let isPagePushed = Binding {
+            pushesPage && files?.shown != nil
         } set: { isPushed in
-            if !isPushed, pushesFiles { files?.close() }
+            if !isPushed, pushesPage { files?.close() }
         }
-        content.navigationDestination(isPresented: areFilesPushed) {
-            if let shown = files?.shown { FilesChangedPage(files: shown, store: store) }
+        content.navigationDestination(isPresented: isPagePushed) {
+            if let shown = files?.shown { PullRequestPage(key: shown.pullRequest, store: store) }
         }
     }
 }

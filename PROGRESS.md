@@ -233,14 +233,18 @@ What is built and works, and what is known not to work or is unverified.
   it on github.com. The Stack row opens a list of the stack's pull requests,
   including the merged and closed pull requests. A tap on a pull request shows
   its page.
-- The Files changed row opens a list of the pull request's changed files. Each
-  file shows its kind of change, line counts, review comment count, pending
-  comment count, and a circle that marks it as viewed on GitHub. A tap on a
-  file shows its diff in the unified layout, with syntax colors and the
-  changed words emphasized. A comment that somebody else added since the
-  user's last visit has a "New" badge. On an unfolded phone or an iPad, the
-  file list is in the pane beside the diff. See
-  [plans/ios.md](plans/ios.md#files-and-diff).
+- The Files changed row opens the diffs of the pull request's changed files in
+  one scroll. They are in the unified layout, with syntax colors and the
+  changed words emphasized. Each file has a header that sticks to the top
+  while its lines scroll. The header shows the kind of change, line counts,
+  review comment count, pending comment count, and a circle that marks the
+  file as viewed on GitHub. A viewed file collapses to its header, and a tap
+  on a header collapses or expands the file. The viewed count and the pull
+  request's line counts are always visible under the title. The Jump to File
+  button opens a list of the files, and a tap on a file scrolls to it. A
+  comment that somebody else added since the user's last visit has a "New"
+  badge. On an unfolded phone or an iPad, the pull request's page is in the
+  pane beside the diff. See [plans/ios.md](plans/ios.md#files-and-diff).
 - A tap on a line with comments shows its threads and the user's pending
   comments. A long press on a line starts a comment, and a drag extends it
   over a range of lines. The user can reply to a thread, and edit or delete a
@@ -253,13 +257,13 @@ What is built and works, and what is known not to work or is unverified.
   the head commit and searches it. It downloads on Wi-Fi, and on cellular data
   when the user turns on "Download Repositories on Cellular". Without the
   download, a lookup searches the pull request's changed files, and the sheet
-  offers to download the repository. A bar under the title of the file list
-  and of the diff shows the download's progress. See
+  offers to download the repository. A bar under the diff's title shows the
+  download's progress. See
   [plans/ios.md](plans/ios.md#code-navigation).
 - A hunk's row in a diff has buttons that show the lines that the diff leaves
-  out. Open File, in the diff's navigation bar and in the definition sheet,
-  shows the whole file at the head commit. A Markdown file's diff has a Rendered button, which
-  shows the file as a page with its changes marked and its Mermaid diagrams
+  out. Open File, in the menu of a file's header and in the definition sheet,
+  shows the whole file at the head commit. A Markdown file's menu has
+  Rendered, which shows the file as a page with its changes marked and its Mermaid diagrams
   drawn. The app reads a file from the downloaded repository, and from GitHub
   when it doesn't have the download. See
   [plans/ios.md](plans/ios.md#file-contents).
@@ -317,10 +321,11 @@ What is built and works, and what is known not to work or is unverified.
 - **The iOS files and diff on a device.** In the simulator, the app showed
   them on the folded phone and on an iPad in both orientations. It showed an
   invented diff, and a pull request that a debug build loaded from GitHub
-  using `HERMES_TOKEN`. Syntax colors showed for Swift and TypeScript. Nobody
-  has:
+  using `HERMES_TOKEN`. Syntax colors showed for Swift and TypeScript. A public
+  pull request with 251 files scrolled smoothly, and the diff followed a change
+  of the system's text size. Nobody has:
+  - scrolled a large pull request on a device
   - folded or unfolded a phone while the files were open
-  - changed the system's text size
   - used VoiceOver on a diff
 - **Writing to GitHub from the iOS app.** In the simulator, on the folded
   phone, a debug build using `HERMES_TOKEN` wrote to pull requests in the

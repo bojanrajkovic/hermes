@@ -10,10 +10,12 @@ extension ReviewModel.LineRef: Identifiable {
 }
 
 extension View {
-    /// Shows the comments of a line of `file` in a sheet, while the review has that line
-    /// focused. A tap on a line's badge and a new comment both focus a line.
-    func lineComments(of file: FileModel, in files: ChangedFiles) -> some View {
-        modifier(ShowsLineComments(file: file, files: files))
+    /// Shows the comments of the line that the review has focused, in a sheet. A tap on a line's
+    /// badge and a new comment both focus a line.
+    ///
+    /// - Parameter isActive: False while a page covers this view, because the page shows the sheet instead.
+    func lineComments(in files: ChangedFiles, isActive: Bool = true) -> some View {
+        modifier(ShowsLineComments(files: files, isActive: isActive))
     }
 
     /// Asks before the comment being written is discarded.
@@ -55,14 +57,14 @@ extension View {
 }
 
 private struct ShowsLineComments: ViewModifier {
-    let file: FileModel
     let files: ChangedFiles
+    let isActive: Bool
 
     func body(content: Content) -> some View {
         let review = files.review
         let shownLine = Binding {
             // A page shows one sheet at a time, so the comments show after the definition sheet has closed.
-            files.showsDefinition ? nil : review?.focusedLine.flatMap { $0.file == file.id ? $0 : nil }
+            files.showsDefinition || !isActive ? nil : review?.focusedLine
         } set: { line in
             guard line == nil else { return }
             review?.focusedLine = nil
@@ -70,14 +72,14 @@ private struct ShowsLineComments: ViewModifier {
         }
         content
             .sheet(item: shownLine) { line in
-                if let review { LineCommentsSheet(files: files, review: review, file: file, line: line) }
+                if let review { LineCommentsSheet(files: files, review: review, line: line) }
             }
             // The user can tap or press a line while the definition sheet is open.
             .onChange(of: review?.focusedLine) { _, line in
                 if line != nil { files.showsDefinition = false }
             }
             // A long press on a line can replace a comment that the user left unfinished on another line.
-            .discardConfirmation(review, isActive: shownLine.wrappedValue == nil)
+            .discardConfirmation(review, isActive: isActive && shownLine.wrappedValue == nil)
     }
 }
 
@@ -87,7 +89,6 @@ private struct ShowsLineComments: ViewModifier {
 private struct LineCommentsSheet: View {
     let files: ChangedFiles
     let review: ReviewModel
-    let file: FileModel
     let line: ReviewModel.LineRef
     @Environment(\.dismiss) private var dismiss
     @State private var detent = PresentationDetent.medium
@@ -135,7 +136,8 @@ private struct LineCommentsSheet: View {
                     .reviewCard()
                 }
                 // The button needs the line as the diff has it, because GitHub accepts a comment only on a line of the diff.
-                if let diffLine = file.diff.hunks.lazy.flatMap(\.lines).first(where: { $0.numbers == line.line }) {
+                let file = files.model.files.first { $0.id == line.file }
+                if let diffLine = file?.diff.hunks.lazy.flatMap(\.lines).first(where: { $0.numbers == line.line }) {
                     Button("Add Comment", systemImage: "plus.bubble") {
                         review.startComment(file: line.file, from: diffLine, to: diffLine)
                     }

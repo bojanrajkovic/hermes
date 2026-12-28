@@ -3,96 +3,61 @@ import DiffKit
 import HermesUI
 import SwiftUI
 
-/// The changed files of a pull request, as a flat list in the diff's order. Each row shows the
-/// file's change, name, directory, line counts, and how many comments and pending comments its
-/// diff has. A tap on a row opens the file's diff, and the circle at the end of a row marks the
-/// file as viewed on GitHub. The Review button opens the sheet that submits the review.
-public struct ChangedFilesList: View {
-    @Bindable private var files: ChangedFiles
-    private let isInListPane: Bool
+/// The sheet that lists a pull request's changed files, so the user can jump to one. The list is
+/// flat, in the diff's order. Each row shows the file's change, name, directory, line counts, and
+/// how many comments and pending comments its diff has. A tap on a row closes the sheet and scrolls
+/// the diff to the file, and the circle at the end of a row marks the file as viewed on GitHub.
+struct ChangedFilesList: View {
+    let files: ChangedFiles
     @State private var filter = ""
-    @State private var isFinishingReview = false
+    @Environment(\.dismiss) private var dismiss
 
-    /// - Parameter isInListPane: True in the pane beside the diff. There the rows have less
-    ///   room, and the row of the open file is highlighted.
-    public init(files: ChangedFiles, isInListPane: Bool) {
-        self.files = files
-        self.isInListPane = isInListPane
-    }
-
-    public var body: some View {
-        let model = files.model
-        Group {
-            switch model.phase {
-            case .loading:
-                ProgressView("Loading…")
-            case .failed(let message):
-                DiffLoadError(message: message, model: model)
-            case .loaded:
-                list(model.files.filter { pathMatches($0.diff.path, filter: filter) })
-                    .navigationSubtitle(
-                        Text("\(model.viewedCount) of \(model.files.count) viewed · +\(model.additions) −\(model.deletions)")
-                    )
-            }
-        }
-        .navigationTitle("Files")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter files")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Review") { isFinishingReview = true }.fontWeight(.semibold) }
-        }
-        .sheet(isPresented: $isFinishingReview) { FinishReviewSheet(files: files) }
-        .viewedError(of: model)
-    }
-
-    /// The width and height of a row's viewed button: the smallest tap target that Apple's guidelines allow.
-    private static let viewedTapSize: CGFloat = 44
-
-    private func list(_ shown: [FileModel]) -> some View {
-        List(shown) { file in
-            let layout = files.model.review?.layout
-            let comments = layout?.comments(in: file.id) ?? []
-            HStack(spacing: 0) {
-                Button {
-                    files.selection = file.id
-                } label: {
-                    FileRow(
-                        file: file, commentCount: comments.count, hasNewComments: comments.contains(where: files.isNew),
-                        draftCount: layout?.draftCount(in: file.id) ?? 0, isInListPane: isInListPane
-                    )
+    var body: some View {
+        let shown = files.model.files.filter { pathMatches($0.diff.path, filter: filter) }
+        NavigationStack {
+            List(shown) { file in
+                HStack(spacing: 0) {
+                    Button {
+                        files.jump(to: file)
+                        dismiss()
+                    } label: {
+                        FileRow(file: file, files: files)
+                    }
+                    .tint(.primary)
+                    ViewedButton(file: file, model: files.model).font(Theme.Fonts.detailTitle)
                 }
-                .tint(.primary)
-                ViewedButton(file: file, model: files.model, tapSize: Self.viewedTapSize).font(Theme.Fonts.detailTitle)
+                // A list row whose two buttons have the default style runs both actions on any tap. With the borderless style, each tap goes to the button under it.
+                .buttonStyle(.borderless)
             }
-            // A list row whose two buttons have the default style runs both actions on any tap. With the borderless style, each tap goes to the button under it.
-            .buttonStyle(.borderless)
-            // The open file's row stays highlighted while its diff is beside the list.
-            .listRowBackground(isInListPane && files.selection == file.id ? Theme.openRowFill : nil)
-        }
-        .listStyle(.plain)
-        // The pane beside the list always shows a diff, so the list pane opens the first file.
-        .task(id: isInListPane) {
-            if isInListPane { files.selectFirstFile() }
-        }
-        .overlay {
-            if files.model.files.isEmpty {
-                ContentUnavailableView("No Changed Files", systemImage: "doc.on.doc")
-            } else if shown.isEmpty {
-                ContentUnavailableView.search(text: filter)
+            .listStyle(.plain)
+            .overlay {
+                if shown.isEmpty { ContentUnavailableView.search(text: filter) }
+            }
+            .navigationTitle("Jump to File")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter files")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .viewedError(of: files.model)
     }
 }
 
-private struct FileRow: View {
+/// A file's change, name, directory, line counts, and comment counts. A row of the file list and
+/// a file's header in the diff both show it.
+struct FileRow: View {
     let file: FileModel
-    let commentCount: Int
-    let hasNewComments: Bool
-    let draftCount: Int
-    let isInListPane: Bool
+    let files: ChangedFiles
+    /// Whether the line counts go under the name. In a header, the buttons fill the space at the
+    /// end.
+    var showsCountsBelow = false
 
     var body: some View {
         let path = nameAndDirectory(of: file.diff.path)
+        let layout = files.model.review?.layout
+        let comments = layout?.comments(in: file.id) ?? []
+        let draftCount = layout?.draftCount(in: file.id) ?? 0
         let counts = ChangeCounts(additions: file.diff.additions, deletions: file.diff.deletions)
         HStack(spacing: Theme.rowGlyphSpacing) {
             ChangeIcon(change: file.diff.change).font(Theme.Fonts.paneHeading)
@@ -103,29 +68,27 @@ private struct FileRow: View {
                     .foregroundStyle(file.isViewed ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                // `path.directory` is nil for a file at the repository's root. The file's row is one line, or two in the
-                // narrow pane, where the second line shows only the counts.
-                if path.directory != nil || isInListPane {
+                // `path.directory` is nil for a file at the repository's root.
+                if path.directory != nil || showsCountsBelow {
                     HStack(spacing: Theme.rowMetaSpacing) {
                         if let directory = path.directory {
                             Text(verbatim: directory).lineLimit(1).truncationMode(.head)
-                            if isInListPane { Text(verbatim: "·") }
+                            if showsCountsBelow { Text(verbatim: "·") }
                         }
-                        // In the narrow pane, the counts go on the second line, because they don't fit beside the name.
-                        if isInListPane { counts }
+                        if showsCountsBelow { counts }
                     }
                     .font(Theme.Fonts.rowMeta)
                     .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
-            if commentCount > 0 { CommentCount(count: commentCount, hasNew: hasNewComments) }
+            if !comments.isEmpty { CommentCount(count: comments.count, hasNew: comments.contains(where: files.isNew)) }
             if draftCount > 0 {
                 Badge("\(draftCount)", systemImage: "clock", tint: .orange)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(draftCount == 1 ? "1 pending comment" : "\(draftCount) pending comments")
             }
-            if !isInListPane { counts.font(Theme.Fonts.rowSummary) }
+            if !showsCountsBelow { counts.font(Theme.Fonts.rowSummary) }
         }
         .contentShape(.rect)
     }
@@ -136,8 +99,6 @@ private struct FileRow: View {
 struct ViewedButton: View {
     let file: FileModel
     let model: DiffModel
-    /// The minimum width and height of the button's tap target. Nil in a toolbar, which sizes its own buttons.
-    var tapSize: CGFloat?
 
     var body: some View {
         Button {
@@ -145,7 +106,7 @@ struct ViewedButton: View {
         } label: {
             Image(systemName: file.isViewed ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(file.isViewed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
-                .frame(minWidth: tapSize, minHeight: tapSize, alignment: .trailing)
+                .frame(minWidth: Theme.tapSize, minHeight: Theme.tapSize, alignment: .trailing)
                 .contentShape(.rect)
         }
         .accessibilityLabel("Viewed")

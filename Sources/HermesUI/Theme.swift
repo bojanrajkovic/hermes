@@ -49,6 +49,9 @@ public enum Theme {
     public static let rowMetaSpacing: CGFloat = 6
     /// How far a stack's pull requests sit to the right of the stack's own row.
     public static let stackIndent: CGFloat = 18
+    /// The width and height of an iOS button's touch area. Apple's guidelines set this size as the
+    /// minimum.
+    public static let tapSize: CGFloat = 44
     /// The fill behind an iOS list's row while the row's item is open beside the list.
     public static let openRowFill = Color.accentColor.opacity(0.12)
 

@@ -66,8 +66,9 @@ All values are points, from `Theme`.
 | Rows | `rowGlyphSpacing` (glyph to text) | 8 |
 | Rows | `rowMetaSpacing` (items on the second line) | 6 |
 | Rows | `stackIndent` (a stack's pull requests under its row) | 18 |
+| Rows | `tapSize` (an iOS button's touch area) | 44 |
 | iOS list pane | `listPaneWidth` (the lists beside an open pull request) | 320 |
-| iOS list pane | `openRowFill` (behind the row of the open item or file) | accent color at 12% |
+| iOS list pane | `openRowFill` (behind the row of the open item) | accent color at 12% |
 | Detail panes | `detailInset` | 20 |
 | Detail panes | `cardCornerRadius`, `cardPadding` | 8, 12 |
 | Detail panes | `conversationMaxWidth` | 860 |

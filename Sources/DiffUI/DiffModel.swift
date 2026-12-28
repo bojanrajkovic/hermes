@@ -33,7 +33,8 @@ final class FileModel: Identifiable {
         case failed(String)
     }
 
-    /// Whether a Markdown file shows its rendered diff in place of its lines.
+    /// Whether a Markdown file shows its rendered diff in place of its lines. On iOS, the
+    /// rendered diff is a page over the lines.
     var showsRendered = false
     var markdown: Markdown?
 
@@ -52,6 +53,8 @@ final class FileModel: Identifiable {
     @ObservationIgnored private var expansion = FileExpansion()
     @ObservationIgnored private var styled: [DiffLine.Numbers: AttributedString] = [:]
     @ObservationIgnored private var showsLargeDiff = false
+    /// Whether `DiffModel.loadContents(of:)` is running for the file.
+    @ObservationIgnored fileprivate var isLoadingContents = false
 
     init(diff: FileDiff, layout: DiffLayout) {
         id = diff.id
@@ -276,9 +279,18 @@ final class DiffModel {
     @ObservationIgnored private var treeHead: String?
     /// Returns the files of a pull request at a head commit, in place of the repository cache.
     /// The iOS app sets this closure, because the app can't clone a repository. When the closure
-    /// is set, the model reads a file only when `loadRegions(of:)` is called for that file.
-    /// Otherwise it reads every file after a load.
+    /// is set, the model reads and highlights only the files in `nearFiles`. Otherwise it reads
+    /// and highlights every file after a load.
     @ObservationIgnored var headTree: (@MainActor (String) -> (any SourceTree)?)?
+    /// The files on the screen or within a screen's height of it, without the collapsed ones. The
+    /// iOS list sets it. The model loads the colors and hidden lines of a file that comes near.
+    @ObservationIgnored var nearFiles: [FileDiff.ID] = [] {
+        didSet { loadNearFiles() }
+    }
+    /// Whether the list keeps the rows on screen in place by itself when the rows above them
+    /// change. The iOS list does. The model then asks the list to scroll only when the user goes
+    /// to a file or a row.
+    @ObservationIgnored var listKeepsPlace = false
     /// Whether the source tree could not be read after the last load, so the next reload tries again.
     @ObservationIgnored private var treeFailed = false
     @ObservationIgnored private var fileOrder: [FileDiff.ID: Int] = [:]
@@ -488,17 +500,27 @@ final class DiffModel {
     /// list would otherwise keep its offset in points while the rows above
     /// grow or shrink, which moves what the user is reading.
     private func restoreScroll(to anchors: [RowID]) {
-        guard let first = anchors.first, let file = files.first(where: { $0.id == first.file }) else { return }
+        guard !listKeepsPlace, let first = anchors.first, let file = files.first(where: { $0.id == first.file }) else { return }
         let rows = Set(file.rows.map(\.id))
         scroll.scroll(to: anchors.first(where: rows.contains) ?? RowID(file: file.id, item: .header))
     }
 
     /// Highlights the files that need it, then reads the source tree for context expansion.
+    /// With a `headTree`, it does both only for the files near the screen.
     private func startBackgroundWork() {
         background?.cancel()
         background = Task { [weak self] in
-            await self?.highlight()
+            if self?.headTree == nil { await self?.highlight() }
             await self?.loadRegions()
+        }
+        if headTree != nil { loadNearFiles() }
+    }
+
+    /// Loads the colors and hidden lines of the files near the screen. A file whose text couldn't
+    /// be read is read again.
+    func loadNearFiles() {
+        for file in files where nearFiles.contains(file.id) {
+            Task { await loadContents(of: file) }
         }
     }
 
@@ -554,19 +576,31 @@ final class DiffModel {
         }
     }
 
-    /// Reads one file's text at the head commit, then loads the file's hidden lines and colors
-    /// its syntax from the whole text. It does nothing for a file that has its hidden lines, or
-    /// that can't have any. When the read fails, the file's rows don't change, and the next call
-    /// reads the file again.
+    /// Colors one file's syntax from the lines of its diff. Then it reads the file's text at the
+    /// head commit, loads the file's hidden lines, and colors the syntax again from the whole
+    /// text. It skips what the file already has, and a large diff that the user hasn't loaded.
+    /// When the read fails, the file's rows don't change, and the next call reads the file again.
     ///
-    /// The iOS diff calls it when a file's diff opens. The iOS diff shows one file at a time,
-    /// and without the repository's archive each read is a request to GitHub.
-    func loadRegions(of file: FileModel) async {
-        guard file.wantsRegions, let tree = try? await sourceTree() else { return }
-        let diff = file.diff
-        guard let full = await Task.detached(operation: { await DiffLoader.fullFile(of: diff, in: tree) }).value else { return }
-        file.apply(regions: full.regions, for: diff)
-        file.apply(styled: full.styled, for: diff, isHunkText: false)
+    /// Without the repository's archive, each read is a request to GitHub, so the iOS app calls
+    /// this function only for the files near the screen.
+    func loadContents(of file: FileModel) async {
+        guard !file.isHeldBack, !file.isLoadingContents else { return }
+        file.isLoadingContents = true
+        defer { file.isLoadingContents = false }
+        var diff: FileDiff
+        repeat {
+            diff = file.diff
+            if !file.isStyled {
+                let styled = await Task.detached { [diff] in LineStyler.style(diff) }.value
+                file.apply(styled: styled, for: diff)
+            }
+            guard file.wantsRegions, let tree = try? await sourceTree() else { continue }
+            if let full = await Task.detached(operation: { [diff] in await DiffLoader.fullFile(of: diff, in: tree) }).value {
+                file.apply(regions: full.regions, for: diff)
+                file.apply(styled: full.styled, for: diff, isHunkText: false)
+            }
+            // A reload can replace the file's diff during a load.
+        } while file.diff != diff
     }
 
     // MARK: Actions
@@ -575,6 +609,7 @@ final class DiffModel {
         file.showLargeDiff()
         let diff = file.diff
         Task {
+            if headTree != nil { return await loadContents(of: file) }
             let styled = await Task.detached { LineStyler.style(diff) }.value
             file.apply(styled: styled, for: diff)
         }
@@ -595,12 +630,13 @@ final class DiffModel {
     /// Marks a file viewed, which collapses it, or unviewed.
     ///
     /// Collapsing the file being read pulls everything after it up past the
-    /// top of the list, so the list moves to the top of the next file instead.
+    /// top of the list, so the list moves to the top of the next file instead. A list that keeps
+    /// its place leaves the collapsed file's header at the top.
     func setViewed(_ viewed: Bool, for file: FileModel) {
         let isCurrent = file === currentFile
         file.setViewed(viewed)
         sendViewed(viewed, for: file)
-        guard viewed, isCurrent, let index = files.firstIndex(where: { $0 === file }) else { return }
+        guard viewed, isCurrent, !listKeepsPlace, let index = files.firstIndex(where: { $0 === file }) else { return }
         scroll.scroll(to: files[min(index + 1, files.count - 1)].id)
     }
 
@@ -697,8 +733,10 @@ final class DiffModel {
     func setRendered(_ rendered: Bool, for file: FileModel) {
         file.showsRendered = rendered
         if file.needsMarkdown { loadMarkdown(file) }
-        // The two views differ in height, so the list would otherwise land somewhere else in the file.
-        scroll.scroll(to: file.id)
+        // The two views differ in height, so without this scroll the list would show a different
+        // part of the file. The iOS app shows the rendered file on its own page, so its list
+        // doesn't need to scroll.
+        if !listKeepsPlace { scroll.scroll(to: file.id) }
     }
 
     /// Reads the file's new text and derives the old text from the diff.

@@ -249,3 +249,24 @@ func diffRows(
     }
     return rows
 }
+
+/// The row indexes to remove from the old list and to insert into the new one.
+struct RowChanges: Equatable {
+    var removed = IndexSet()
+    var inserted = IndexSet()
+}
+
+/// Computes the removals and insertions that turn the rows `old` into `new`.
+///
+/// - Returns: `nil` when rows that stay changed their order, or an ID repeats. The list then reloads.
+func rowChanges(from old: [RowID], to new: [RowID]) -> RowChanges? {
+    let oldSet = Set(old)
+    let newSet = Set(new)
+    guard oldSet.count == old.count, newSet.count == new.count else { return nil }
+    var changes = RowChanges()
+    for (index, id) in old.enumerated() where !newSet.contains(id) { changes.removed.insert(index) }
+    for (index, id) in new.enumerated() where !oldSet.contains(id) { changes.inserted.insert(index) }
+    let kept = old.lazy.filter(newSet.contains)
+    guard kept.elementsEqual(new.lazy.filter(oldSet.contains)) else { return nil }
+    return changes
+}
