@@ -48,7 +48,7 @@ struct IssueDetailView: View {
 
                     if !issue.linkedPullRequests.isEmpty {
                         PaneSection("Linked Pull Requests") {
-                            ForEach(issue.linkedPullRequests, id: \.number) { LinkedPullRequestRow(linked: $0, repository: repository) }
+                            ForEach(issue.linkedPullRequests, id: \.key) { LinkedPullRequestRow(linked: $0) }
                         }
                     }
 
@@ -147,15 +147,14 @@ struct IssueDetailView: View {
 /// a merged or closed one opens in the browser.
 struct LinkedPullRequestRow: View {
     let linked: LinkedPullRequest
-    let repository: RepositoryRef
     @Environment(WindowModel.self) private var model
 
     var body: some View {
-        let key = ItemKey(repository: repository, number: linked.number)
+        let key = linked.key
         Button {
             if model.pullRequest(key) != nil {
                 model.navigate(to: .pullRequest(key), tab: .files)
-            } else if let url = URL(string: "https://github.com/\(repository)/pull/\(linked.number)") {
+            } else if let url = URL(string: "https://github.com/\(linked.repository)/pull/\(linked.number)") {
                 model.store.open(url)
             }
         } label: {

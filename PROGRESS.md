@@ -70,7 +70,7 @@ What is built and works, and what is known not to work or is unverified.
   draft, a Ready for Review button replaces the Merge menu. The button marks
   each of those drafts ready for review.
 - An issue pane shows the description, comments, assignees, labels, and the
-  pull requests that close it.
+  pull requests that close it, including ones in other repositories.
 
 **Diff viewer**
 

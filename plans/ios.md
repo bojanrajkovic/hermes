@@ -527,7 +527,8 @@ lists, the store also reloads the issue lists that it has loaded.
   pull request page. The page loads them when it opens, and again when the
   issue's update time changes. GitHub returns the first 100 comments.
 - **Linked Pull Requests** lists the pull requests that close the issue. A tap
-  opens the pull request in the app.
+  opens the pull request in the app. A linked pull request can be in another
+  repository, so `LinkedPullRequest` stores its repository too.
 
 A pull down reloads the issue, its description, and its comments.
 

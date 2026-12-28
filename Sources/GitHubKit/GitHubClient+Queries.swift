@@ -452,7 +452,7 @@ extension GitHubClient {
                     comments { totalCount }
                     assignees(first: 20) { nodes { \(userFields) } }
                     closedByPullRequestsReferences(first: 20, includeClosedPrs: true) {
-                      nodes { number title state headRefName }
+                      nodes { number title state headRefName repository { name owner { login } } }
                     }
                   }
                 }

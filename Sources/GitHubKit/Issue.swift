@@ -8,12 +8,17 @@ public struct LinkedPullRequest: Sendable, Hashable, Decodable {
         case merged = "MERGED"
     }
 
+    /// The pull request's repository, which can differ from the issue's.
+    public let repository: RepositoryRef
     public let number: Int
     public let title: String
     public let state: State
     public let headRefName: String
 
-    public init(number: Int, title: String, state: State, headRefName: String) {
+    public var key: ItemKey { ItemKey(repository: repository, number: number) }
+
+    public init(repository: RepositoryRef, number: Int, title: String, state: State, headRefName: String) {
+        self.repository = repository
         self.number = number
         self.title = title
         self.state = state

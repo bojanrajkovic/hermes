@@ -61,7 +61,15 @@
                   "number": 96,
                   "title": "feat(contract): define query results and the agent row cap",
                   "state": "OPEN",
-                  "headRefName": "query-results"
+                  "headRefName": "query-results",
+                  "repository": { "name": "airway", "owner": { "login": "bojanrajkovic" } }
+                },
+                {
+                  "number": 96,
+                  "title": "Read the query contract",
+                  "state": "MERGED",
+                  "headRefName": "contract",
+                  "repository": { "name": "tools", "owner": { "login": "octo" } }
                 }
               ]
             }
