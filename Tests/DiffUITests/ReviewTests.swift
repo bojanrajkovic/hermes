@@ -658,7 +658,7 @@ struct ReviewModelTests {
         model.beginDrag(file: file.id, line: lines[0])
         model.endDrag(extendsSelection: false)
         #expect(model.discardRequest != nil)
-        // Keep Editing.
+        // The user chooses Keep Editing.
         model.discardRequest = nil
         #expect(model.selection?.lines == [.addition(new: 4), .addition(new: 5)])
     }

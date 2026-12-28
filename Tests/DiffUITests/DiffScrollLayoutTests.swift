@@ -158,10 +158,10 @@ struct DiffScrollLayoutTests {
         #expect(before.visibleTop(keeping: 170, in: layout(of: files)) == 210)
     }
 
-    @Test func rowsMatchByTheirPlaceNextToARowThatOccursOnce() {
-        // "}" at 3 follows "b". The new "}" at 0 is another line.
+    @Test func aRepeatedRowMatchesOnlyNextToAMatchedRow() {
+        // The "}" at 0 in the new rows is a new line, so no old row matches it.
         #expect(matchingRows(from: ["a", "}", "b", "}"], to: ["}", "x", "a", "}", "c", "b", "}"]) == [0: 2, 1: 3, 2: 5, 3: 6])
-        // The "}" at 2 went away with "b", and the "}" after "c" doesn't take its place.
+        // The new rows leave out "b" and the "}" after it, so neither one has a match.
         #expect(matchingRows(from: ["a", "b", "}", "c", "}"], to: ["a", "c", "}"]) == [0: 0, 3: 1, 4: 2])
         #expect(matchingRows(from: ["}", "}"], to: ["}", "}"]) == [:])
     }
@@ -247,7 +247,7 @@ struct ListThatKeepsItsPlaceTests {
         #expect(model.scroll.request?.row == RowID(file: file.id, item: .header))
         #expect(model.pendingTarget == nil)
 
-        // This link opens the files, so the diff hasn't loaded yet.
+        // When a link opens the changed files, the app sets the target before the diff loads.
         let unloaded = DiffModel(
             source: .pullRequest(pullRequest), client: GitHubClient(token: { "" }), repoCache: RepoCache(root: URL(filePath: "/nonexistent")),
             draftsRoot: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

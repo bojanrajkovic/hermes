@@ -9,7 +9,7 @@
   --md-modified: #9a6700;
   --md-accent: #0969da;
   --md-gutter: 40px;
-  --md-badge-step: 26px; /* From the top of one badge of a block to the top of the next. */
+  --md-badge-step: 26px; /* The distance from the top of one badge to the top of the next badge in the same block. */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -189,8 +189,8 @@ body.fit:not(.diff) .markdown-body {
 
 .markdown-body img:not(a img) { cursor: zoom-in; }
 
-/* On a touch screen the page has narrow gutters. A badge moves from the gutter into its block, and
-   its touch target is 44 pixels wide and high. */
+/* On a touch screen, the page has narrow gutters. Each badge is inside its block instead of in the
+   gutter, and its touch target is 44 pixels wide and high. */
 @media (pointer: coarse) {
   :root {
     --md-gutter: 16px;

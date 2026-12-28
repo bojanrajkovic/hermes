@@ -314,7 +314,7 @@ struct MainView: View {
         if let target, let pullRequest = store.pullRequest(key) { user.showFiles(of: pullRequest, in: tab, at: target) }
     }
 
-    /// Fetches the item for `key` from GitHub, and opens it as `show(_:target:)` does.
+    /// Fetches the item for `key` from GitHub, and opens it with `show(_:target:)`.
     private func resolve(_ key: ItemKey, target: DeepLink.PullRequestTarget? = nil) async {
         do {
             let item = try await store.client.item(key)

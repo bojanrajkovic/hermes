@@ -98,8 +98,8 @@ public struct FilesDiffView: View {
     }
 }
 
-/// The bar above the diff while the user moves an outdated draft. The next long press on a line
-/// gives the draft that line.
+/// The bar that shows above the diff while the user moves an outdated draft. The next long press on
+/// a line moves the draft to that line.
 private struct MoveDraftBar: View {
     let review: ReviewModel
 

@@ -60,7 +60,7 @@ struct ReviewAndMerge: View {
                     Text(choices.help).font(Theme.Fonts.pageMeta).foregroundStyle(.secondary)
                 }
             }
-            // A sheet inherits its parent's text style, so this is outside the stack that has the buttons' style.
+            // A sheet inherits its parent's text style, so this sheet is attached outside the stack that sets the buttons' text style.
             .sheet(isPresented: $isFinishingReview) {
                 if let review = files?.open {
                     FinishReviewSheet(files: review) { files?.show(pullRequest) }

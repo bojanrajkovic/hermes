@@ -19,7 +19,8 @@ public struct FinishReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     /// - Parameter onMove: Called after the user chooses an outdated draft to move and the sheet
-    ///   starts to close. The user picks the new line in the diff, so a page without the diff opens it here.
+    ///   starts to close. The user picks the new line in the diff, so a page that doesn't show the diff opens
+    ///   the diff in this closure.
     public init(files: ChangedFiles, onMove: @escaping () -> Void = {}) {
         self.files = files
         self.onMove = onMove

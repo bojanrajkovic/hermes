@@ -144,7 +144,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     private var laidOutSize = CGSize.zero
     /// The content offset when the rows last moved.
     private var visibleTop: CGFloat = 0
-    /// Runs from when the rows move until they stop.
+    /// The task that loads the files near the screen when the scroll settles. It's nil when the rows
+    /// aren't moving.
     private var settling: Task<Void, Never>?
     /// The time between two checks of the scroll's speed, in seconds.
     private static let settlingInterval: TimeInterval = 0.1
@@ -426,8 +427,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         if settling == nil { settling = Task { [weak self] in await self?.loadWhenSettled() } }
     }
 
-    /// Tells the model which files are near the screen each time the scroll is slow or stopped.
-    /// Returns when the rows stop moving.
+    /// Checks the scroll's speed every `settlingInterval` seconds. When the scroll is slow or stopped,
+    /// tells the model which files are near the screen. Returns when the rows stop moving.
     private func loadWhenSettled() async {
         defer { settling = nil }
         var last = visibleTop, distance: CGFloat

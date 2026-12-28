@@ -17,7 +17,7 @@ import Testing
         #expect(route("https://github.com/octo/app/pull/12#pullrequestreview-123") == .item(key))
     }
 
-    @Test func aLinkToAFileLineOrReviewCommentOpensTheFilesEvenFromItsOwnPullRequest() {
+    @Test func aLinkToAFileLineOrReviewCommentOpensTheFilesEvenWhenThePullRequestIsOnScreen() {
         let key = ItemKey(repository: app, number: 12)
         let hash = DeepLink.pathHash("Sources/App.swift")
         let line = DeepLink.PullRequestTarget.file(pathHash: hash, lines: DeepLink.Lines(side: .right, start: 4, end: 9))

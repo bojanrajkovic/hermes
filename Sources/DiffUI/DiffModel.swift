@@ -356,8 +356,8 @@ final class DiffModel {
     /// is on screen, a working tree is watched for file changes, and a local
     /// branch for commits. Runs until its task is cancelled.
     ///
-    /// Each time a screen appears, it calls this again. A pull request's diff that is already loaded
-    /// loads again only when the head commit has changed.
+    /// A screen calls this each time it appears. If a pull request's diff is already loaded, this
+    /// reloads the diff only when the head commit has changed.
     func run() async {
         switch source {
         case .pullRequest(let pullRequest):
@@ -823,7 +823,7 @@ final class DiffModel {
                 return
             }
             if let line = review.layout.line(of: thread.id) {
-                // The Mac's table scrolls to the focused line itself.
+                // On the Mac, the table scrolls to `focusedLine`, so only the iOS list needs this call.
                 if listKeepsPlace { reveal(RowID(file: line.file, item: .line(line.line))) }
                 review.focusedLine = line
             } else if let file = files.first(where: { $0.diff.path == thread.path }) {
@@ -840,8 +840,8 @@ final class DiffModel {
         definitions.openFile(path, line: (file.diff.firstChangedLine ?? 1) - 1)
     }
 
-    /// Scrolls a row to the middle of the list, opening its file first when it is collapsed, rendered,
-    /// or too large to show at once.
+    /// Scrolls a row to the middle of the list. If the row's file is collapsed, rendered, or too large
+    /// to show at once, shows the file's diff first.
     /// The list highlights the line for a moment, and `symbol` on it more strongly.
     func reveal(_ row: RowID, symbol: String? = nil) {
         guard let file = files.first(where: { $0.id == row.file }) else { return }

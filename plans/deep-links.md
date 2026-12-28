@@ -138,9 +138,9 @@ arrives while Hermes starts waits for the accounts to load.
 
 The iOS app opens the same links, and its share extension turns a github.com
 link into a `hermes://` link. A link to a pull request's file, line, or review
-comment opens the changed files at that place. The app ignores a link's comment
-on the conversation, and shows the page of the pull request or issue. A stack
-link opens the stack page.
+comment opens the changed files at that place. For a link to a comment on the
+conversation, the app shows the page of the pull request or issue and doesn't
+scroll to the comment. A stack link opens the stack page.
 [ios.md](ios.md#links) lists what each link does.
 
 ## How it works

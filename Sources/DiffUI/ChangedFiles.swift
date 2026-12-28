@@ -230,7 +230,8 @@ public final class ChangedFiles {
         review?.focusedLine = nil
     }
 
-    /// Scrolls the diff to the file, line, or review comment that a link names, once it has loaded.
+    /// Scrolls the diff to the file, line, or review comment that a link points to. If the diff
+    /// hasn't loaded, it scrolls after the load.
     /// For a review comment on a line of the diff, it also shows the line's comments.
     public func show(_ target: DeepLink.PullRequestTarget) {
         model.pendingTarget = target

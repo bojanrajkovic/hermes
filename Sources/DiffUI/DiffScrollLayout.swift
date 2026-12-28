@@ -30,7 +30,8 @@ struct DiffSection: Equatable {
 }
 
 extension DiffRow {
-    /// The text that the row shows, without its line numbers, which change when a line is added above.
+    /// The text that the row shows. It leaves out the line numbers, because they change when a push
+    /// adds a line above the row.
     fileprivate var text: String {
         switch kind {
         case .unified(let cell), .split(_, let cell?), .split(let cell?, nil):
@@ -45,10 +46,12 @@ extension DiffRow {
     }
 }
 
-/// Returns the index in `new` of each row of `old` that both have, by the row's index in `old`.
+/// Matches the rows that are in both `old` and `new`. Returns a dictionary from each row's index in
+/// `old` to its index in `new`.
 ///
-/// It first pairs the keys that occur once in each array. A key that repeats, such as a blank
-/// line, is paired when it is next to a pair.
+/// It first matches the keys that occur once in each array. From each match, it then compares the
+/// rows above and below, and matches them while their keys are equal. That step matches repeated
+/// keys, such as blank lines.
 func matchingRows<Key: Hashable>(from old: [Key], to new: [Key]) -> [Int: Int] {
     let newIndexes = Dictionary(grouping: new.indices) { new[$0] }
     var matches: [Int: Int] = [:]
@@ -175,9 +178,9 @@ struct DiffScrollLayout {
         return section + 1 < sections.count ? Place(section: section + 1, row: nil) : Place(section: section, row: row - 1)
     }
 
-    /// Returns the expanded files on the screen or within one screen height of it, whose colors and
-    /// hidden lines should load. Returns nil while the user scrolls faster than one screen height a
-    /// second, so the files that a fling passes don't load.
+    /// Returns the files whose colors and hidden lines should load. These are the expanded files on the
+    /// screen or within one screen height of it. Returns nil while the user scrolls faster than one
+    /// screen height a second, so a fling doesn't load the files that it passes.
     /// - Parameters:
     ///   - distance: How far the diff scrolled in the last `time` seconds.
     func filesToLoad(visibleTop: CGFloat, height: CGFloat, scrolled distance: CGFloat, in time: TimeInterval) -> [FileDiff.ID]? {
@@ -217,7 +220,7 @@ struct DiffScrollLayout {
     /// is stuck leaves the header at the top, with the next file under it.
     ///
     /// When a file has a new diff, the function matches the file's rows by their text, because a
-    /// line has another number after a push adds or removes lines above it.
+    /// line's number changes when a push adds or removes lines above it.
     func visibleTop(keeping visibleTop: CGFloat, in new: DiffScrollLayout) -> CGFloat {
         guard let start = topPlace(visibleTop: visibleTop) else { return visibleTop }
         let newSections = Dictionary(new.sections.enumerated().map { ($1.file, $0) }) { first, _ in first }
