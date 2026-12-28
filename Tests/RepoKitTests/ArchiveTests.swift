@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 import ZIPFoundation
 @testable import RepoKit
@@ -111,14 +112,14 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
 
 // MARK: - Cache
 
-@Test func theCacheDownloadsACommitOnceAndKeepsOneCommitPerRepository() async throws {
+@Test func theCacheDownloadsACommitOnceAndKeepsItAfterUnpackingAnotherCommit() async throws {
     let scratch = try Scratch()
     let downloads = Downloads()
     let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in try await downloads.archive(in: scratch, commit: commit) }
     #expect(cache.tree(repo: repository, oid: "aaa") == nil)
 
-    async let first = cache.ensureCommit(repo: repository, oid: "aaa")
-    async let second = cache.ensureCommit(repo: repository, oid: "aaa")
+    async let first = cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "aaa")
+    async let second = cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "aaa")
     let trees = try await [first, second]
     #expect(trees[0] == trees[1])
     #expect(try await trees[0].readFile("src/main.swift") == "let commit = \"aaa\"\n")
@@ -126,39 +127,110 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     // The archive file is deleted after it unpacks.
     #expect(!FileManager.default.fileExists(atPath: scratch("download-1.zip").path))
 
-    _ = try await cache.ensureCommit(repo: repository, oid: "aaa")
+    _ = try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "aaa")
     #expect(await downloads.count == 1)
 
-    let newer = try await cache.ensureCommit(repo: repository, oid: "bbb")
+    let newer = try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "bbb")
     #expect(try await newer.readFile("src/main.swift") == "let commit = \"bbb\"\n")
-    #expect(cache.tree(repo: repository, oid: "aaa") == nil)
+    #expect(cache.tree(repo: repository, oid: "aaa") == trees[0])
     #expect(cache.tree(repo: repository, oid: "bbb") == newer)
 }
 
-@Test(.timeLimit(.minutes(1))) func aCommitAskedForDuringAnotherCommitsDownloadReplacesIt() async throws {
+@Test func aCommitExpiresSevenDaysAfterItsLastUse() {
+    let lastUsed = Date(timeIntervalSince1970: 1_800_000_000)
+    let week: TimeInterval = 7 * 24 * 60 * 60
+    #expect(!isExpired(lastUsed: lastUsed, now: lastUsed + week - 1))
+    #expect(isExpired(lastUsed: lastUsed, now: lastUsed + week))
+    // The device's clock can move back.
+    #expect(!isExpired(lastUsed: lastUsed, now: lastUsed - week))
+}
+
+@Test func removeExpiredDeletesOnlyExpiredCommits() async throws {
+    let scratch = try Scratch()
+    let downloads = Downloads()
+    let start = Date()
+    let days = OSAllocatedUnfairLock(initialState: 0.0)
+    func makeCache() -> ArchiveCache {
+        ArchiveCache(root: scratch("archives"), now: { start + days.withLock { $0 } * 24 * 60 * 60 }) { _, commit, _ in
+            try await downloads.archive(in: scratch, commit: commit)
+        }
+    }
+    let cache = makeCache()
+    // The cache's directory doesn't exist yet.
+    await cache.removeExpired()
+    for commit in ["aaa", "bbb"] { _ = try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: commit) }
+
+    days.withLock { $0 = 5 }
+    _ = try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "bbb")
+    days.withLock { $0 = 8 }
+    // A new cache reads the dates that the first one saved, as the app does after a relaunch.
+    await makeCache().removeExpired()
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: scratch("archives/octo/demo").path) == ["bbb"])
+    #expect(cache.tree(repo: repository, oid: "bbb") != nil)
+    #expect(await downloads.count == 2)
+}
+
+@Test(.timeLimit(.minutes(1))) func aNewHeadCommitStopsTheOldCommitsDownload() async throws {
+    let scratch = try Scratch()
+    let downloads = Downloads()
+    let (started, start) = AsyncStream.makeStream(of: Void.self)
+    let isFirst = OSAllocatedUnfairLock(initialState: true)
+    let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in
+        if isFirst.withLock({ let first = $0; $0 = false; return first }) {
+            start.yield()
+            try await Task.sleep(for: .seconds(600))
+        }
+        return try await downloads.archive(in: scratch, commit: commit)
+    }
+
+    let older = Task { try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "aaa") }
+    for await _ in started { break }
+    await cache.cancelDownloads(repo: repository, pullRequestNumber: 1, except: "bbb")
+    // The cancelled download may still be running when this call starts. The call waits for that download to stop, then starts a new one.
+    let again = try await cache.ensureCommit(repo: repository, pullRequestNumber: 2, oid: "aaa")
+
+    await #expect(throws: CancellationError.self) { try await older.value }
+    #expect(try await again.readFile("src/main.swift") == "let commit = \"aaa\"\n")
+    #expect(await downloads.count == 1)
+}
+
+@Test(.timeLimit(.minutes(1))) func aDownloadContinuesWhileAnotherPullRequestNeedsTheCommit() async throws {
     let scratch = try Scratch()
     let downloads = Downloads()
     let (started, start) = AsyncStream.makeStream(of: Void.self)
     let (released, release) = AsyncStream.makeStream(of: Void.self)
     let cache = ArchiveCache(root: scratch("archives")) { _, commit, _ in
-        if commit == "aaa" {
-            start.yield()
-            for await _ in released { break }
-        }
+        start.yield()
+        for await _ in released { break }
+        try Task.checkCancellation()
         return try await downloads.archive(in: scratch, commit: commit)
     }
 
-    async let older = cache.ensureCommit(repo: repository, oid: "aaa")
+    async let first = cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "aaa")
     for await _ in started { break }
-    async let newer = cache.ensureCommit(repo: repository, oid: "bbb")
-    // Gives the second call time to start waiting for the first call.
+    async let second = cache.ensureCommit(repo: repository, pullRequestNumber: 2, oid: "aaa")
+    // Gives the second call time to join the download.
     try await Task.sleep(for: .milliseconds(100))
+    await cache.cancelDownloads(repo: repository, pullRequestNumber: 1, except: "bbb")
     release.yield()
 
-    _ = try await older
-    #expect(try await newer.readFile("src/main.swift") == "let commit = \"bbb\"\n")
-    #expect(cache.tree(repo: repository, oid: "aaa") == nil)
-    #expect(await downloads.count == 2)
+    let trees = try await [first, second]
+    #expect(trees[0] == trees[1])
+    #expect(await downloads.count == 1)
+}
+
+@Test func aCancelledUnpackDeletesItsTemporaryDirectory() async throws {
+    let scratch = try Scratch()
+    try makeArchive(at: scratch("a.zip"), ["demo-abc123/README.md": "hello\n"])
+
+    let unpack = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        try ArchiveCache.unpack(scratch("a.zip"), to: scratch("octo/demo/abc123"))
+    }
+
+    await #expect(throws: CancellationError.self) { try await unpack.value }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: scratch("octo/demo").path).isEmpty)
 }
 
 @Test func aFailedDownloadLeavesNoCommitAndTheNextCallTriesAgain() async throws {
@@ -172,9 +244,9 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
         return try await downloads.archive(in: scratch, commit: commit)
     }
 
-    await #expect(throws: URLError.self) { try await cache.ensureCommit(repo: repository, oid: "aaa") }
+    await #expect(throws: URLError.self) { try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "aaa") }
     #expect(cache.tree(repo: repository, oid: "aaa") == nil)
-    #expect(try await cache.ensureCommit(repo: repository, oid: "aaa").listFiles() == ["src/main.swift"])
+    #expect(try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "aaa").listFiles() == ["src/main.swift"])
 }
 
 // MARK: - Directory tree
@@ -253,7 +325,7 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
         "demo-abc123/src/b.swift": "total()\n", "demo-abc123/node_modules/pkg/index.js": "total()\n", "demo-abc123/a.swift": "let total = 1\n",
     ])
     let cache = ArchiveCache(root: scratch("archives")) { _, _, _ in scratch("a.zip") }
-    let saved = try await cache.ensureCommit(repo: repository, oid: "abc123")
+    let saved = try await cache.ensureCommit(repo: repository, pullRequestNumber: 1, oid: "abc123")
     let walked = DirectoryTree(directory: saved.directory)
 
     #expect(try await saved.listFiles() == ["a.swift", "node_modules/pkg/index.js", "src/b.swift"])

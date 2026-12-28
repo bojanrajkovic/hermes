@@ -293,7 +293,7 @@ struct LiveArchiveTests {
 
         var tree = DirectoryTree(directory: root)
         let unpacked = try await seconds { [archive] in
-            tree = try await ArchiveCache(root: root) { _, _, _ in archive }.ensureCommit(repo: RepoID(owner: parts[0], name: parts[1]), oid: parts[2])
+            tree = try await ArchiveCache(root: root) { _, _, _ in archive }.ensureCommit(repo: RepoID(owner: parts[0], name: parts[1]), pullRequestNumber: 1, oid: parts[2])
         }
         let paths = try await tree.listFiles()
         let bytes = try paths.reduce(0) { try $0 + (tree.directory.appending(path: $1).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
