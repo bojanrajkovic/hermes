@@ -347,13 +347,13 @@ stateDiagram-v2
     NeedsRefresh --> Usable: GitHub sends a new pair, and the store saves it
     NeedsRefresh --> SignedOut: GitHub returns bad_refresh_token
     NeedsRefresh --> SignedOut: the refresh token has expired
+    NeedsRefresh --> NeedsRefresh: the refresh fails for any other reason
     Usable --> SignedOut: the user signs out
     SignedOut --> [*]
 ```
 
 - **Usable.** The store returns the stored access token.
 - **Needs refresh.** The store exchanges the refresh token for a new pair, saves
-    NeedsRefresh --> NeedsRefresh: the refresh fails for any other reason
   the pair to the Keychain, and then returns the new access token. Callers
   that arrive during a refresh wait for its result, so each user has one
   refresh running at most. GitHub refreshes a token from device sign-in
