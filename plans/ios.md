@@ -499,7 +499,7 @@ graph LR
   the tab bar under the list, and the open item's page fills the rest of the
   screen.
   The open item's row is highlighted. The pane's rows leave out the line
-  counts.
+  counts. The pane can be hidden: see [Hiding the list pane](#hiding-the-list-pane).
 
 `MainView` calls `TabPage.path` to compute the path of each tab's navigation
 stack. The path depends on the tab's open item, the screen's width, and
@@ -518,6 +518,35 @@ A page opens another item through the `openURL` action, with the item's
 requests, and a Search row for a number that isn't loaded all open an item
 with this link, so the app handles the item as it handles the target of any
 other link. See [Links](#links).
+
+### Hiding the list pane
+
+On a wide screen, a sidebar button at the top left of the open item's page or
+of the files hides or shows the list pane. While the pane is hidden, the page
+fills the screen, and the tab bar is hidden with the pane.
+`ListPane.isHidden` decides whether the pane is hidden:
+
+| Selected tab | Window | Pane |
+|---|---|---|
+| Nothing open | Any shape | Shown, without a sidebar button |
+| An item or its files open | Portrait | Hidden, unless the user showed it |
+| An item or its files open | Landscape | Shown, unless the user hid it |
+
+A window is in portrait when it is taller than it is wide, whatever the
+device's orientation is.
+
+The user's choice with the button ends when the window changes between
+portrait and landscape. In portrait, it also ends when the user opens another
+item or the files, so the pane hides again. When the user selects a tab, the
+pane stays, even if that tab has an item open. The app doesn't save the choice
+between launches.
+
+The hidden pane stays in the view hierarchy, past the leading edge of the
+window. The tabs therefore keep their navigation stacks, their scroll
+positions, and the Inbox filter.
+
+The button is on the first page of the navigation stack. On a page pushed
+above it, such as the checks or a whole file, the Back button takes its place.
 
 ### Issues
 
@@ -587,9 +616,8 @@ graph TD
   by date. A thread is sorted by the date of its first comment, and a resolved
   thread starts collapsed. The timeline is read-only: the user replies to a
   thread from its line in the diff.
-- **The Open on GitHub button** opens the pull request in the browser. It is
-  in the navigation bar on a narrow screen. Beside the lists the page hides
-  the navigation bar, and the button is next to the title.
+- **The Open on GitHub button** is in the navigation bar. It opens the pull
+  request in the browser.
 
 The store polls GitHub for the pull request while the page is on screen,
 because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull

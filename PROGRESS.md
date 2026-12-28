@@ -227,7 +227,9 @@ What is built and works, and what is known not to work or is unverified.
 - A tap on a pull request opens its page. The page shows the title, author,
   and badges. Under them are rows for the changed files, the checks, and the
   stack, then the description and a read-only timeline with review threads.
-  On an unfolded phone or an iPad, the lists are in a pane beside the page.
+  On an unfolded phone or an iPad, the lists are in a pane beside the page. A
+  sidebar button hides or shows the pane. In portrait, the pane hides when an
+  item or its files open. See [plans/ios.md](plans/ios.md#hiding-the-list-pane).
 - An open pull request's page has a Review button and a Merge menu. The menu
   offers the merge methods that the repository allows, merging past unmet
   requirements, and auto-merge. The app asks for confirmation before a merge.

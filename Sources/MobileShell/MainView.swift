@@ -16,7 +16,7 @@ enum AppTab: Hashable {
 /// On a narrow screen, a tab pushes its open item onto its own navigation stack. On a
 /// wide screen, such as an unfolded phone or an iPad, the tabs are in a pane
 /// `Theme.listPaneWidth` wide, with the tab bar under the list, and the open item
-/// fills the rest of the screen.
+/// fills the rest of the screen. `ListPane` decides when the pane is hidden.
 struct MainView: View {
     private let accounts: AccountsModel
     @Bindable private var user: UserModel
@@ -29,7 +29,12 @@ struct MainView: View {
     @State private var repositoryPath: [RepositoryRef] = []
     /// Why a link couldn't open.
     @State private var linkError: String?
+    /// Whether the window is taller than it is wide.
+    @State private var isPortrait = false
+    /// The user's last choice with the sidebar button. Nil when no choice applies.
+    @State private var userHidListPane: Bool?
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var store: GitHubStore { user.github }
 
@@ -51,9 +56,16 @@ struct MainView: View {
 
     var body: some View {
         let isWide = sizeClass == .regular
+        let isPaneHidden = isWide
+            && ListPane.isHidden(isPortrait: isPortrait, hasOpenItem: user.open[tab] != nil, userHidIt: userHidListPane)
         HStack(spacing: 0) {
             tabs
-                .frame(maxWidth: isWide ? Theme.listPaneWidth : .infinity)
+                .frame(minWidth: isWide ? Theme.listPaneWidth : nil, maxWidth: isWide ? Theme.listPaneWidth : .infinity)
+                // The hidden pane keeps its width and moves past the leading edge of the window. It stays in the
+                // view hierarchy, so the tabs keep their navigation stacks and scroll positions.
+                .frame(width: isPaneHidden ? 0 : nil, alignment: .trailing)
+                .opacity(isPaneHidden ? 0 : 1)
+                .accessibilityHidden(isPaneHidden)
                 // The pane is narrow on any screen, and a compact tab view puts its tab bar at the bottom.
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.isListPane, isWide)
@@ -61,22 +73,28 @@ struct MainView: View {
                 // A change of owner creates the tabs again, so the Inbox's filter and each tab's navigation stack reset.
                 .id(user.owner)
             if isWide {
-                Divider().ignoresSafeArea()
-                withFiles(of: tab) {
-                    NavigationStack {
-                        if let files = user.files[tab] {
-                            // The pull request's page moves to the list pane while its files show here.
-                            FilesChangedPage(files: files, store: store)
-                        } else if let key = user.open[tab] {
-                            ItemPage(key: key, store: store)
-                        } else {
-                            ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
-                        }
-                    }
-                }
-                // When the open item changes, the stack resets to the new item's page.
-                .id(user.open[tab])
+                if !isPaneHidden { Divider().ignoresSafeArea() }
+                detail(isPaneHidden: isPaneHidden)
+                    // A tab's pages are its own, so a change of tab replaces them.
+                    .id(tab)
             }
+        }
+        .animation(reduceMotion ? nil : Theme.push, value: isPaneHidden)
+        .background {
+            // Ignores the safe area, because the keyboard would otherwise make a portrait window measure as landscape.
+            Color.clear
+                .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isPortrait = $0 }
+                .ignoresSafeArea()
+        }
+        .onChange(of: isPortrait) { userHidListPane = nil }
+        // The user selects a tab in the pane, so the pane stays when the new tab has an item open.
+        .onChange(of: tab) { if isWide { userHidListPane = false } }
+        // In portrait, opening an item or its files hides the pane again.
+        .onChange(of: user.open) { old, new in
+            if isPortrait, new[tab] != nil, new[tab] != old[tab] { userHidListPane = nil }
+        }
+        .onChange(of: Set(user.files.keys)) { old, new in
+            if isPortrait, new.subtracting(old).contains(tab) { userHidListPane = nil }
         }
         // The diff loads here, and not in a page, because a page's task stops when another page covers it.
         .task(id: user.files[tab].map(ObjectIdentifier.init)) { await user.files[tab]?.run() }
@@ -101,6 +119,54 @@ struct MainView: View {
             Button("OK") {}
         } message: {
             Text(linkError ?? "")
+        }
+    }
+
+    /// The open item's page beside the list pane, and its changed files above that page.
+    ///
+    /// The files slide in and out in step with the pull request's page, which the list pane pushes and
+    /// pops. The list doesn't move when the user opens another item, so that page fades in.
+    private func detail(isPaneHidden: Bool) -> some View {
+        let files = user.files[tab]
+        return withFiles(of: tab) {
+            ZStack {
+                NavigationStack {
+                    Group {
+                        if let key = user.open[tab] {
+                            ItemPage(key: key, store: store)
+                        } else {
+                            ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
+                        }
+                    }
+                    .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
+                }
+                // When the open item changes, the stack resets to the new item's page.
+                .id(user.open[tab])
+                .transition(.opacity)
+                .accessibilityHidden(files != nil)
+                if let files {
+                    NavigationStack {
+                        FilesChangedPage(files: files, store: store)
+                            .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .zIndex(1)
+                }
+            }
+        }
+        .animation(.easeInOut(duration: Theme.crossfadeDuration), value: user.open[tab])
+        .animation(reduceMotion ? .easeInOut(duration: Theme.crossfadeDuration) : Theme.push, value: files != nil)
+    }
+
+    /// The button that hides or shows the list pane. It's absent while nothing is open, because the pane always shows then.
+    @ToolbarContentBuilder
+    private func sidebarButton(isPaneHidden: Bool) -> some ToolbarContent {
+        if user.open[tab] != nil {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(isPaneHidden ? "Show Sidebar" : "Hide Sidebar", systemImage: "sidebar.leading") {
+                    userHidListPane = !isPaneHidden
+                }
+            }
         }
     }
 
