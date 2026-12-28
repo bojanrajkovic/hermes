@@ -47,7 +47,6 @@ struct InboxView: View {
         }
         .navigationTitle("Inbox")
         .navigationSubtitle(owner)
-        .pushing($open, in: store)
     }
 }
 

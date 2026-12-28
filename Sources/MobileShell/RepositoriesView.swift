@@ -10,7 +10,6 @@ struct RepositoriesView: View {
     let store: GitHubStore
     /// The owner whose repositories the tab lists.
     let login: String
-    @Binding var open: ItemKey?
 
     var body: some View {
         let sections = repositorySections(
@@ -21,7 +20,7 @@ struct RepositoriesView: View {
         List {
             RefreshError(store: store, login: login)
             ForEach(sections) { section in
-                NavigationLink(value: section.ref) { RepositoryRow(section: section) }
+                NavigationLink(value: TabPage.repository(section.ref)) { RepositoryRow(section: section) }
             }
         }
         .listStyle(.plain)
@@ -35,12 +34,6 @@ struct RepositoriesView: View {
         }
         .navigationTitle("Repositories")
         .navigationSubtitle(login)
-        .navigationDestination(for: RepositoryRef.self) { repository in
-            RepositoryPage(
-                section: sections.first { $0.ref == repository }, repository: repository, store: store, login: login,
-                open: $open
-            )
-        }
     }
 }
 
@@ -51,17 +44,14 @@ private enum RepositoryList: Hashable {
 
 /// One repository's open pull requests or open issues, with a control that switches between
 /// the two lists.
-private struct RepositoryPage: View {
-    /// Nil once the repository has no open pull request and no open issue.
-    let section: RepositorySection?
+struct RepositoryPage: View {
     let repository: RepositoryRef
     let store: GitHubStore
     let login: String
     @Binding var open: ItemKey?
     @State private var list: RepositoryList
 
-    init(section: RepositorySection?, repository: RepositoryRef, store: GitHubStore, login: String, open: Binding<ItemKey?>) {
-        self.section = section
+    init(repository: RepositoryRef, store: GitHubStore, login: String, open: Binding<ItemKey?>) {
         self.repository = repository
         self.store = store
         self.login = login
@@ -69,6 +59,7 @@ private struct RepositoryPage: View {
         // A repository with no pull requests starts on Issues. A repository whose pull requests are
         // all hidden bot pull requests starts on Pull Requests, where the empty text says which
         // filter lists them.
+        let section = Self.section(of: repository, in: store, login: login)
         let hasPullRequests = section.map { $0.shownPullRequestCount + $0.hiddenBotCount > 0 } ?? false
         var list = hasPullRequests ? RepositoryList.pullRequests : .issues
         if ["issues", "issue"].contains(Demo.screen) { list = .issues }
@@ -76,6 +67,7 @@ private struct RepositoryPage: View {
     }
 
     var body: some View {
+        let section = Self.section(of: repository, in: store, login: login)
         // Nil until the repository's record or its first page of issues loads.
         let issueCount = store.openIssueCount(of: repository)
         let issues = store.issueList(of: repository)
@@ -109,7 +101,8 @@ private struct RepositoryPage: View {
             switch list {
             case .pullRequests where section?.groups.isEmpty ?? true:
                 ContentUnavailableView(
-                    "No Pull Requests", systemImage: "arrow.triangle.pull", description: Text(emptyPullRequests)
+                    "No Pull Requests", systemImage: "arrow.triangle.pull",
+                    description: Text(emptyPullRequests(hiddenBotCount: section?.hiddenBotCount ?? 0))
                 )
             case .issues where hasNoIssues:
                 ContentUnavailableView(
@@ -122,11 +115,19 @@ private struct RepositoryPage: View {
         }
         .navigationTitle(repository.name)
         .navigationBarTitleDisplayMode(.inline)
-        .pushing($open, in: store)
     }
 
-    private var emptyPullRequests: String {
-        switch section?.hiddenBotCount ?? 0 {
+    /// Returns the repository's section in the list of repositories, or nil when the repository has no
+    /// open pull request and no open issue.
+    private static func section(of repository: RepositoryRef, in store: GitHubStore, login: String) -> RepositorySection? {
+        repositorySections(
+            repositories: store.repositories(of: login), pullRequests: store.openPullRequests(of: login),
+            showingAllBots: false
+        ).first { $0.ref == repository }
+    }
+
+    private func emptyPullRequests(hiddenBotCount: Int) -> String {
+        switch hiddenBotCount {
         case 0: "This repository has no open pull requests."
         case 1: "1 bot pull request is hidden. The Inbox's Bots filter lists it."
         case let count: "\(count) bot pull requests are hidden. The Inbox's Bots filter lists them."

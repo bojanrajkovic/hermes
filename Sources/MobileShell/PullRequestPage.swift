@@ -20,7 +20,6 @@ struct PullRequestPage: View {
     /// The page that a row pushed.
     @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : Demo.screen == "stack" ? .stack : nil
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.isListPane) private var isListPane
     @Environment(\.isDemo) private var isDemo
     @Environment(\.tabFiles) private var files
 
@@ -39,9 +38,6 @@ struct PullRequestPage: View {
             files?.user.linkedStack = nil
         }
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: areFilesPushed) {
-            if let shown = files?.shown { FilesChangedPage(files: shown, store: store) }
-        }
         .navigationDestination(item: $pushed) { route in
             if let pullRequest = store.pullRequest(key) {
                 switch route {
@@ -54,19 +50,6 @@ struct PullRequestPage: View {
                     StackPage(pullRequest: pullRequest, store: store)
                 }
             }
-        }
-    }
-
-    /// Whether this page pushes the changed files. True on a narrow screen. On a wide
-    /// screen, they show beside the list pane, and this page moves to that pane.
-    private var areFilesPushed: Binding<Bool> {
-        // On a narrow screen, this page is in the tab's stack. When the screen becomes wide, the
-        // tab becomes the list pane and pops this page. That pop must not close the files.
-        let pushesFiles = !isDetailPane && !isListPane
-        return Binding {
-            pushesFiles && files?.shown != nil
-        } set: { isPushed in
-            if !isPushed, pushesFiles { files?.close() }
         }
     }
 

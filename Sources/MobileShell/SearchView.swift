@@ -42,7 +42,6 @@ struct SearchView: View {
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title or repo#123")
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-        .pushing($open, in: store)
     }
 
     @ViewBuilder

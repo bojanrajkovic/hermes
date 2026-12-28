@@ -106,34 +106,63 @@ struct MainView: View {
     private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Inbox", systemImage: "tray", value: .inbox) {
-                withFiles(of: .inbox) {
-                    NavigationStack {
-                        InboxView(store: store, owner: user.owner, viewer: user.login, open: $user.open[.inbox])
-                            .toolbar {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    AccountMenu(model: accounts, owners: user.owners, owner: $user.owner)
-                                }
+                stack(.inbox) {
+                    InboxView(store: store, owner: user.owner, viewer: user.login, open: $user.open[.inbox])
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                AccountMenu(model: accounts, owners: user.owners, owner: $user.owner)
                             }
-                    }
+                        }
                 }
             }
             Tab("Repositories", systemImage: "book.closed", value: .repositories) {
-                withFiles(of: .repositories) {
-                    // The path is a binding so that a link can push a repository's list too.
-                    NavigationStack(path: $repositoryPath) {
-                        RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
-                            // The user can go back to this list while a pull request is open beside
-                            // the pane. While a repository's list covers this list, the repository's list pushes the page.
-                            .modifier(PushesPullRequestInListPane(store: store, isOnTop: repositoryPath.isEmpty))
+                stack(.repositories) { RepositoriesView(store: store, login: user.owner) }
+            }
+            Tab("Search", systemImage: "magnifyingglass", value: .search) {
+                stack(.search) {
+                    SearchView(store: store, owner: user.owner, open: $user.open[.search])
+                }
+            }
+        }
+    }
+
+    /// Returns the navigation stack of `tab`, with `list` as its first page.
+    private func stack(_ tab: AppTab, @ViewBuilder list: () -> some View) -> some View {
+        withFiles(of: tab) {
+            NavigationStack(path: path(of: tab)) {
+                list().navigationDestination(for: TabPage.self) { page in
+                    switch page {
+                    case .repository(let repository):
+                        RepositoryPage(repository: repository, store: store, login: user.owner, open: $user.open[tab])
+                    case .item(let key):
+                        // When the open item changes, the new `id` resets `ItemPage` and closes any page that a row pushed.
+                        ItemPage(key: key, store: store).id(key)
+                    case .files:
+                        if let files = user.files[tab] { FilesChangedPage(files: files, store: store) }
                     }
                 }
             }
-            Tab("Search", systemImage: "magnifyingglass", value: .search) {
-                withFiles(of: .search) {
-                    NavigationStack {
-                        SearchView(store: store, owner: user.owner, open: $user.open[.search])
-                    }
-                }
+        }
+    }
+
+    /// Returns a binding to the pages above the list of `tab`. SwiftUI sets the binding only when the
+    /// user pushes a page or goes back, so a change of width never closes the open item or its files.
+    private func path(of tab: AppTab) -> Binding<[TabPage]> {
+        let isWide = sizeClass == .regular
+        let path = TabPage.path(
+            repositories: tab == .repositories ? repositoryPath : [], open: user.open[tab],
+            showsFiles: user.files[tab] != nil, isWide: isWide
+        )
+        return Binding {
+            path
+        } set: { new in
+            if tab == .repositories {
+                repositoryPath = new.compactMap { if case .repository(let repository) = $0 { repository } else { nil } }
+            }
+            switch TabPage.closed(from: path, to: new, isWide: isWide) {
+            case .item: user.open[tab] = nil
+            case .files: user.files[tab] = nil
+            case nil: break
             }
         }
     }
@@ -223,55 +252,6 @@ struct MainView: View {
             user.linkedStack = opened
         } catch {
             linkError = "Couldn't open stack \(number) in \(repository): \(describe(error))"
-        }
-    }
-}
-
-extension View {
-    /// Pushes the tab's open pull request or issue above this list, except in the list pane,
-    /// where the item shows beside the pane.
-    ///
-    /// The list itself declares the destination, so the tab's navigation stack pushes the item
-    /// above the list at any depth.
-    func pushing(_ open: Binding<ItemKey?>, in store: GitHubStore) -> some View {
-        modifier(PushesOpenPullRequest(open: open, store: store))
-    }
-}
-
-private struct PushesOpenPullRequest: ViewModifier {
-    @Binding var open: ItemKey?
-    let store: GitHubStore
-    @Environment(\.isListPane) private var isListPane
-
-    func body(content: Content) -> some View {
-        content
-            .navigationDestination(item: isListPane ? .constant(nil) : $open) { key in
-                // When the open item changes, the page drops the page that a row pushed.
-                ItemPage(key: key, store: store).id(key)
-            }
-            .modifier(PushesPullRequestInListPane(store: store))
-    }
-}
-
-/// In the list pane, pushes the page of the tab's open pull request above this view, while the
-/// pull request's files show beside the pane. Going back from the page closes the files, and
-/// the page shows beside the pane again.
-private struct PushesPullRequestInListPane: ViewModifier {
-    let store: GitHubStore
-    /// False while another page of the tab's stack covers this view. That page pushes the pull request's page.
-    var isOnTop = true
-    @Environment(\.isListPane) private var isListPane
-    @Environment(\.tabFiles) private var files
-
-    func body(content: Content) -> some View {
-        let pushesPage = isListPane && isOnTop
-        let isPagePushed = Binding {
-            pushesPage && files?.shown != nil
-        } set: { isPushed in
-            if !isPushed, pushesPage { files?.close() }
-        }
-        content.navigationDestination(isPresented: isPagePushed) {
-            if let shown = files?.shown { PullRequestPage(key: shown.pullRequest, store: store) }
         }
     }
 }
