@@ -3,9 +3,13 @@ import GitHubKit
 import HermesUI
 import SwiftUI
 
-/// What the app shows while nobody is signed in.
+/// What the app shows while nobody is signed in: the button that starts a sign-in, and the
+/// app's one setting, as first-run setup.
 public struct SignedOutView: View {
     private let model: AccountsModel
+    @AppStorage(ArchiveSettings.allowsCellularKey) private var allowsCellular = false
+    /// The setting's widest row, so it doesn't span an iPad's screen.
+    private static let settingWidth: CGFloat = 420
 
     public init(model: AccountsModel) {
         self.model = model
@@ -20,6 +24,14 @@ public struct SignedOutView: View {
             Button("Sign In with GitHub") { model.startSignIn() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Toggle(isOn: $allowsCellular) {
+                Text("Download Repositories on Cellular")
+                Text("Go to Definition searches a download of a pull request's repository. On cellular data, it searches only the diff unless this is on.")
+            }
+            .frame(maxWidth: Self.settingWidth)
+            .padding()
         }
     }
 }
