@@ -64,3 +64,60 @@ import Testing
         #expect(short > long)
     }
 }
+
+@Suite struct SearchResultsTests {
+    private let queryForm = pullRequest(95, title: "Give a query one canonical form")
+    private let notes = pullRequest(7, in: repairScripts, title: "Airway notes")
+    private let expiry = issue(40, title: "Query links expire")
+
+    private func results(_ input: String) -> [SearchResult] {
+        searchResults(
+            for: SearchQuery(input), pullRequests: [queryForm, notes], issues: [(airway, expiry)],
+            repositories: [repairScripts, airway]
+        )
+    }
+
+    @Test func textFindsPullRequestsAndIssuesByTitle() {
+        // Both titles have the word, and the shorter title wins.
+        #expect(results("query") == [.issue(expiry, in: airway), .pullRequest(queryForm)])
+        #expect(results("zebra").isEmpty)
+    }
+
+    @Test func theBestTitleMatchComesFirst() {
+        // "Airway notes" starts with the text. The other title only has the letters in order.
+        #expect(results("air") == [.pullRequest(notes), .pullRequest(queryForm)])
+    }
+
+    @Test func aReferenceFindsALoadedPullRequestOrIssue() {
+        #expect(results("airway#95") == [.pullRequest(queryForm)])
+        #expect(results("airway#40") == [.issue(expiry, in: airway)])
+    }
+
+    @Test func aReferenceMatchesRepositoryNamesByFuzzyScore() {
+        // "air" matches both repositories, and "airway" is the better match.
+        #expect(results("air#95") == [.pullRequest(queryForm), .unloaded(ItemKey(repository: repairScripts, number: 95))])
+    }
+
+    @Test func aReferenceToANumberThatIsNotLoadedReturnsAnUnloadedRow() {
+        #expect(results("airway#999") == [.unloaded(ItemKey(repository: airway, number: 999))])
+    }
+
+    @Test func aReferenceWithAnOwnerUsesThatRepositoryEvenWhenItIsNotLoaded() {
+        #expect(results("apple/swift#1") == [.unloaded(ItemKey(repository: RepositoryRef(owner: "apple", name: "swift"), number: 1))])
+    }
+
+    @Test func aReferenceWhoseNameMatchesNoRepositoryReturnsNoRows() {
+        #expect(results("zebra#1").isEmpty)
+    }
+
+    @Test func aBareNumberFindsEveryLoadedItemWithThatNumber() {
+        #expect(results("#7") == [.pullRequest(notes)])
+        #expect(results("#40") == [.issue(expiry, in: airway)])
+        #expect(results("#999").isEmpty)
+    }
+
+    @Test func anEmptyQueryAndALinkFindNothing() {
+        #expect(results("").isEmpty)
+        #expect(results("https://github.com/bojan/airway/pull/95").isEmpty)
+    }
+}

@@ -76,3 +76,78 @@ public func referencedRepositories(_ name: String, among repositories: [Reposito
         .prefix(5)
         .map(\.repository)
 }
+
+/// One row of the iOS app's search results.
+public enum SearchResult: Hashable, Identifiable, Sendable {
+    case pullRequest(PullRequest)
+    case issue(Issue, in: RepositoryRef)
+    /// A pull request or issue that the app hasn't loaded. Opening it loads it from GitHub.
+    case unloaded(ItemKey)
+
+    public var key: ItemKey {
+        switch self {
+        case .pullRequest(let pullRequest): pullRequest.key
+        case .issue(let issue, let repository): ItemKey(repository: repository, number: issue.number)
+        case .unloaded(let key): key
+        }
+    }
+
+    public var id: ItemKey { key }
+}
+
+extension GitHubStore {
+    /// Searches what the store has loaded for the account `owner`: its open pull requests, and
+    /// the issues of each of its repositories whose issue list has loaded. A bare repository
+    /// name in a reference can mean any of the account's repositories.
+    public func search(_ query: SearchQuery, in owner: String) -> [SearchResult] {
+        let pullRequests = openPullRequests(of: owner)
+        // The account's repository list omits a repository that the viewer can't push to, so the loop
+        // adds the repository of each open pull request.
+        var repositories = lists(of: owner).repositories
+        var seen = Set(repositories)
+        for pullRequest in pullRequests where seen.insert(pullRequest.repository).inserted {
+            repositories.append(pullRequest.repository)
+        }
+        // Sorts the repositories by name, so that titles with the same score keep their order from one search to the next.
+        let issues = issueLists.keys.filter { $0.owner == owner }.sorted { $0.name < $1.name }
+            .flatMap { repository in listedIssues(of: repository).map { (repository: repository, issue: $0) } }
+        return searchResults(for: query, pullRequests: pullRequests, issues: issues, repositories: repositories)
+    }
+}
+
+/// Returns the rows that the iOS app's Search tab lists for `query`, best first.
+///
+/// - Text finds the pull requests and issues whose titles match it, in the order that `fuzzyScore` ranks them.
+/// - `repo#123` finds that number in each repository that `referencedRepositories` returns.
+///   A number that isn't loaded becomes an `unloaded` row.
+/// - `#123` finds every loaded pull request and issue with that number.
+/// - An empty query and a link return an empty array. The Search tab shows its own row for a link.
+///
+/// - Parameters:
+///   - pullRequests: The loaded pull requests.
+///   - issues: The loaded issues, each with its repository.
+///   - repositories: The repositories that a bare name in a reference can mean.
+public func searchResults(
+    for query: SearchQuery, pullRequests: [PullRequest], issues: [(repository: RepositoryRef, issue: Issue)],
+    repositories: [RepositoryRef]
+) -> [SearchResult] {
+    let loaded = pullRequests.map { (title: $0.title, result: SearchResult.pullRequest($0)) }
+        + issues.map { (title: $0.issue.title, result: SearchResult.issue($0.issue, in: $0.repository)) }
+    switch query {
+    case .empty, .link:
+        return []
+    case .reference(nil, let number):
+        return loaded.map(\.result).filter { $0.key.number == number }
+    case .reference(let name?, let number):
+        return referencedRepositories(name, among: repositories).map { repository in
+            let key = ItemKey(repository: repository, number: number)
+            return loaded.first { $0.result.key == key }?.result ?? .unloaded(key)
+        }
+    case .text(let text):
+        // The sort is stable, so titles with the same score keep the order of `loaded`, which has the pull requests first.
+        return loaded
+            .compactMap { item in fuzzyScore(text, in: item.title).map { (score: $0, result: item.result) } }
+            .sorted { $0.score > $1.score }
+            .map(\.result)
+    }
+}

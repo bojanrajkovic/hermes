@@ -32,7 +32,7 @@ public final class GitHubStore {
 
     /// Each open pull request's description, conversation, reviews, commits, and review threads.
     public internal(set) var details: [ItemKey: PullRequestDetail] = [:]
-    /// Why a pull request's detail could not load. Cleared by the next load that works.
+    /// Why a pull request's detail could not load. The next load that succeeds clears it.
     public internal(set) var detailErrors: [ItemKey: String] = [:]
     /// Whether each open pull request can merge, and how.
     public internal(set) var readiness: [ItemKey: MergeReadiness] = [:]
@@ -50,6 +50,11 @@ public final class GitHubStore {
 
     /// Each shown commit's checks.
     public internal(set) var checks: [CommitKey: CommitChecks] = [:]
+
+    /// The pull requests of each stack that `loadStack(of:)` has loaded, bottom first. The key is the stack's node ID.
+    public internal(set) var stacks: [String: [ItemKey]] = [:]
+    /// Why a stack could not load. The next load that succeeds clears it.
+    public internal(set) var stackErrors: [String: String] = [:]
 
     /// How many webhook changes each commit's checks took. A load that ran meanwhile runs again.
     @ObservationIgnored var checkWrites: [CommitKey: Int] = [:]
