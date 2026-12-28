@@ -72,6 +72,21 @@ import Testing
         #expect(model.pullRequestTab == .checks)
     }
 
+    @Test func theAttentionListIncludesStackMembersThatDoNotNeedTheViewer() {
+        func member(_ number: Int, position: Int) -> PullRequest {
+            pullRequest(
+                number, author: user("alice"),
+                stack: StackEntry(stackID: "S", stackNumber: 1, size: 2, baseRefName: "main", position: position)
+            )
+        }
+        let (bottom, top) = (member(10, position: 1), member(11, position: 2))
+        model.select(Account(kind: .personal, login: "bojan", name: nil, avatarURL: user("bojan").avatarURL))
+        model.github.fill(account: "bojan", pullRequests: [top, bottom, pullRequest(1, author: user("alice"))], repositories: [], mentions: [top.id])
+
+        #expect(model.scope == .filter(.needsAttention))
+        #expect(model.listedPullRequests.map(\.number) == [10, 11])
+    }
+
     @Test func switchingAccountsClearsHistory() {
         let avatar = URL(string: "https://github.com/octo.png")!
         model.navigate(to: .issue(key(1)))
