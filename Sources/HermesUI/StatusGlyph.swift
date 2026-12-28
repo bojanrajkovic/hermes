@@ -7,6 +7,8 @@ public enum StatusKind: Sendable, Hashable {
     /// Checks failed, but none that merging requires.
     case warning
     case pending
+    /// Nothing has reported a check that merging requires.
+    case missing
     /// Nothing reported.
     case none
 
@@ -16,6 +18,7 @@ public enum StatusKind: Sendable, Hashable {
         case .failed: "Checks failed"
         case .warning: "Optional checks failed"
         case .pending: "Checks running"
+        case .missing: "Required check missing"
         case .none: "No checks"
         }
     }
@@ -26,6 +29,7 @@ public enum StatusKind: Sendable, Hashable {
         case .failed: "xmark.octagon.fill"
         case .warning: "exclamationmark.triangle.fill"
         case .pending: "clock.fill"
+        case .missing: "questionmark.circle.fill"
         case .none: "circle.dashed"
         }
     }
@@ -35,7 +39,7 @@ public enum StatusKind: Sendable, Hashable {
         case .passed: .green
         case .failed: .red
         case .warning: .yellow
-        case .pending: .orange
+        case .pending, .missing: .orange
         case .none: .secondary
         }
     }

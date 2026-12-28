@@ -93,7 +93,7 @@ sequenceDiagram
 | `viewer()` | REST `/user` and GraphQL | The profile comes from REST because GraphQL's `email` needs a scope `gh` does not request. |
 | `pullRequestHits(matching:)` | GraphQL search | The pull requests a search finds, each with whether the viewer can push to its repository, 100 per page and at most 1,000. `pullRequestIDs(matching:)` returns only the IDs. `PullRequestSearch` builds the queries. |
 | `pullRequestHits(matchingEach:)` | GraphQL search | Several searches as one request, which costs one point. A search with more than 100 results runs again through `pullRequestHits(matching:)`. |
-| `pullRequests(ids:perRequest:)` | GraphQL | Pull request fields by ID, 2 requests at a time. A first load asks for 10 per request, a refresh for 25. Then one more request per 25 pull requests whose checks failed, to learn whether a required check did. |
+| `pullRequests(ids:perRequest:)` | GraphQL | Pull request fields by ID, 2 requests at a time. A first load asks for 10 per request, a refresh for 25. Hermes then sends one more request per 25 pull requests whose checks failed or that may be missing a required check. The response shows whether a required check failed or is missing. |
 | `viewerTeams()` | REST `/user/teams` | The teams the viewer is on, to match against a pull request's requested reviewers. |
 | `repositories(owner:)` | GraphQL | Non-archived repositories the account owns that the viewer can push to (write, maintain, or admin), with open issue counts. Pages every repository with only its permission, then counts issues for the ones kept. |
 | `issues(repository:pageSize:after:)` | GraphQL | One page of a repository's open issues. Loaded when the list is shown. |
@@ -137,22 +137,34 @@ The Show All Bot Pull Requests setting turns the filter off.
 
 ## Required and optional checks
 
-`PullRequest.checkState` is a `ChecksRollup`: passed, pending, failed, or
-optional failed. GitHub's own rollup is `FAILURE` when any check fails, required
-or not. So for each pull request with a failed rollup, `pullRequests(ids:)`
-reads the head commit's first 100 checks with `isRequired(pullRequestId:)`,
-which takes the pull request as an argument and so cannot be part of
-`PullRequest.fields`.
+`PullRequest.checkState` is a `ChecksRollup`: passed, pending, failed,
+optional failed, or missing. GitHub's own rollup is `FAILURE` when any check
+fails, required or not, and `SUCCESS` when a required check never reported. So
+`pullRequests(ids:)` and `item(_:)` send a second query for two kinds of
+pull request:
+
+- one with a failed rollup
+- an open one with passed checks or no checks, unless GitHub's merge state is
+  `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`. Each of those states proves that every
+  required check passed.
+
+The query reads the head commit's first 100 checks with
+`isRequired(pullRequestId:)`, which takes the pull request as an argument and so
+cannot be part of `PullRequest.fields`. It also reads the names of
+the checks that the pull request's `rulesBranch` requires.
 
 | The required checks | `checkState` |
 | --- | --- |
 | One failed | `failed` |
 | None failed, one is still running | `pending` |
-| None failed, all finished, or there are none | `optionalFailed` |
+| None failed or running, one never reported | `missing` |
+| All passed or were skipped, or there are none | `optionalFailed` if another check failed, otherwise GitHub's rollup |
 
 A repository that requires no checks has only optional ones, so a failure
-there is `optionalFailed`. Only `failed` counts as failing in the Failing
-filter and the attention inbox. `optionalFailed` shows as a
+there is `optionalFailed`. `failed` and `missing` count as failing in the Failing
+filter and the attention inbox. `missing` shows as an orange question mark,
+"Required check missing". Right after a push, a pull request can show it for a
+few seconds, until GitHub creates the commit's checks. `optionalFailed` shows as a
 yellow warning triangle, "Optional checks failed", and does not stop a pull
 request from being "Ready to merge".
 

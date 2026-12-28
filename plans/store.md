@@ -119,8 +119,8 @@ hand-written `init(from:)`. Their `encode(to:)` writes the same shape back,
 so each model has one decoder for both GitHub and the cache, and a
 round-trip test catches a decoder and encoder that drift apart. A separate
 cache format would have needed a second decoder per model, because a type
-has only one `Decodable` conformance. One value has no GraphQL shape:
-`ChecksRollup.optionalFailed`, which Hermes works out itself. `PullRequest`
+has only one `Decodable` conformance. Two values have no GraphQL shape:
+`ChecksRollup.optionalFailed` and `.missing`, which Hermes works out itself. `PullRequest`
 writes its rollup under an extra `checkState` key, which the decoder reads
 when it is present.
 

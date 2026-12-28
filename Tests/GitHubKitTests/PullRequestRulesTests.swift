@@ -30,7 +30,7 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
         #expect(pullRequest(1, checkState: .failed).isShown(showingAllBots: false))
     }
 
-    @Test(arguments: [ChecksRollup.passed, .pending, nil])
+    @Test(arguments: [ChecksRollup.passed, .pending, .missing, nil])
     func healthyBotPullRequestsAreHidden(checkState: ChecksRollup?) {
         #expect(!pullRequest(1, bot: true, checkState: checkState).isShown(showingAllBots: false))
     }
@@ -45,10 +45,19 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
     }
 
     @Test func failedChecksCountOnlyWhenRequiredAndWaitForRequiredOnesStillRunning() {
-        #expect(ChecksRollup.settled(required: [.passed, .failed, .pending]) == .failed)
-        #expect(ChecksRollup.settled(required: [.passed, .pending]) == .pending)
-        #expect(ChecksRollup.settled(required: [.passed, .skipped]) == .optionalFailed)
-        #expect(ChecksRollup.settled(required: []) == .optionalFailed)
+        #expect(ChecksRollup.settled(.failed, required: [.passed, .failed, .pending], isMissingOne: true) == .failed)
+        #expect(ChecksRollup.settled(.failed, required: [.passed, .pending], isMissingOne: true) == .pending)
+        #expect(ChecksRollup.settled(.failed, required: [.passed, .skipped], isMissingOne: false) == .optionalFailed)
+        #expect(ChecksRollup.settled(.failed, required: [], isMissingOne: false) == .optionalFailed)
+    }
+
+    @Test func aMissingRequiredCheckCountsOnceTheOthersFinish() {
+        #expect(ChecksRollup.settled(.failed, required: [.passed], isMissingOne: true) == .missing)
+        #expect(ChecksRollup.settled(.passed, required: [.passed], isMissingOne: true) == .missing)
+        #expect(ChecksRollup.settled(nil, required: [], isMissingOne: true) == .missing)
+        // With no required check missing, the result is GitHub's rollup, even if a missing review blocks the merge.
+        #expect(ChecksRollup.settled(.passed, required: [.passed], isMissingOne: false) == .passed)
+        #expect(ChecksRollup.settled(nil, required: [], isMissingOne: false) == nil)
     }
 
     @Test func aStackedPullRequestFollowsTheRulesOfTheStacksBase() {

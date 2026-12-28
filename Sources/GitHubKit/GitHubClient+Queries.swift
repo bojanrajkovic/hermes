@@ -2,10 +2,10 @@ import Foundation
 
 private let userFields = "__typename login avatarUrl"
 extension PullRequest {
-    /// The GraphQL fields `PullRequest` decodes from, for any query that loads one.
+    /// The GraphQL fields that a query selects to decode a `PullRequest` or a `LoadedPullRequest`.
     public static let fields = """
         id number title url state isDraft createdAt updatedAt headRefName baseRefName headRefOid isCrossRepository
-        reviewDecision additions deletions changedFiles mergeable autoMergeRequest { mergeMethod }
+        reviewDecision additions deletions changedFiles mergeable mergeStateStatus autoMergeRequest { mergeMethod }
         repository { name owner { login } }
         author { \(userFields) }
         labels(first: 20) { nodes { name color } }
@@ -138,11 +138,11 @@ extension GitHubClient {
         // At most 2 requests run at once: more in a large organization trips GitHub's
         // secondary rate limit on bursts.
         let chunks = stride(from: 0, to: ids.count, by: perRequest).map { Array(ids[$0..<min($0 + perRequest, ids.count)]) }
-        var byID: [String: PullRequest] = [:]
-        try await withThrowingTaskGroup(of: [PullRequest].self) { group in
+        var byID: [String: LoadedPullRequest] = [:]
+        try await withThrowingTaskGroup(of: [LoadedPullRequest].self) { group in
             for (index, chunk) in chunks.enumerated() {
                 if index >= 2, let loaded = try await group.next() {
-                    for pullRequest in loaded { byID[pullRequest.id] = pullRequest }
+                    for one in loaded { byID[one.pullRequest.id] = one }
                 }
                 group.addTask {
                     try await self.retryingReads {
@@ -153,25 +153,27 @@ extension GitHubClient {
                 }
             }
             for try await loaded in group {
-                for pullRequest in loaded { byID[pullRequest.id] = pullRequest }
+                for one in loaded { byID[one.pullRequest.id] = one }
             }
         }
-        return try await settlingFailedChecks(ids.compactMap { byID[$0] })
+        return try await settlingChecks(ids.compactMap { byID[$0] })
     }
 
-    /// Asks, for each pull request whose checks failed, whether a check its base branch requires
-    /// did. GitHub answers that per pull request, so the question cannot be part of
-    /// `PullRequest.fields`.
-    private func settlingFailedChecks(_ pullRequests: [PullRequest]) async throws -> [PullRequest] {
-        let failed = pullRequests.filter { $0.checkState == .failed }.map(\.id)
-        var rollups: [String: ChecksRollup] = [:]
-        for start in stride(from: 0, to: failed.count, by: 25) {
-            let chunk = Array(failed[start..<min(start + 25, failed.count)])
-            let parameters = chunk.indices.map { "$p\($0): ID!" }.joined(separator: ", ")
+    /// Queries the required checks of each pull request whose `needsSettling` is true, and sets
+    /// the pull request's `checkState` from the result. The query passes each pull request's ID
+    /// to `isRequired(pullRequestId:)`, so it cannot be part of `PullRequest.fields`.
+    func settlingChecks(_ loaded: [LoadedPullRequest]) async throws -> [PullRequest] {
+        let unsettled = loaded.filter(\.needsSettling).map(\.pullRequest)
+        var rollups: [String: RequiredChecks] = [:]
+        for start in stride(from: 0, to: unsettled.count, by: 25) {
+            let chunk = Array(unsettled[start..<min(start + 25, unsettled.count)])
+            let parameters = chunk.indices.map { "$p\($0): ID!, $b\($0): String!" }.joined(separator: ", ")
             // shortcut: reads a commit's first 100 checks, page them when a repository runs more.
             let nodes = chunk.indices.map { """
-                p\($0): node(id: $p\($0)) { ... on PullRequest { commits(last: 1) { nodes { commit { statusCheckRollup {
-                  contexts(first: 100) { nodes {
+                p\($0): node(id: $p\($0)) { ... on PullRequest {
+                 repository { ref(qualifiedName: $b\($0)) { \(BranchRules.fields) } }
+                 commits(last: 1) { nodes { commit { statusCheckRollup {
+                  contexts(first: 100) { pageInfo { hasNextPage endCursor } nodes {
                     __typename
                     ... on CheckRun { databaseId name status conclusion checkSuite { app { name } } isRequired(pullRequestId: $p\($0)) }
                     ... on StatusContext { context state isRequired(pullRequestId: $p\($0)) }
@@ -179,20 +181,23 @@ extension GitHubClient {
                 } } } } } }
                 """
             }
-            let variables = Dictionary(uniqueKeysWithValues: chunk.enumerated().map { ("p\($0)", JSONValue.string($1)) })
+            let variables = Dictionary(uniqueKeysWithValues: chunk.enumerated().flatMap { index, pullRequest in
+                [("p\(index)", JSONValue.string(pullRequest.id)), ("b\(index)", .string("refs/heads/\(pullRequest.rulesBranch)"))]
+            })
             let found = try await retryingReads {
                 try await self.graphQL(
                     "query(\(parameters)) { \(nodes.joined(separator: " ")) }", variables: variables, as: [String: RequiredChecks?].self
                 )
             }
-            for (index, id) in chunk.enumerated() {
-                guard let required = found["p\(index)"]??.outcomes else { continue }
-                rollups[id] = .settled(required: required)
-            }
+            for (index, pullRequest) in chunk.enumerated() { rollups[pullRequest.id] = found["p\(index)"] ?? nil }
         }
-        return pullRequests.map { pullRequest in
+        return loaded.map(\.pullRequest).map { pullRequest in
             var pullRequest = pullRequest
-            if let rollup = rollups[pullRequest.id] { pullRequest.checkState = rollup }
+            if let required = rollups[pullRequest.id] {
+                pullRequest.checkState = .settled(
+                    pullRequest.checkState, required: required.outcomes, isMissingOne: required.isMissingOne
+                )
+            }
             return pullRequest
         }
     }
@@ -679,7 +684,35 @@ extension PullRequestHit: Decodable {
     }
 }
 
-/// The outcomes of the checks a pull request's base branch requires, among those on its head commit.
+/// A pull request decoded from a query, before `settlingChecks` sets its final `checkState`.
+struct LoadedPullRequest: Decodable, Sendable {
+    private enum CodingKeys: String, CodingKey { case mergeStateStatus }
+
+    let pullRequest: PullRequest
+    /// Whether GitHub's merge state proves that every required check passed. False while GitHub
+    /// is still computing the merge state, and when the state reports another problem, such as
+    /// conflicts, that can hide a missing check.
+    private let meetsRequirements: Bool
+
+    init(from decoder: any Decoder) throws {
+        pullRequest = try PullRequest(from: decoder)
+        // Decodes the state as a string, so the whole list still decodes when GitHub adds a new merge state.
+        let mergeState = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .mergeStateStatus)
+        meetsRequirements = [.clean, .hasHooks, .unstable].contains(mergeState.flatMap(MergeStateStatus.init))
+    }
+
+    /// Whether Hermes has to query the required checks to set `checkState`. GitHub's rollup fails
+    /// even when the failed check is optional, and passes even when a required check is missing.
+    var needsSettling: Bool {
+        switch pullRequest.checkState {
+        case .failed: true
+        case .passed, nil: !meetsRequirements && pullRequest.state == .open
+        case .pending, .optionalFailed, .missing: false
+        }
+    }
+}
+
+/// The state of a pull request's required checks on its head commit.
 struct RequiredChecks: Decodable, Sendable {
     private struct Context: Decodable {
         let isRequired: Bool
@@ -699,19 +732,29 @@ struct RequiredChecks: Decodable, Sendable {
         }
         let commit: Commit
     }
-    private enum CodingKeys: String, CodingKey { case commits }
+    private struct Repository: Decodable { let ref: BranchRules? }
+    private enum CodingKeys: String, CodingKey { case commits, repository }
 
-    /// Nil when the head commit has no checks any more.
-    let outcomes: [Check.Outcome]?
+    /// The outcomes of the required checks that reported.
+    let outcomes: [Check.Outcome]
+    /// Whether a required check is missing. False when the commit has more checks than the query
+    /// read, because the required check may be among the unread ones.
+    let isMissingOne: Bool
 
     init(from decoder: any Decoder) throws {
-        outcomes = try decoder.container(keyedBy: CodingKeys.self).decode(Connection<HeadCommit>.self, forKey: .commits)
-            .nodes.last?.commit.statusCheckRollup?.contexts.nodes.filter(\.isRequired).map(\.check.outcome)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let contexts = try container.decode(Connection<HeadCommit>.self, forKey: .commits)
+            .nodes.last?.commit.statusCheckRollup?.contexts
+        let reported = contexts?.nodes ?? []
+        let required = try container.decode(Repository.self, forKey: .repository).ref?.requiredChecks ?? []
+
+        outcomes = reported.filter(\.isRequired).map(\.check.outcome)
+        isMissingOne = contexts?.nextCursor == nil && !Check.missing(required: required, from: reported.map(\.check)).isEmpty
     }
 }
 
 struct NodesData: Decodable, Sendable {
-    let nodes: [PullRequest]
+    let nodes: [LoadedPullRequest]
 }
 
 struct OwnerData: Decodable, Sendable {
