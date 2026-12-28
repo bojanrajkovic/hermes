@@ -73,6 +73,10 @@ struct MainView: View {
         }
         // The diff loads here, and not in a page, because a page's task stops when another page covers it.
         .task(id: user.files[tab].map(ObjectIdentifier.init)) { await user.files[tab]?.run() }
+        // A visit counts once the files show, so a load that failed leaves the new comments marked.
+        .onChange(of: user.files[tab]?.hasLoaded) { _, hasLoaded in
+            if hasLoaded == true { user.saveFilesVisit(in: tab) }
+        }
         .environment(\.isDemo, Demo.isOn)
         // A link in a comment opens in the app when the app has a page for the link's target.
         .environment(\.openURL, OpenURLAction { url in
@@ -110,6 +114,9 @@ struct MainView: View {
                     // The path is a binding so that a link can push a repository's list too.
                     NavigationStack(path: $repositoryPath) {
                         RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
+                            // The user can go back to this list while a pull request is open beside
+                            // the pane. A repository's list pushes the files while it covers this one.
+                            .modifier(PushesFilesInListPane(store: store, isOnTop: repositoryPath.isEmpty))
                     }
                 }
             }
@@ -216,24 +223,36 @@ private struct PushesOpenPullRequest: ViewModifier {
     @Binding var open: ItemKey?
     let store: GitHubStore
     @Environment(\.isListPane) private var isListPane
-    @Environment(\.tabFiles) private var files
 
     func body(content: Content) -> some View {
-        // In the list pane, the open pull request's files show above the list, and the diff shows
-        // beside the pane. Going back from the files closes them.
-        let areFilesPushed = Binding {
-            isListPane && files?.shown != nil
-        } set: { isPushed in
-            if !isPushed, isListPane { files?.close() }
-        }
         content
             .navigationDestination(item: isListPane ? .constant(nil) : $open) { key in
                 // When the open pull request changes, the page drops the page that a row pushed.
                 PullRequestPage(key: key, store: store).id(key)
             }
-            .navigationDestination(isPresented: areFilesPushed) {
-                if let shown = files?.shown { FilesChangedPage(files: shown, store: store) }
-            }
+            .modifier(PushesFilesInListPane(store: store))
+    }
+}
+
+/// In the list pane, pushes the list of the tab's changed files above this view, while the diff
+/// shows beside the pane. Going back from the list closes the files.
+private struct PushesFilesInListPane: ViewModifier {
+    let store: GitHubStore
+    /// False while another page of the tab's stack covers this view. That page pushes the files.
+    var isOnTop = true
+    @Environment(\.isListPane) private var isListPane
+    @Environment(\.tabFiles) private var files
+
+    func body(content: Content) -> some View {
+        let pushesFiles = isListPane && isOnTop
+        let areFilesPushed = Binding {
+            pushesFiles && files?.shown != nil
+        } set: { isPushed in
+            if !isPushed, pushesFiles { files?.close() }
+        }
+        content.navigationDestination(isPresented: areFilesPushed) {
+            if let shown = files?.shown { FilesChangedPage(files: shown, store: store) }
+        }
     }
 }
 

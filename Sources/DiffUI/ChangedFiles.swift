@@ -81,6 +81,9 @@ public final class ChangedFiles {
         await model.run()
     }
 
+    /// True once the diff has loaded and the files show.
+    public var hasLoaded: Bool { model.phase == .loaded }
+
     /// Opens the first file's diff, unless a file's diff is open. The list pane calls it,
     /// because the pane beside it always shows a diff.
     public func selectFirstFile() {

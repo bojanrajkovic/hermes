@@ -127,11 +127,13 @@ final class UserModel {
         #endif
     }
 
-    /// Opens the changed files of `pullRequest` in `tab`, and saves the time as the user's last
-    /// visit. The files mark a comment as new when somebody else added it after the previous visit.
+    /// When the user last visited each pull request's files, by the pull request's ID.
+    private var filesVisits: [String: Date] { defaults.dictionary(forKey: visitsKey) as? [String: Date] ?? [:] }
+
+    /// Opens the changed files of `pullRequest` in `tab`. The files mark a comment as new when
+    /// somebody else added it after the user's last visit.
     func showFiles(of pullRequest: PullRequest, in tab: AppTab) {
-        var visits = defaults.dictionary(forKey: visitsKey) as? [String: Date] ?? [:]
-        var lastVisit = visits[pullRequest.id]
+        var lastVisit = filesVisits[pullRequest.id]
         #if DEBUG
         // The invented visit is between the two comments of the demo's open thread, so the later comment is new.
         if Demo.isOn { lastVisit = pullRequest.createdAt.addingTimeInterval(12 * 3600) }
@@ -141,7 +143,12 @@ final class UserModel {
         if Demo.isOn { shown.inventedDiff = Demo.diff }
         #endif
         files[tab] = shown
+    }
 
+    /// Saves the current time as the user's last visit to the files that `tab` shows.
+    func saveFilesVisit(in tab: AppTab) {
+        guard let pullRequest = files[tab].flatMap({ github.pullRequest($0.pullRequest) }) else { return }
+        var visits = filesVisits
         visits[pullRequest.id] = .now
         defaults.set(visits, forKey: visitsKey)
     }
