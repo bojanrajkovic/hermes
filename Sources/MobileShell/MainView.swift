@@ -126,7 +126,7 @@ struct MainView: View {
         }
     }
 
-    /// The navigation stack of `tab`, with `list` as its first page.
+    /// Returns the navigation stack of `tab`, with `list` as its first page.
     private func stack(_ tab: AppTab, @ViewBuilder list: () -> some View) -> some View {
         withFiles(of: tab) {
             NavigationStack(path: path(of: tab)) {
@@ -135,7 +135,7 @@ struct MainView: View {
                     case .repository(let repository):
                         RepositoryPage(repository: repository, store: store, login: user.owner, open: $user.open[tab])
                     case .item(let key):
-                        // When the open item changes, the page drops the page that a row pushed.
+                        // When the open item changes, the new `id` resets `ItemPage` and closes any page that a row pushed.
                         ItemPage(key: key, store: store).id(key)
                     case .files:
                         if let files = user.files[tab] { FilesChangedPage(files: files, store: store) }
@@ -145,8 +145,8 @@ struct MainView: View {
         }
     }
 
-    /// The pages above the list of `tab`. SwiftUI sets the path only when the user pushes a page or goes
-    /// back, so a change of width never closes the open item or its files.
+    /// Returns a binding to the pages above the list of `tab`. SwiftUI sets the binding only when the
+    /// user pushes a page or goes back, so a change of width never closes the open item or its files.
     private func path(of tab: AppTab) -> Binding<[TabPage]> {
         let isWide = sizeClass == .regular
         let path = TabPage.path(

@@ -34,7 +34,7 @@ import Testing
         #expect(TabPage.closed(from: [.repository(app)], to: [], isWide: true) == nil)
     }
 
-    @Test func pushingARepositoryClosesNothing() {
+    @Test func closedReturnsNilWhenTheUserPushesARepository() {
         #expect(TabPage.closed(from: [], to: [.repository(app)], isWide: false) == nil)
     }
 }

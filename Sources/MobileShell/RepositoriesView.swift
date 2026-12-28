@@ -117,8 +117,8 @@ struct RepositoryPage: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// Returns the repository's section in the list of repositories. Nil once the repository has no open
-    /// pull request and no open issue.
+    /// Returns the repository's section in the list of repositories, or nil when the repository has no
+    /// open pull request and no open issue.
     private static func section(of repository: RepositoryRef, in store: GitHubStore, login: String) -> RepositorySection? {
         repositorySections(
             repositories: store.repositories(of: login), pullRequests: store.openPullRequests(of: login),
