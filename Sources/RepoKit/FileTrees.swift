@@ -15,14 +15,14 @@ public struct DirectoryTree: SourceTree, Hashable {
     }
 
     public func listFiles() async throws -> [String] {
-        files(skipping: [])
+        try files(skipping: [])
     }
 
     public func grep(word: String) async throws -> [GrepMatch] {
         guard !word.isEmpty else { return [] }
         let word = Array(word.utf8)
         var matches: [GrepMatch] = []
-        for path in files(skipping: SourceTreeLimits.skippedDirectories) {
+        for path in try files(skipping: SourceTreeLimits.skippedDirectories) {
             // A file that can't be read has no matches, as for `git grep`.
             guard let data = try? Data(contentsOf: directory.appending(path: path), options: .mappedIfSafe) else { continue }
             let limit = SourceTreeLimits.matches - matches.count
@@ -35,10 +35,12 @@ public struct DirectoryTree: SourceTree, Hashable {
     /// The paths of the regular files under the root, sorted. A symbolic link is not a regular file.
     ///
     /// - Parameter skipping: Names of directories to leave out, at any depth.
-    private func files(skipping skipped: [String]) -> [String] {
+    /// - Throws: `CocoaError(.fileNoSuchFile)` when the root is gone, as after the cache
+    ///   deleted the commit. A search then fails instead of finding nothing.
+    private func files(skipping skipped: [String]) throws -> [String] {
         // The enumerator's URLs start with the root's real path, which differs from the root's
         // path when a symbolic link is on the way to it, as for `/var` on iOS.
-        guard let real = realpath(directory.path, nil) else { return [] }
+        guard let real = realpath(directory.path, nil) else { throw CocoaError(.fileNoSuchFile) }
         defer { free(real) }
         let root = String(cString: real)
         let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey]

@@ -272,7 +272,9 @@ private struct CodeSnippet: View {
     private static let linesAfter = 60
 
     var body: some View {
-        let shown = file.lines[max(line - Self.linesBefore, 0)..<min(line + Self.linesAfter + 1, file.lines.count)]
+        // The file can be shorter than the list that named the line expected, when a new head commit arrived between them.
+        let end = min(line + Self.linesAfter + 1, file.lines.count)
+        let shown = file.lines[min(max(line - Self.linesBefore, 0), end)..<end]
         let digits = String((shown.last?.id ?? 0) + 1).count
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {

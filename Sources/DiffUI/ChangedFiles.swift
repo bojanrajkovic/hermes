@@ -6,6 +6,7 @@ import Observation
 import os
 import RepoKit
 import StateKit
+import SyntaxKit
 
 /// Whether a comment counts as new: somebody else wrote it after the user's last visit.
 ///
@@ -87,7 +88,10 @@ public final class ChangedFiles {
     /// The pull request that the files belong to.
     public let pullRequest: ItemKey
     /// The ID of the file whose diff is open. Nil while only the file list shows.
-    public var selection: FileDiff.ID?
+    public var selection: FileDiff.ID? {
+        // The definition sheet belongs to the open diff, so it closes with the diff.
+        didSet { if selection == nil { showsDefinition = false } }
+    }
     /// Whether the app has the repository's files at the head commit.
     public private(set) var archive = ArchiveStatus.waiting(.offline)
     #if DEBUG
@@ -157,8 +161,7 @@ public final class ChangedFiles {
             await model.showInvented(text: inventedDiff)
             if let inventedLookup, let file = selectedFile,
                let index = file.rows.firstIndex(where: { $0.cells.first?.line.text.contains(inventedLookup.name) == true }) {
-                let range = ((file.rows[index].cells.first?.line.text ?? "") as NSString).range(of: inventedLookup.name)
-                mark = SymbolMark(row: file.rows[index].id, range: range.location..<(range.location + range.length))
+                mark = mark(of: inventedLookup.name, on: file.rows[index], in: file)
                 // The marked line shows above the sheet, as after a tap.
                 topRows[file.id] = file.rows[max(index - 3, 0)].id
                 revealCount += 1
@@ -222,33 +225,41 @@ public final class ChangedFiles {
     /// Closes the definition sheet and shows a row of the diff a few rows below the top, with
     /// `name` marked on it.
     func showInDiff(_ row: RowID, name: String) {
-        guard let file = model.files.first(where: { $0.id == row.file }),
-              let index = file.rows.firstIndex(where: { $0.id == row })
-        else { return }
+        guard let file = model.files.first(where: { $0.id == row.file }) else { return }
+        // A large file's rows are held back until the user asks for them, and this asks for them.
+        if !file.rows.contains(where: { $0.id == row }) { model.showLargeDiff(file) }
+        guard let index = file.rows.firstIndex(where: { $0.id == row }) else { return }
         topRows[file.id] = file.rows[max(index - 3, 0)].id
-        let range = ((file.rows[index].cells.first?.line.text ?? "") as NSString).range(of: name)
-        mark = range.location == NSNotFound ? nil : SymbolMark(row: row, range: range.location..<(range.location + range.length))
+        mark = mark(of: name, on: file.rows[index], in: file)
         selection = file.id
         revealCount += 1
         model.definitions.reset()
     }
 
+    /// The mark for `name` on a row of `file`: the first identifier with that name, or else
+    /// the first place where the line's text has the name, because parsing a line on its own
+    /// can miss an identifier.
+    private func mark(of name: String, on row: DiffRow, in file: FileModel) -> SymbolMark? {
+        guard let text = row.cells.first?.line.text else { return nil }
+        let identifiers = Syntax.identifiers(in: text, language: Language(path: file.diff.path)).lines.first ?? []
+        if let identifier = identifiers.first(where: { $0.name == name }) { return SymbolMark(row: row.id, range: identifier.range) }
+        let range = (text as NSString).range(of: name)
+        return range.location == NSNotFound ? nil : SymbolMark(row: row.id, range: range.location..<NSMaxRange(range))
+    }
+
     /// The files that a lookup searches: the repository's archive when the app has it, and
-    /// otherwise the lines that the diff shows. After the user asks for the whole repository,
-    /// a lookup waits for the archive.
+    /// otherwise the lines that the diff shows. While the user's request for the whole
+    /// repository is running, a lookup waits for the archive.
     private func searchTree() async throws -> any SourceTree {
         let shown = shownLinesTree(of: model.files.map(\.diff))
         #if DEBUG
         if let inventedFiles { return MemoryTree(files: shown.files.merging(inventedFiles) { _, invented in invented }) }
         #endif
         if wantsWholeRepository {
-            do {
-                return try await wholeRepository()
-            } catch {
-                // The next lookup searches the diff's lines again, and offers the download again.
-                wantsWholeRepository = false
-                throw error
-            }
+            // One request covers one download. After a failure, and after a new head commit on
+            // cellular data, a lookup searches the diff's lines and offers the download again.
+            defer { wantsWholeRepository = false }
+            return try await wholeRepository()
         }
         if let tree = archives.tree(repo: repository, oid: head) { return tree }
         // The user may have allowed cellular downloads since the network last changed.
@@ -265,6 +276,8 @@ public final class ChangedFiles {
         for await head in Observations({ @MainActor in store.revisions[key]?.value.headOID }) {
             guard let head, head != self.head else { continue }
             self.head = head
+            // A download that is running is of the last head commit.
+            archive = .waiting(.offline)
             downloadIfAllowed()
         }
         await network

@@ -22,6 +22,8 @@ struct DiffCollectionContent: Equatable {
     var newLines: Set<DiffLine.Numbers> = []
     /// The identifier to mark, when it is on one of the rows.
     var mark: SymbolMark?
+    /// Whether the definition sheet is open over the diff.
+    var hasSheet = false
 }
 
 /// One file's diff in a `UICollectionView`, in the unified layout. A code line is a
@@ -90,6 +92,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     /// The row that the view scrolls to once it has laid out its rows. Nil after that scroll.
     private var firstRow: RowID?
     private var topRow: RowID?
+    /// Whether the rows have room under them for the definition sheet.
+    private var hasSheetRoom = false
 
     private let lineCell = UICollectionView.CellRegistration<LineRowCell, DiffRow> { _, _, _ in }
     private let hunkCell = UICollectionView.CellRegistration<HunkRowCell, DiffRow> { _, _, _ in }
@@ -123,7 +127,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         guard new != content else { return }
         let old = content
         content = new
-        if (old.mark == nil) != (new.mark == nil) { setSheetRoom(new.mark != nil) }
+        if old.hasSheet != new.hasSheet { setSheetRoom(new.hasSheet) }
         guard old.rows.count == new.rows.count, zip(old.rows, new.rows).allSatisfy({ $0.id == $1.id && $0.hasHeight(of: $1) }),
               old.metrics == new.metrics, old.digits == new.digits, old.badges == new.badges
         else {
@@ -228,6 +232,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             laidOutWidth = width
             collectionView.collectionViewLayout.invalidateLayout()
         }
+        // The room depends on the view's height, which is zero until the first layout and changes on rotation.
+        setSheetRoom(hasSheetRoom)
         scrollToStart()
     }
 
@@ -296,7 +302,10 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     /// Adds room under the rows as tall as the definition sheet at half height, or removes it.
     /// With the room, a line near the end of the diff can scroll above the sheet.
     private func setSheetRoom(_ hasRoom: Bool) {
-        collectionView.contentInset.bottom = hasRoom ? collectionView.bounds.height / 2 : 0
+        hasSheetRoom = hasRoom
+        let room = hasRoom ? collectionView.bounds.height / 2 : 0
+        guard collectionView.contentInset.bottom != room else { return }
+        collectionView.contentInset.bottom = room
         if collectionView.contentOffset.y > lowestOffset {
             collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: lowestOffset), animated: true)
         }

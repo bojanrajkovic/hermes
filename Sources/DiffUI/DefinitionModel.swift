@@ -147,7 +147,8 @@ final class DefinitionModel {
     func open(path: String, line: Int, name: String, kind: DefinitionKind? = nil) {
         let page = push(name: name, origin: path, phase: .searching("Opening \(path)…"))
         run(on: page) { [tree] model in
-            model.update(page, try await Self.load(path: path, line: line, from: try await tree()), kind: kind)
+            let tree = try await tree()
+            model.update(page, try await Self.load(path: path, line: line, from: tree), kind: kind, isPartial: tree.isPartial)
         }
     }
 
@@ -155,7 +156,8 @@ final class DefinitionModel {
     func openFile(_ path: String, line: Int) {
         let page = push(name: (path as NSString).lastPathComponent, origin: path, phase: .searching(fetchStatus))
         run(on: page, failure: "Couldn't Open the File") { [tree] model in
-            model.update(page, try await Self.load(path: path, line: line, from: try await tree()))
+            let tree = try await tree()
+            model.update(page, try await Self.load(path: path, line: line, from: tree), isPartial: tree.isPartial)
         }
     }
 

@@ -47,7 +47,8 @@ public struct FileDiffView: View {
         let content = DiffCollectionContent(
             path: file.diff.path, rows: file.rows, digits: file.gutterDigits, metrics: DiffMetrics(),
             items: layout?.lines[file.id] ?? [:], badges: layout?.badges(writing: nil)[file.id] ?? [:],
-            newLines: layout?.lines(in: file.id, withCommentWhere: files.isNew) ?? [], mark: files.mark
+            newLines: layout?.lines(in: file.id, withCommentWhere: files.isNew) ?? [], mark: files.mark,
+            hasSheet: files.showsDefinition
         )
         let path = nameAndDirectory(of: file.diff.path)
         let position = (model.files.firstIndex { $0 === file } ?? 0) + 1

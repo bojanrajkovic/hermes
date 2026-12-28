@@ -639,7 +639,8 @@ words, in text files, outside the vendored directories that the Mac's search
 skips. A search of the `MemoryTree` can miss a definition, so the tree's
 `isPartial` is true. The sheet then says that the search covered only the
 diff's lines, and shows a Search Whole Repository button. The button downloads
-the archive on any network and runs the search again.
+the archive on any network and runs the search again. One tap covers one
+download: a later head commit waits for the network or for another tap.
 
 ### The archive
 
@@ -670,11 +671,10 @@ stateDiagram-v2
     downloading --> ready: unpacked
     downloading --> failed: the download or the unpacking fails
     failed --> downloading: the network changes, or Search Whole Repository
-    ready --> downloading: a new head commit
 ```
 
-`ArchiveStatus` is that state. The sheet's note about a partial search gives
-the reason from it.
+`ArchiveStatus` is that state, and a new head commit starts it again from the
+top. The sheet's note about a partial search gives the reason from it.
 
 `GitHubClient.downloadArchive` requests `/repos/{owner}/{repo}/zipball/{commit}`
 and saves the response to a file. `ArchiveCache` in `RepoKit` unpacks the file
@@ -704,7 +704,8 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
 
 `DefinitionSheet` in `DiffUI` is the sheet, and `FileDiffPage` in
 `MobileShell` presents it. It opens at half height, and the diff above it
-stays usable: a tap on another identifier looks that one up.
+stays usable: a tap on another identifier looks that one up. The sheet closes
+when the user goes back from the diff to the file list.
 
 - **The header** shows the name, and for a definition its kind and
   `path:line`. A Back button returns to the sheet's previous page.
@@ -714,10 +715,13 @@ stays usable: a tap on another identifier looks that one up.
 - **References** show the lines that use the name, grouped by file. A tap on
   a line shows the code around it.
 - **Show in Diff** closes the sheet and scrolls the diff to the line, with the
-  name marked. It is enabled when the diff shows the line.
+  name marked. It is enabled when the diff has the line, and it loads a large
+  file's diff that the app held back.
 
 The diff draws a box around the tapped identifier while the sheet is open, and
-scrolls a tapped line in the lower half of the screen up above the sheet.
+scrolls a tapped line in the lower half of the screen up above the sheet. It
+keeps room under its last row for as long as the sheet is open, so a line at
+the end of a file can scroll above the sheet too.
 
 `LineRowCell` finds the tapped identifier with `CodeLayout`, which lays a
 line's code out with TextKit as the row draws it. The Mac's `NativeLineCell`
