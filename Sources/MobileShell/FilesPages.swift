@@ -32,6 +32,9 @@ struct FilesChangedPage: View {
 
     var body: some View {
         FilesDiffView(files: files)
+            // The diff's collection view keeps the files that it was created with. A link in the files
+            // of one pull request can open the files of another in the same page.
+            .id(ObjectIdentifier(files))
             .archiveProgress(of: files)
             .showing(.pullRequest(files.pullRequest), in: store)
             .sheet(isPresented: $files.showsDefinition) { DefinitionSheet(files: files) }

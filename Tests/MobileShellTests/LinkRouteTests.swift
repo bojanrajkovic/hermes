@@ -10,11 +10,22 @@ import Testing
         LinkRoute(url: URL(string: string)!, open: open, repositories: listed ? [app] : [], hasLoadedLists: loaded)
     }
 
-    @Test func aPullRequestLinkOpensThePageAndIgnoresTheCommentOrFile() {
+    @Test func aPullRequestLinkOpensThePageAndIgnoresAConversationComment() {
         let key = ItemKey(repository: app, number: 12)
         #expect(route("hermes://octo/app/pull/12") == .item(key))
-        #expect(route("https://github.com/octo/app/pull/12/files#r456") == .item(key))
         #expect(route("hermes://octo/app/pull/12#issuecomment-123") == .item(key))
+        #expect(route("https://github.com/octo/app/pull/12#pullrequestreview-123") == .item(key))
+    }
+
+    @Test func aLinkToAFileLineOrReviewCommentOpensTheFilesEvenFromItsOwnPullRequest() {
+        let key = ItemKey(repository: app, number: 12)
+        let hash = DeepLink.pathHash("Sources/App.swift")
+        let line = DeepLink.PullRequestTarget.file(pathHash: hash, lines: DeepLink.Lines(side: .right, start: 4, end: 9))
+        for open in [nil, key] {
+            #expect(route("https://github.com/octo/app/pull/12/changes#diff-\(hash)R4-R9", open: open) == .item(key, target: line))
+            #expect(route("https://github.com/octo/app/pull/12/files", open: open) == .item(key, target: .files))
+            #expect(route("https://github.com/octo/app/pull/12#discussion_r456", open: open) == .item(key, target: .reviewComment(456)))
+        }
     }
 
     @Test func anIssueLinkOpensLikeAPullRequestLink() {
@@ -23,7 +34,7 @@ import Testing
 
     @Test func aWebLinkToThePullRequestOnScreenOpensInTheBrowser() {
         let key = ItemKey(repository: app, number: 12)
-        let comment = "https://github.com/octo/app/pull/12#discussion_r456"
+        let comment = "https://github.com/octo/app/pull/12#issuecomment-456"
         #expect(route(comment, open: key) == .browser(URL(string: comment)!))
         #expect(route("hermes://octo/app/pull/12", open: key) == .item(key))
         #expect(route("https://github.com/octo/app/pull/13", open: key) == .item(ItemKey(repository: app, number: 13)))

@@ -278,7 +278,9 @@ What is built and works, and what is known not to work or is unverified.
   [plans/ios.md](plans/ios.md#file-contents).
 - The app opens `hermes://` links, and a link in a comment that points to a
   pull request or an issue. "Open in Hermes" in the share sheet opens a
-  github.com link in the app. A stack link opens the stack page. See
+  github.com link in the app. A link to a pull request's file, line, or review
+  comment opens the changed files at that place. A stack link opens the stack
+  page. See
   [plans/ios.md](plans/ios.md#links).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.

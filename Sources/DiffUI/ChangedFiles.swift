@@ -227,6 +227,13 @@ public final class ChangedFiles {
         showsFileList = false
         openedFile = nil
         renderedFile = nil
+        review?.focusedLine = nil
+    }
+
+    /// Scrolls the diff to the file, line, or review comment that a link names, once it has loaded.
+    /// For a review comment on a line of the diff, it also shows the line's comments.
+    public func show(_ target: DeepLink.PullRequestTarget) {
+        model.pendingTarget = target
     }
 
     /// Whether somebody else added `comment` since the user's last visit.

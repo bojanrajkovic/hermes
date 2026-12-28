@@ -232,6 +232,49 @@ struct ListThatKeepsItsPlaceTests {
         while !file.isStyled { try await Task.sleep(for: .milliseconds(10)) }
     }
 
+    @Test func aLinkScrollsToItsLineOrElseToItsFile() async {
+        let model = await model()
+        let file = model.files[1]
+        file.isCollapsed = true
+        func open(line: Int) {
+            model.pendingTarget = .file(pathHash: DeepLink.pathHash("b.md"), lines: DeepLink.Lines(side: .right, start: line, end: line))
+        }
+        open(line: 3)
+        #expect(!file.isCollapsed)
+        #expect(model.scroll.request?.row == file.rows[2].id)
+        // The diff leaves out line 900.
+        open(line: 900)
+        #expect(model.scroll.request?.row == RowID(file: file.id, item: .header))
+        #expect(model.pendingTarget == nil)
+
+        // This link opens the files, so the diff hasn't loaded yet.
+        let unloaded = DiffModel(
+            source: .pullRequest(pullRequest), client: GitHubClient(token: { "" }), repoCache: RepoCache(root: URL(filePath: "/nonexistent")),
+            draftsRoot: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        )
+        unloaded.listKeepsPlace = true
+        unloaded.pendingTarget = .file(pathHash: DeepLink.pathHash("b.md"), lines: DeepLink.Lines(side: .right, start: 3, end: 3))
+        #expect(unloaded.scroll.request == nil)
+        await unloaded.showInvented(text: sample)
+        #expect(unloaded.scroll.request?.row == file.rows[2].id)
+    }
+
+    @Test func aLinkToALineOfALargeFileLoadsTheFile() async {
+        let lines = (0...largeFileLineLimit).map { "+let line\($0) = 0" }.joined(separator: "\n")
+        let model = await model(sample: """
+        diff --git a/big.swift b/big.swift
+        new file mode 100644
+        --- /dev/null
+        +++ b/big.swift
+        @@ -0,0 +1,\(largeFileLineLimit + 1) @@
+        \(lines)
+
+        """)
+        #expect(model.files[0].isHeldBack)
+        model.pendingTarget = .file(pathHash: DeepLink.pathHash("big.swift"), lines: DeepLink.Lines(side: .right, start: 9, end: 9))
+        #expect(model.files[0].rows.contains { $0.id == RowID(file: model.files[0].id, item: .line(.addition(new: 9))) })
+    }
+
     @Test func aFileThatCannotBeReadStillGetsItsColors() async {
         let model = await model()
         await model.loadContents(of: model.files[0])

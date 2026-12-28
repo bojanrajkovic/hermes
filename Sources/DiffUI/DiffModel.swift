@@ -464,6 +464,7 @@ final class DiffModel {
         if case .pullRequest(let pullRequest) = source { head = pullRequest.headOID }
         await show(text: text, viewedPaths: storedViewedPaths)
         review?.show(diff: diff, head: head)
+        goToPendingTarget()
     }
     #endif
 
@@ -822,6 +823,8 @@ final class DiffModel {
                 return
             }
             if let line = review.layout.line(of: thread.id) {
+                // The Mac's table scrolls to the focused line itself.
+                if listKeepsPlace { reveal(RowID(file: line.file, item: .line(line.line))) }
                 review.focusedLine = line
             } else if let file = files.first(where: { $0.diff.path == thread.path }) {
                 // An outdated thread has no line in the diff. Its file is the nearest place.
@@ -837,12 +840,14 @@ final class DiffModel {
         definitions.openFile(path, line: (file.diff.firstChangedLine ?? 1) - 1)
     }
 
-    /// Scrolls a row to the middle of the list, opening its file first when it is collapsed or rendered.
+    /// Scrolls a row to the middle of the list, opening its file first when it is collapsed, rendered,
+    /// or too large to show at once.
     /// The list highlights the line for a moment, and `symbol` on it more strongly.
     func reveal(_ row: RowID, symbol: String? = nil) {
         guard let file = files.first(where: { $0.id == row.file }) else { return }
         file.isCollapsed = false
         file.showsRendered = false
+        if file.isHeldBack { showLargeDiff(file) }
         scroll.scroll(to: row, anchor: .center, symbol: symbol)
     }
 

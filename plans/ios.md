@@ -1173,8 +1173,9 @@ user taps in a comment, because it sets the `openURL` action.
 
 | Link | What the app does |
 |------|-------------------|
-| A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. The app ignores the link's comment, file, or line. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
-| A github.com link to the pull request or issue on screen | Opens in the browser, because it points to something the page doesn't show, such as a comment or a commit. |
+| A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. The app ignores a link's comment on the conversation. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
+| A pull request's `/files` or `/changes` page, a file or a line on it, or a review comment | Opens the pull request's changed files and scrolls to the file or the line. When the diff doesn't have the line, the app scrolls to the file. For a review comment, it also shows the comments of the comment's line. The page is in the same tab as the pull request's page would be. |
+| Any other github.com link to the pull request or issue on screen | Opens in the browser, because it points to something that the app can't scroll to, such as a comment on the conversation or a commit. |
 | A stack | Shows [the stack page](#the-stack-page). Back returns to the page of the stack's bottom pull request. |
 | `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. If the repository isn't in the lists yet, the app follows the link after the lists finish loading. |
 | A github.com repository page, or any other web page | Opens in the browser. The app can't tell a repository from a page such as `/settings/tokens`, because both paths have two parts. |
