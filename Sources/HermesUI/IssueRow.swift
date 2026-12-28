@@ -62,7 +62,7 @@ public struct IssueRow: View {
                     if issue.commentCount > 0 {
                         Label("\(issue.commentCount)", systemImage: "bubble")
                             .labelStyle(.compact)
-                            .accessibilityLabel("\(issue.commentCount) comments")
+                            .accessibilityLabel(issue.commentCount == 1 ? "1 comment" : "\(issue.commentCount) comments")
                     }
                 }
                 .font(Theme.Fonts.rowMeta)
@@ -145,7 +145,11 @@ public struct RepositoryRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(section.ref.name), \(section.shownPullRequestCount) pull requests, \(section.openIssueCount) issues"
+            [
+                section.ref.name,
+                section.shownPullRequestCount == 1 ? "1 pull request" : "\(section.shownPullRequestCount) pull requests",
+                section.openIssueCount == 1 ? "1 issue" : "\(section.openIssueCount) issues",
+            ].joined(separator: ", ")
         )
     }
 }

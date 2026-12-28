@@ -6,10 +6,9 @@ import GitHubKit
 ///
 /// This file compiles on macOS too, where the tests run.
 enum LinkRoute: Equatable {
-    /// Show the page of the pull request or issue. The number can be a pull request's or an
-    /// issue's in either kind of link, because GitHub accepts an issue's number in a pull
-    /// request link, and a pull request's number in an issue link. For a number that isn't in
-    /// the store, the app fetches the item from GitHub.
+    /// Show the page of the pull request or issue. GitHub accepts an issue's number in a pull
+    /// request link, and a pull request's number in an issue link. So for a number that isn't
+    /// in the store, the app fetches the item from GitHub to find out which kind it is.
     case item(ItemKey)
     /// Show the repository's pull requests in the Repositories tab.
     case repository(RepositoryRef)
@@ -53,7 +52,7 @@ extension ItemKey {
     /// The `hermes://` link that opens this pull request or issue in the app. A page opens
     /// another item through this link, so the app shows the item as it shows any link's target.
     var appURL: URL {
-        // The link is a pull request link for either kind, because `LinkRoute` reads both kinds the same way.
+        // An issue's link also uses the `/pull/` path, because `LinkRoute` routes a pull request link and an issue link the same way.
         URL(string: "hermes://\(repository)/pull/\(number)")!
     }
 }

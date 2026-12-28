@@ -50,14 +50,14 @@ struct IssueRows: View {
             }
             .font(Theme.Fonts.rowMeta)
             .foregroundStyle(.secondary)
-            // After a page fails, the row loads again only when the user taps Load More, so a failing
-            // request doesn't repeat in a loop.
+            // After a page fails to load, the row requests it again only when the user taps Load More,
+            // so a failing request doesn't repeat in a loop.
             // The load runs in its own task, so it finishes even if this row scrolls off screen.
             .task(id: issues.count) {
                 if list.error == nil, !isDemo { Task { await store.loadMoreIssues(of: repository) } }
             }
         } else if let total, total > 0 {
-            Text("All \(total) issues loaded")
+            Text(total == 1 ? "1 issue loaded" : "All \(total) issues loaded")
                 .font(Theme.Fonts.rowMeta)
                 .foregroundStyle(.tertiary)
         }
