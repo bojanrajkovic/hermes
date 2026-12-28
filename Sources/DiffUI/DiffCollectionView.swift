@@ -123,6 +123,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         guard new != content else { return }
         let old = content
         content = new
+        if (old.mark == nil) != (new.mark == nil) { setSheetRoom(new.mark != nil) }
         guard old.rows.count == new.rows.count, zip(old.rows, new.rows).allSatisfy({ $0.id == $1.id && $0.hasHeight(of: $1) }),
               old.metrics == new.metrics, old.digits == new.digits, old.badges == new.badges
         else {
@@ -278,11 +279,26 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         }
         lookUp(identifier.name, SymbolMark(row: row, range: identifier.range))
         // The definition sheet covers the lower half of the diff, so a line there moves up to stay in view.
+        setSheetRoom(true)
         let height = collectionView.bounds.height
-        let lowest = collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - height
-        let offset = min(cell.frame.minY - height * 0.2, lowest)
-        if cell.frame.minY - collectionView.contentOffset.y > height * 0.35, offset > collectionView.contentOffset.y {
+        if cell.frame.minY - collectionView.contentOffset.y > height * 0.35 {
+            let offset = min(cell.frame.minY - height * 0.2, lowestOffset)
             collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: true)
+        }
+    }
+
+    /// The content offset that shows the end of the rows.
+    private var lowestOffset: CGFloat {
+        let inset = collectionView.adjustedContentInset
+        return max(collectionView.contentSize.height + inset.bottom - collectionView.bounds.height, -inset.top)
+    }
+
+    /// Adds room under the rows as tall as the definition sheet at half height, or removes it.
+    /// With the room, a line near the end of the diff can scroll above the sheet.
+    private func setSheetRoom(_ hasRoom: Bool) {
+        collectionView.contentInset.bottom = hasRoom ? collectionView.bounds.height / 2 : 0
+        if collectionView.contentOffset.y > lowestOffset {
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: lowestOffset), animated: true)
         }
     }
 
