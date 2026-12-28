@@ -273,6 +273,16 @@ and the one comment being written.
 - Finish Review sends every draft that still has a place as one review, with
   the Comment, Approve, or Request Changes verdict. Approve and Request
   Changes are disabled on the viewer's own pull request.
+- Before Hermes sends the review, it asks GitHub for the pull request's head
+  commit. If someone has pushed since the diff loaded, Hermes reloads the diff
+  and sends the review on the new commit. The review omits any draft whose
+  lines are gone from the new diff. If the review is then empty, Hermes doesn't
+  send it.
+- GitHub serves the previous diff for a few seconds after a push. During that
+  time, a review with line comments fails with a message to try again. A review
+  without line comments goes to the new commit.
+- GitHub also takes a second or two to report a new head commit. Until GitHub
+  reports it, Hermes sends reviews on the previous commit.
 
 GitHub's `addPullRequestReview` mutation cannot reply to existing threads. A
 review without replies is one request. A review with replies takes three

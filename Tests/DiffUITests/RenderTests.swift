@@ -316,7 +316,7 @@ struct RenderTests {
             id: "PR", number: 1, title: "", url: URL(string: "https://github.com/a/b/pull/1")!,
             repository: RepositoryRef(owner: "a", name: "b"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
             headRefName: "", baseRefName: "", headOID: "", reviewDecision: nil, additions: 0, deletions: 0,
-            changedFileCount: 0, mergeable: .unknown, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
+            changedFileCount: 0, mergeable: .unknown, labels: [], checkState: nil, stack: nil, closingIssues: []
         )
         let root = FileManager.default.temporaryDirectory.appending(path: "hermes-render-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -426,7 +426,7 @@ struct RenderTests {
             id: "PR", number: 1, title: "", url: URL(string: "https://github.com/a/b/pull/1")!,
             repository: RepositoryRef(owner: "a", name: "b"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
             headRefName: "", baseRefName: "", headOID: "", reviewDecision: nil, additions: 0, deletions: 0,
-            changedFileCount: 0, mergeable: .unknown, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
+            changedFileCount: 0, mergeable: .unknown, labels: [], checkState: nil, stack: nil, closingIssues: []
         )
         let model = DiffModel(
             source: environment["DIFFUI_AS_PR"] != nil

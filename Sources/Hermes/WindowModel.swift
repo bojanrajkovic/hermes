@@ -218,7 +218,13 @@ final class WindowModel {
     /// The pull requests in the list on screen, top first.
     var listedPullRequests: [PullRequest] {
         switch scope {
-        case .filter(.needsAttention): attentionItems.map(\.pullRequest)
+        case .filter(.needsAttention):
+            attentionRows.groups.flatMap { group in
+                switch group {
+                case .single(let pullRequest): [pullRequest]
+                case .stack(let stack): stack.pullRequests
+                }
+            }
         case .filter(let filter): pullRequests.filter(matcher(filter))
         case .repository(let repository):
             pullRequests.filter { $0.repository == repository && $0.isShown(showingAllBots: showingAllBots) }

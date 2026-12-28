@@ -93,7 +93,8 @@ func grepArguments(word: String, extra: [String]) -> [String] {
 ///
 /// - Parameter prefix: Text git puts before each path (`<oid>:` when grepping a commit).
 func parseGrep(_ output: String, prefix: String = "") -> [GrepMatch] {
-    output.split(separator: "\n").prefix(SourceTreeLimits.matches).compactMap { record in
+    // Swift treats "\r\n" as one character, so splitting at "\n" alone would miss it.
+    output.split { $0 == "\n" || $0 == "\r\n" }.prefix(SourceTreeLimits.matches).compactMap { record in
         let fields = record.split(separator: "\0", maxSplits: 2, omittingEmptySubsequences: false)
         guard fields.count == 3, let line = Int(fields[1]), fields[0].hasPrefix(prefix) else { return nil }
         return GrepMatch(

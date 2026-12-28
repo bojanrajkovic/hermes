@@ -34,7 +34,7 @@ private func held() -> PullRequest {
         headOID: "old-head", reviewDecision: .approved, additions: 1, deletions: 1, changedFileCount: 1,
         mergeable: .conflicting, labels: [], checkState: .failed,
         stack: StackEntry(stackID: "S", stackNumber: 1, size: 2, baseRefName: "main", position: 1),
-        closingIssueNumbers: [3], viewerReviewedCommit: "old-head"
+        closingIssues: [ItemKey(repository: RepositoryRef(owner: "octo", name: "tools"), number: 3)], viewerReviewedCommit: "old-head"
     )
 }
 
@@ -135,7 +135,7 @@ struct WebhookChangeTests {
         #expect(new.stack == old.stack)
         #expect(new.viewerReviewedCommit == "old-head")
         #expect((new.id, new.url, new.author, new.createdAt, new.updatedAt) == (old.id, old.url, old.author, old.createdAt, old.updatedAt))
-        #expect(new.closingIssueNumbers == [3])
+        #expect(new.closingIssues == [ItemKey(repository: RepositoryRef(owner: "octo", name: "tools"), number: 3)])
     }
 
     @Test func aPayloadHermesCannotReadStillNamesItsPullRequest() {

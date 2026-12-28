@@ -84,6 +84,7 @@ struct MainView: View {
         .onChange(of: user.files[tab]?.hasLoaded) { _, hasLoaded in
             if hasLoaded == true { user.saveFilesVisit(in: tab) }
         }
+        .task { await user.forgetClosedVisits() }
         .environment(\.isDemo, Demo.isOn)
         // A link in a comment opens in the app when the app has a page for the link's target.
         .environment(\.openURL, OpenURLAction { url in

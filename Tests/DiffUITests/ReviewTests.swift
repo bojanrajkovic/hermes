@@ -250,6 +250,8 @@ struct DisplayRangeTests {
 /// gets a pull request with one thread of one comment. So does one whose token is in
 /// `held`, once the test calls `answer`, so the test decides what happens while GitHub is
 /// asked. A client whose token is `rejecting` loads threads, and its reviews get status 500.
+/// The pull request's head commit is `def` for a client whose token is `pushed`, and `abc` for
+/// other clients.
 /// Everything else, and every request of a client whose token is `offline`, gets
 /// status 500.
 private final class GitHubStub: URLProtocol {
@@ -301,6 +303,12 @@ private final class GitHubStub: URLProtocol {
         if token != "Bearer offline" {
             if body.contains("states: PENDING") {
                 answer = #"{"data":{"node":{"reviews":{"nodes":[]}}}}"#
+            } else if body.contains("viewerViewedState") {
+                let head = token == "Bearer pushed" ? "def" : "abc"
+                answer = """
+                    {"data":{"repository":{"pullRequest":{"headRefOid":"\(head)","updatedAt":"2026-01-01T00:00:00Z",\
+                    "files":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}}
+                    """
             } else if body.contains("reviewThreads") {
                 let empty = #"{"nodes":[]}"#
                 let thread = """
@@ -347,7 +355,7 @@ struct ReviewModelTests {
             id: "PR", number: 7, title: "Guide", url: URL(string: "https://github.com/acme/app/pull/7")!,
             repository: RepositoryRef(owner: "acme", name: "app"), author: author, isDraft: false, createdAt: .now, updatedAt: .now,
             headRefName: "guide", baseRefName: "main", headOID: "abc", reviewDecision: nil, additions: 2, deletions: 2,
-            changedFileCount: 1, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
+            changedFileCount: 1, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssues: []
         )
         let model = ReviewModel(pullRequest: pullRequest, store: store, draftsRoot: root)
         model.show(diff: shown ?? diff, head: "abc")
@@ -529,6 +537,77 @@ struct ReviewModelTests {
         let reopened = makeModel()
         #expect(reopened.pending.comments.map(\.body) == ["kept 91c2"])
         #expect(reopened.summary == "Close to done")
+    }
+
+    /// Makes a model that shows the diff of `abc`, with a pending comment on each of `drafted`,
+    /// while GitHub's head commit is `def`.
+    private func makeModelBeforeAPush(drafted: [(line: DiffLine, body: String)]) async -> ReviewModel {
+        let model = makeModel(client: GitHubStub.client(token: "pushed"))
+        await model.reloadThreads()
+        for (line, body) in drafted {
+            model.startComment(file: file.id, from: line, to: line)
+            model.composer?.text = body
+            model.addComposerToReview()
+        }
+        return model
+    }
+
+    private func sentReviews(containing text: String) -> [String] {
+        GitHubStub.bodies.withLock { $0.filter { $0.contains("addPullRequestReview(") && $0.contains(text) } }
+    }
+
+    @Test func aReviewAfterAPushGoesToTheNewCommitAndOmitsOutdatedDrafts() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = await makeModelBeforeAPush(drafted: [(lines[3], "outdated 5e21"), (file.hunks[1].lines[0], "kept 5e21")])
+        // The push removed the first hunk's changes.
+        let pushed = Diff(parsing: """
+            diff --git a/docs/guide.md b/docs/guide.md
+            --- a/docs/guide.md
+            +++ b/docs/guide.md
+            @@ -10,3 +11,2 @@
+             ten
+            -eleven
+             twelve
+
+            """)
+        model.reloadDiff = { model.show(diff: pushed, head: "def") }
+
+        #expect(await model.submit(.comment))
+        let sent = sentReviews(containing: "5e21")
+        #expect(sent.count == 1)
+        #expect(sent.first?.contains(#""commitOID":"def""#) == true)
+        #expect(sent.first?.contains("outdated 5e21") == false)
+        #expect(model.pending.comments.map(\.body) == ["outdated 5e21"])
+        #expect(model.layout.outdatedDrafts.map(\.body) == ["outdated 5e21"])
+    }
+
+    @Test func aReviewIsNotSentWhenThePushOutdatesEveryDraft() async {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = await makeModelBeforeAPush(drafted: [(lines[3], "outdated 8c40")])
+        model.reloadDiff = { model.show(diff: Diff(parsing: ""), head: "def") }
+
+        #expect(await model.submit(.comment) == false)
+        #expect(sentReviews(containing: "8c40").isEmpty)
+        #expect(model.submission == .idle)
+        #expect(model.layout.outdatedDrafts.map(\.body) == ["outdated 8c40"])
+    }
+
+    @Test func aReviewWithLineCommentsFailsUntilTheNewDiffLoadsButAnApprovalWithoutCommentsIsSent() async {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = await makeModelBeforeAPush(drafted: [(lines[3], "waiting d7b9")])
+        // This test doesn't set `reloadDiff`. That simulates the first few seconds after a push, when GitHub still serves the previous diff.
+        model.summary = "summary d7b9"
+        #expect(await model.submit(.approve) == false)
+        guard case .failed = model.submission else {
+            Issue.record("the submission did not fail")
+            return
+        }
+        #expect(sentReviews(containing: "d7b9").isEmpty)
+        #expect(model.pending.comments.map(\.body) == ["waiting d7b9"])
+
+        model.delete(model.pending.comments[0].id)
+        #expect(await model.submit(.approve))
+        #expect(sentReviews(containing: "d7b9").first?.contains(#""commitOID":"def""#) == true)
     }
 
     @Test func anApprovalCanBeEmptyAndTheOtherVerdictsNeedASummaryOrAComment() async {

@@ -431,23 +431,22 @@ struct ConversationView: View {
                     }
                 }
 
-                if !pullRequest.closingIssueNumbers.isEmpty {
+                if !pullRequest.closingIssues.isEmpty {
                     PaneSection("Linked Issues") {
-                        ForEach(pullRequest.closingIssueNumbers, id: \.self) { number in
-                            let key = ItemKey(repository: pullRequest.repository, number: number)
+                        ForEach(pullRequest.closingIssues, id: \.self) { key in
                             Button {
                                 Task { await model.open(key) }
                             } label: {
                                 HStack(spacing: Theme.rowGlyphSpacing) {
                                     Image(systemName: "smallcircle.filled.circle").foregroundStyle(.green)
-                                    Text(verbatim: "#\(number)").monospacedDigit().foregroundStyle(.secondary)
-                                    Text(model.issue(key)?.title ?? "Issue \(number)").lineLimit(1)
+                                    Text(verbatim: "#\(key.number)").monospacedDigit().foregroundStyle(.secondary)
+                                    Text(model.issue(key)?.title ?? "Issue \(key.number)").lineLimit(1)
                                     Spacer(minLength: 0)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .help("Open issue #\(number)")
+                            .help("Open issue #\(key.number)")
                         }
                     }
                 }

@@ -220,12 +220,24 @@ final class UserModel {
         files[tab] = shown
     }
 
-    /// Saves the current time as the user's last visit to the files that `tab` shows.
+    /// Saves the current time as the user's last visit to the files that `tab` shows. Skips
+    /// a pull request that is merged or closed, because `forgetClosedVisits()` would delete its visit.
     func saveFilesVisit(in tab: AppTab) {
-        guard let pullRequest = files[tab].flatMap({ github.pullRequest($0.pullRequest) }) else { return }
+        guard let pullRequest = files[tab].flatMap({ github.pullRequest($0.pullRequest) }), pullRequest.state == .open else { return }
         var visits = filesVisits
         visits[pullRequest.id] = .now
         defaults.set(visits, forKey: visitsKey)
+    }
+
+    /// Watches the store and deletes the saved visit to each pull request that is merged or closed.
+    /// Runs until its task is cancelled.
+    func forgetClosedVisits() async {
+        let closed = Observations { @MainActor [github] in Set(github.heldPullRequests.filter { $0.state != .open }.map(\.id)) }
+        for await ids in closed {
+            let visits = filesVisits
+            let kept = visits.filter { !ids.contains($0.key) }
+            if kept.count != visits.count { defaults.set(kept, forKey: visitsKey) }
+        }
     }
 
     /// Loads the user's organizations for the owner picker, unless they're already loaded. If

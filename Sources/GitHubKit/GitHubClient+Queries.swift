@@ -12,7 +12,7 @@ extension PullRequest {
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
         stack { id number size baseRefName }
         stackEntry { position }
-        closingIssuesReferences(first: 20) { nodes { number } }
+        closingIssuesReferences(first: 20) { nodes { number repository { name owner { login } } } }
         reviewRequests(first: 20) {
           nodes { requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { slug organization { login } } } }
         }

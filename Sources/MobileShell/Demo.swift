@@ -87,7 +87,7 @@ extension Demo {
                 createdAt: updated.addingTimeInterval(-2 * 86400), updatedAt: updated, headRefName: "branch-\(number)",
                 baseRefName: "main", headOID: "head-\(number)", reviewDecision: review, additions: lines.added,
                 deletions: lines.deleted, changedFileCount: 10, mergeable: .mergeable, labels: [], checkState: checks,
-                stack: stack, closingIssueNumbers: [], requestedReviewers: requested, viewerReviewedCommit: reviewed,
+                stack: stack, closingIssues: [], requestedReviewers: requested, viewerReviewedCommit: reviewed,
                 state: state
             )
         }

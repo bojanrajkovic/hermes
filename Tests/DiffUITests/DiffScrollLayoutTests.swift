@@ -152,7 +152,7 @@ struct ListThatKeepsItsPlaceTests {
             id: "PR", number: 7, title: "Guide", url: URL(string: "https://github.com/acme/app/pull/7")!,
             repository: RepositoryRef(owner: "acme", name: "app"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
             headRefName: "guide", baseRefName: "main", headOID: "abc", reviewDecision: nil, additions: 3, deletions: 0,
-            changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
+            changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssues: []
         )
         let model = DiffModel(
             source: .pullRequest(pullRequest), client: GitHubClient(token: { "" }), repoCache: RepoCache(root: URL(filePath: "/nonexistent")),

@@ -181,6 +181,14 @@ let grepFixture = [
     #expect(matches[0].text.count == SourceTreeLimits.lineLength)
 }
 
+@Test func parseGrepSplitsMatchesWhenALineEndsInCRLF() {
+    let output = "a.txt\u{0}1\u{0}let total = 1\r\nb.txt\u{0}4\u{0}total += 1\n"
+    #expect(parseGrep(output) == [
+        GrepMatch(path: "a.txt", line: 1, text: "let total = 1"),
+        GrepMatch(path: "b.txt", line: 4, text: "total += 1"),
+    ])
+}
+
 @Test func sourceTreesReadAndListFiles() async throws {
     let scratch = try Scratch()
     let repo = scratch("repo")
