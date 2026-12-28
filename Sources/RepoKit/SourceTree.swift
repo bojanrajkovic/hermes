@@ -50,7 +50,7 @@ public protocol SourceTree: Sendable {
     func grep(word: String) async throws -> [GrepMatch]
 
     /// Whether the tree has only some of the repository's files, so a search of it can miss a
-    /// definition or a use. False unless a type says otherwise.
+    /// definition or a use. The default implementation returns false.
     var isPartial: Bool { get }
 }
 

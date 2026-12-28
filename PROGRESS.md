@@ -228,8 +228,8 @@ What is built and works, and what is known not to work or is unverified.
   phone or an iPad, the file list is in the pane beside the diff. The files
   and the diff are read-only. See [plans/ios.md](plans/ios.md#files-and-diff).
 - A tap on an identifier in a diff opens a sheet with its definition, and the
-  sheet lists the lines that use the name. The app searches a download of the
-  repository at the head commit. It downloads on Wi-Fi, and on cellular data
+  sheet lists the lines that use the name. The app downloads the repository at
+  the head commit and searches it. It downloads on Wi-Fi, and on cellular data
   when the user turns on "Download Repositories on Cellular". Without the
   download, a lookup searches the lines that the diff shows, and the sheet
   offers to download the repository. See
@@ -301,8 +301,8 @@ What is built and works, and what is known not to work or is unverified.
 - **Go to Definition on a device, and on cellular data.** In the simulator, a
   debug build downloaded a public repository's archive, found a definition
   outside the changed files, and listed references. The simulator's network
-  is never cellular, so the wait on cellular data and Low Data Mode has run
-  only in tests of the decision.
+  is never cellular, so only the tests of `ArchiveDownloadDecision` cover the
+  wait on cellular data and in Low Data Mode.
 - **The share extension on a device.** It was checked in the simulator. It
   opens the app in a way that Apple doesn't document.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
@@ -324,6 +324,6 @@ What is built and works, and what is known not to work or is unverified.
   references search reads at most 100 files and 500 matching lines.
 - Find references searches the head commit, so it doesn't list a use that the
   pull request deletes.
-- On iOS, a lookup without the repository's download searches only the lines
-  that the diff shows, not the whole changed files. The sheet's code isn't
+- On iOS, until the app has downloaded the repository, a lookup searches only
+  the lines that the diff shows, not the rest of each changed file. The sheet's code isn't
   tappable, so a lookup always starts from the diff.

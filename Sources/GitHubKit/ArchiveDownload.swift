@@ -16,8 +16,9 @@ extension GitHubClient {
 
 /// The iOS app's setting for downloading a repository's archive.
 public enum ArchiveSettings {
-    /// The `UserDefaults` key of a Boolean: whether the app downloads an archive over
-    /// cellular data, a personal hotspot, or a network in Low Data Mode. False when unset.
+    /// The `UserDefaults` key of a Boolean setting. When the setting is true, the app downloads an
+    /// archive over cellular data, a personal hotspot, or a network in Low Data Mode. An unset key
+    /// reads as false.
     public static let allowsCellularKey = "archive.allowsCellular"
 }
 
@@ -50,8 +51,9 @@ public enum ArchiveDownloadDecision: Equatable, Sendable {
     case download
     case wait(Reason)
 
-    /// Decides for a network. Wi-Fi and Ethernet download. Cellular data, a personal hotspot,
-    /// and Low Data Mode download only when the user's setting allows it.
+    /// Decides whether the app downloads on `network`. The app downloads on Wi-Fi and Ethernet.
+    /// On cellular data, on a personal hotspot, and in Low Data Mode, it downloads only when the
+    /// user's setting allows it.
     ///
     /// - Parameter allowsCellular: The setting stored under `ArchiveSettings.allowsCellularKey`.
     public init(network: NetworkConditions, allowsCellular: Bool) {

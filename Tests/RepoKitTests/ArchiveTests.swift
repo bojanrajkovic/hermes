@@ -18,7 +18,7 @@ private func makeArchive(at url: URL, _ entries: KeyValuePairs<String, String?>)
 
 private let repository = RepoID(owner: "Octo", name: "Demo")
 
-/// Counts the downloads of a cache whose archives are made on the spot.
+/// Counts the downloads of a cache, and makes each archive when the cache asks for it.
 private actor Downloads {
     private(set) var count = 0
 
@@ -123,7 +123,7 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     async let older = cache.ensureCommit(repo: repository, oid: "aaa")
     for await _ in started { break }
     async let newer = cache.ensureCommit(repo: repository, oid: "bbb")
-    // Time for the second call to start waiting for the first one.
+    // Gives the second call time to start waiting for the first call.
     try await Task.sleep(for: .milliseconds(100))
     release.yield()
 

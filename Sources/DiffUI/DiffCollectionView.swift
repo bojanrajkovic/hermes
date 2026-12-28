@@ -8,7 +8,7 @@ import UIKit
 /// The values that the collection view shows for one file. `FileDiffView` reads them from the
 /// models in its `body`, so SwiftUI calls `updateUIView` when a value changes.
 struct DiffCollectionContent: Equatable {
-    /// The file's path, which names its language.
+    /// The file's path, which determines the language of its code.
     var path = ""
     var rows: [DiffRow] = []
     /// How many digits a line number is padded to.
@@ -267,7 +267,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return threads
     }
 
-    /// The identifier that a code line draws at `point`, and the line's cell. Nil when no identifier is there.
+    /// Finds the identifier that a code line draws at `point`, and returns it with the line's cell
+    /// and row. Returns nil when the point isn't on an identifier.
     private func identifier(at point: CGPoint) -> (identifier: Identifier, cell: LineRowCell, row: RowID)? {
         guard let indexPath = collectionView.indexPathForItem(at: point), content.rows.indices.contains(indexPath.item),
               let cell = collectionView.cellForItem(at: indexPath) as? LineRowCell,
@@ -403,7 +404,8 @@ private final class LineRowCell: UICollectionViewCell {
         return Syntax.identifiers(in: line.text, language: Language(path: path)).lines.first ?? []
     }
 
-    /// The identifier at `point`, in the cell's coordinates, or within `tapSlop` to its left or right.
+    /// Returns the identifier at `point`, or within `tapSlop` to the left or right of the point.
+    /// The point is in the cell's coordinates.
     func identifier(at point: CGPoint) -> Identifier? {
         guard let side = sides.first, let cell = side.cell else { return nil }
         let identifiers = identifiers
@@ -415,9 +417,10 @@ private final class LineRowCell: UICollectionViewCell {
             .first
     }
 
-    /// VoiceOver's double tap lands on the badge, which shows the line's threads. On a line
-    /// without a badge it lands on the line numbers, where a tap does nothing, so that it never
-    /// looks up whichever identifier is in the middle of the line.
+    /// The point that VoiceOver's double tap taps. On a line with a badge, the point is on the
+    /// badge, so the double tap shows the line's threads. On a line without a badge, the point is
+    /// on the line numbers, where a tap does nothing. The default point is the middle of the line,
+    /// where a tap looks up whichever identifier is there.
     override var accessibilityActivationPoint: CGPoint {
         get {
             var rect = CGRect(x: 0, y: 0, width: 2, height: bounds.height)
@@ -455,7 +458,7 @@ private final class LineRowCell: UICollectionViewCell {
         for (index, side) in sides.enumerated() {
             guard let cell = side.cell, let text = texts[index] else { continue }
             if let mark {
-                // A tinted box behind the marked identifier, on each line that it wraps onto.
+                // Draws a tinted box behind the marked identifier, on each line that it wraps onto.
                 let layout = CodeLayout(text.code, width: side.codeWidth, metrics: metrics)
                 for rect in layout.rects(of: NSRange(displayRange(of: mark, in: cell.line.text))) {
                     let box = UIBezierPath(

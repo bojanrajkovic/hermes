@@ -44,8 +44,8 @@ struct CodeLayout {
         storage.addLayoutManager(manager)
     }
 
-    /// The UTF-16 offset, in the displayed text, of the character drawn at `point`. Nil when
-    /// no character is drawn there, such as past the end of the line.
+    /// Returns the UTF-16 offset, in the displayed text, of the character drawn at `point`.
+    /// Returns nil when the point isn't on a character, such as past the end of the line.
     func offset(at point: CGPoint) -> Int? {
         guard manager.numberOfGlyphs > 0 else { return nil }
         let glyph = manager.glyphIndex(for: point, in: container)
@@ -53,7 +53,8 @@ struct CodeLayout {
         return manager.characterIndexForGlyph(at: glyph)
     }
 
-    /// Where a range of the displayed text is drawn: one rect for each line that it wraps onto.
+    /// Computes the rects where a range of the displayed text is drawn: one rect for each line
+    /// that the range wraps onto.
     func rects(of range: NSRange) -> [CGRect] {
         var rects: [CGRect] = []
         let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
@@ -65,7 +66,7 @@ struct CodeLayout {
         return rects
     }
 
-    /// The identifier of `line` that is drawn at `point`. Nil when the point is on no identifier.
+    /// Finds the identifier of `line` that is drawn at `point`. Returns nil when the point isn't on an identifier.
     ///
     /// - Parameter identifiers: The line's identifiers, with ranges in the line's own text.
     func identifier(at point: CGPoint, of line: DiffLine, among identifiers: [Identifier]) -> Identifier? {

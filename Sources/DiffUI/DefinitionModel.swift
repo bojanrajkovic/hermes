@@ -29,7 +29,7 @@ final class DefinitionModel {
         let name: String
         /// The file that the lookup started from, or the file that was opened.
         let origin: String
-        /// The search that made the page. Nil for a page that opened a file.
+        /// The search that made the page. Nil for a page that was made by opening a file.
         var lookup: Lookup?
         var phase: Phase
         /// What kind of definition the `file` phase shows. Nil when the file was opened for another reason.
@@ -61,7 +61,7 @@ final class DefinitionModel {
     func goBack() { if canGoBack { index -= 1 } }
     func goForward() { if canGoForward { index += 1 } }
 
-    /// Closes the model and forgets its pages.
+    /// Closes the pane or sheet and clears its pages.
     func reset() {
         work?.cancel()
         pages = []
@@ -69,7 +69,7 @@ final class DefinitionModel {
         isOpen = false
     }
 
-    /// Runs the current page's search again, in place of the page. Call it after `tree` starts
+    /// Runs the current page's search again and replaces the page with the result. Call it after `tree` starts
     /// returning more files.
     func searchAgain() {
         guard let page = current, let lookup = page.lookup else { return }

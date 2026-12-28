@@ -23,7 +23,7 @@ public struct DirectoryTree: SourceTree, Hashable {
         let word = Array(word.utf8)
         var matches: [GrepMatch] = []
         for path in try files(skipping: SourceTreeLimits.skippedDirectories) {
-            // A file that can't be read has no matches, as for `git grep`.
+            // Skip a file that can't be read, as `git grep` does.
             guard let data = try? Data(contentsOf: directory.appending(path: path), options: .mappedIfSafe) else { continue }
             let limit = SourceTreeLimits.matches - matches.count
             matches += data.withUnsafeBytes { wordMatches(of: word, in: $0, path: path, limit: limit) }
@@ -32,14 +32,14 @@ public struct DirectoryTree: SourceTree, Hashable {
         return matches
     }
 
-    /// The paths of the regular files under the root, sorted. A symbolic link is not a regular file.
+    /// Lists the paths of the regular files under the root, sorted. A symbolic link isn't a regular file.
     ///
     /// - Parameter skipping: Names of directories to leave out, at any depth.
-    /// - Throws: `CocoaError(.fileNoSuchFile)` when the root is gone, as after the cache
-    ///   deleted the commit. A search then fails instead of finding nothing.
+    /// - Throws: `CocoaError(.fileNoSuchFile)` when the root no longer exists, such as after the
+    ///   cache deletes the commit. A search then fails instead of finding nothing.
     private func files(skipping skipped: [String]) throws -> [String] {
-        // The enumerator's URLs start with the root's real path, which differs from the root's
-        // path when a symbolic link is on the way to it, as for `/var` on iOS.
+        // The enumerator's URLs start with the root's real path. The real path differs from
+        // `directory.path` when part of that path is a symbolic link, as `/var` is on iOS.
         guard let real = realpath(directory.path, nil) else { throw CocoaError(.fileNoSuchFile) }
         defer { free(real) }
         let root = String(cString: real)
@@ -94,9 +94,9 @@ public struct MemoryTree: SourceTree, Hashable {
 }
 
 /// Finds the lines of a file that contain `word` as a whole word, as `git grep -w -F -I`
-/// does: the word starts at the start of a line or after a byte that isn't a letter, a digit,
-/// or an underscore, and it ends the same way. A binary file, which has a NUL byte in its
-/// first 8,000 bytes, has no matches.
+/// does. The bytes directly before and after a whole word aren't letters, digits, or
+/// underscores. The function returns an empty array for a binary file, which is a file with a
+/// NUL byte in its first 8,000 bytes.
 ///
 /// - Parameters:
 ///   - word: The bytes to find. Not empty.
@@ -116,7 +116,7 @@ func wordMatches(of word: [UInt8], in bytes: UnsafeRawBufferPointer, path: Strin
 
     var matches: [GrepMatch] = []
     var offset = 0
-    // The line that `counted` is on, and where the newlines have been counted up to.
+    // `line` is the number of the line at offset `counted`. The newlines before `counted` are already counted.
     var line = 1
     var counted = 0
     while matches.count < limit, offset <= count - word.count,
@@ -134,7 +134,8 @@ func wordMatches(of word: [UInt8], in bytes: UnsafeRawBufferPointer, path: Strin
             if bytes[counted] == UInt8(ascii: "\n") { line += 1 }
             counted += 1
         }
-        // A character is at most four bytes, so this decodes no more of a very long line than the match keeps.
+        // A match keeps at most `lineLength` characters, and a character is at most four bytes, so
+        // decoding `lineLength * 4` bytes of a very long line is enough.
         let kept = min(lineEnd, lineStart + SourceTreeLimits.lineLength * 4)
         let text = String(decoding: UnsafeRawBufferPointer(rebasing: bytes[lineStart..<kept]), as: UTF8.self)
         matches.append(GrepMatch(path: path, line: line, text: String(text.prefix(SourceTreeLimits.lineLength))))

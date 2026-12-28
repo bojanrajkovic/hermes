@@ -168,11 +168,12 @@ public actor GitHubClient {
         }.result
     }
 
-    /// Authenticates and sends a request, and handles what every response can carry: a rejected
-    /// token, a rate limit, and an error status.
+    /// Authenticates and sends a request, and handles a rejected token, a rate limit, or an error
+    /// status in the response.
     ///
-    /// - Parameter transfer: Sends the request. It returns its result, the response, the
-    ///   response's body when the body can hold an error message, and the body's size in bytes.
+    /// - Parameter transfer: Sends the request. It returns the transfer's result, the response,
+    ///   the body for `error(for:body:now:)` to read, and the body's size in bytes. The body can be
+    ///   empty when the status is a success.
     private func perform<Result: Sendable>(
         _ original: URLRequest, transfer: (URLRequest) async throws -> (Result, URLResponse, Data, Int)
     ) async throws -> (result: Result, response: HTTPURLResponse) {

@@ -300,7 +300,8 @@ final class DiffModel {
         #if os(macOS)
         let fetchStatus = review == nil ? "Reading the files…" : "Fetching the commit from GitHub…"
         #else
-        // The iOS app waits only when the user asked it to search the whole repository.
+        // On iOS, a lookup shows this status only while the app downloads the archive, after the
+        // user asks to search the whole repository.
         let fetchStatus = "Downloading the repository…"
         #endif
         definitions = DefinitionModel(fetchStatus: fetchStatus)

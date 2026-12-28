@@ -32,7 +32,8 @@ private let sample = """
 
     """
 
-/// Files to write under a scratch directory, as an unpacked archive has them.
+/// Writes `files` under a scratch directory, as an unpacked archive has them, and returns a
+/// tree over the directory.
 private func directoryTree(_ files: [String: String]) throws -> (tree: DirectoryTree, root: URL) {
     let root = FileManager.default.temporaryDirectory.appending(path: "hermes-navigation-\(UUID().uuidString)")
     for (path, text) in files {
@@ -112,7 +113,7 @@ struct DefinitionModelTests {
         return try #require(model.current)
     }
 
-    @Test func aSearchOfThePartialTreeIsMarkedAndRunsAgainOverTheWholeTree() async throws {
+    @Test func aSearchOfAPartialTreeIsMarkedPartialAndRunsAgainOverTheWholeTree() async throws {
         let diffLines = MemoryTree(files: ["Sources/Cart.swift": "\n    func total() -> Int { price(of: item) }"], isPartial: true)
         var whole = diffLines
         whole.files["Sources/Price.swift"] = "func price(of item: Item) -> Int { item.cents }"
@@ -142,7 +143,7 @@ struct DefinitionModelTests {
         #expect(!model.isOpen)
     }
 
-    @Test func referencesOfAPartialTreeAreMarked() async throws {
+    @Test func referencesOfAPartialTreeAreMarkedPartial() async throws {
         let model = DefinitionModel(fetchStatus: "")
         model.tree = { MemoryTree(files: ["a.swift": "total()"], isPartial: true) }
 
@@ -155,8 +156,8 @@ struct DefinitionModelTests {
     }
 }
 
-/// Which identifier of a code line a point is on, with the layout that the Mac's table cell
-/// and the iOS collection view cell both use.
+/// Tests that `CodeLayout` finds the identifier at a point on a code line. The Mac's table
+/// cell and the iOS collection view cell both use `CodeLayout`.
 @MainActor
 struct CodeLayoutTests {
     private let metrics = DiffMetrics()
@@ -177,7 +178,7 @@ struct CodeLayoutTests {
         CodeLayout(LineRowPainter.codeString(LineStyler.plain(line), metrics: metrics), width: width, metrics: metrics)
     }
 
-    /// The middle of the character at a UTF-16 offset of the displayed text, on a visual line.
+    /// Returns the middle of the character at a UTF-16 offset of the displayed text, on a visual line.
     private func point(column: Int, visualLine: Int = 0) -> CGPoint {
         CGPoint(x: (CGFloat(column) + 0.5) * metrics.characterWidth, y: (CGFloat(visualLine) + 0.5) * metrics.lineHeight)
     }
@@ -196,7 +197,7 @@ struct CodeLayoutTests {
 
     @Test func aPointOffEveryIdentifierFindsNone() {
         let displayed = displayedText(line.text) as NSString
-        // The indentation, a keyword, punctuation, past the end of the line, and under the line.
+        // The points are in the indentation, on a keyword, on punctuation, past the end of the line, and under the line.
         #expect(name(at: point(column: 2)) == nil)
         #expect(name(at: point(column: displayed.range(of: "return").location + 1)) == nil)
         #expect(name(at: point(column: displayed.range(of: "{").location)) == nil)

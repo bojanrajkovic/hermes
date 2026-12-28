@@ -27,11 +27,11 @@ public actor ArchiveCache {
 
     private let root: URL
     private let download: @Sendable (RepoID, String) async throws -> URL
-    /// The commit that each repository is downloading and unpacking.
+    /// The commit that the cache is downloading and unpacking for each repository, by the repository's key.
     private var running: [String: (oid: String, task: Task<DirectoryTree, any Error>)] = [:]
 
     /// - Parameters:
-    ///   - root: The directory that holds the unpacked commits. The cache creates it on first use.
+    ///   - root: The directory that contains the unpacked commits. The cache creates it on first use.
     ///   - download: Downloads a repository's zip archive at a commit and returns the file's
     ///     URL. The cache deletes the file after unpacking it.
     public init(root: URL = ArchiveCache.defaultRoot, download: @escaping @Sendable (RepoID, String) async throws -> URL) {
@@ -39,14 +39,15 @@ public actor ArchiveCache {
         self.download = download
     }
 
-    /// The files of a commit that is already unpacked. Nil when the cache doesn't have the commit.
+    /// Returns the files of a commit that the cache has already unpacked, or nil when the cache
+    /// doesn't have the commit.
     public nonisolated func tree(repo: RepoID, oid: String) -> DirectoryTree? {
         let directory = directory(repo: repo, oid: oid)
         return FileManager.default.fileExists(atPath: directory.path) ? DirectoryTree(directory: directory) : nil
     }
 
-    /// Makes a commit's files readable, downloading and unpacking its archive unless the cache
-    /// has it. Concurrent calls for one commit share one download. The download continues when
+    /// Returns a commit's files. It downloads and unpacks the commit's archive first, unless the
+    /// cache already has the commit. Concurrent calls for one commit share one download. The download continues when
     /// the caller's task is cancelled, so the next call finds the commit.
     ///
     /// - Throws: The download's error, `ArchiveError.unsafeEntry` for an archive with an entry
@@ -55,10 +56,11 @@ public actor ArchiveCache {
         if let tree = tree(repo: repo, oid: oid) { return tree }
         if let current = running[repo.key] {
             if current.oid == oid { return try await current.task.value }
-            // Unpacking a commit deletes the repository's other commits, so wait for it to finish.
+            // Unpacking a commit deletes the repository's other commits, so wait for the running unpack to finish.
             _ = try? await current.task.value
-            // This call can resume before the one that started the task and removes it. Waiting for
-            // a finished task doesn't suspend, so without this the call would never let that one run.
+            // This call can resume before the call that started the task has removed it from `running`.
+            // Awaiting a finished task doesn't suspend, so without this removal the recursive call below
+            // would never suspend, and the other call would never run.
             if running[repo.key]?.task == current.task { running[repo.key] = nil }
             return try await ensureCommit(repo: repo, oid: oid)
         }
@@ -106,17 +108,17 @@ public actor ArchiveCache {
     }
 }
 
-/// Where the file of an archive entry goes, as a path relative to the directory that the
-/// archive unpacks into.
+/// Maps an archive entry's path to the path that its file unpacks to, relative to the directory
+/// that the archive unpacks into.
 ///
 /// GitHub puts every file of an archive under one top directory, named after the repository
 /// and the commit. The result leaves that directory out, so `owner-name-abc123/Sources/a.swift`
 /// unpacks to `Sources/a.swift`.
 ///
-/// - Parameter path: The entry's path as the archive states it.
-/// - Returns: Nil for an entry that isn't under the top directory, which GitHub doesn't write.
+/// - Parameter path: The entry's path as the archive stores it.
+/// - Returns: Nil for an entry that isn't under the top directory.
 /// - Throws: `ArchiveError.unsafeEntry` for an absolute path and for a path with a `..`
-///   component. Either could name a file outside the directory.
+///   component. Either could point to a file outside the directory.
 func archiveEntryDestination(_ path: String) throws -> String? {
     let parts = path.split(separator: "/", omittingEmptySubsequences: false)
     guard !path.hasPrefix("/"), !parts.contains(".."), !path.contains("\0") else { throw ArchiveError.unsafeEntry(path) }

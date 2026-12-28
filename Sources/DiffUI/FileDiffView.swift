@@ -62,7 +62,7 @@ public struct FileDiffView: View {
         // The rows scroll under the navigation bar and the tab bar. UIKit insets the collection view's content for both bars.
         .ignoresSafeArea(.container, edges: .vertical)
         // Each file has its own collection view, which starts at the file's last scroll position.
-        // "Show in Diff" makes a new one too, which starts at the row that it shows.
+        // "Show in Diff" also makes a new collection view, which starts at the row that the button shows.
         .id("\(files.revealCount) \(file.id)")
         .navigationTitle(path.name)
         .navigationSubtitle(path.directory.map { "\($0) · \(summary)" } ?? summary)

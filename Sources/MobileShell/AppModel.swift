@@ -36,7 +36,7 @@ final class AppModel {
     func userChanged() {
         guard accounts.currentLogin != user?.login else { return }
         // The cache contains the previous user's lists, so delete it when that user signs out or the app shows another user.
-        // The repository archives go too, because they hold the code of repositories that the previous user can read.
+        // Delete the repository archives too, because they contain code from repositories that the previous user can read.
         if user != nil, !Demo.isOn {
             try? FileManager.default.removeItem(at: StoreSnapshot.url)
             try? FileManager.default.removeItem(at: ArchiveCache.defaultRoot)

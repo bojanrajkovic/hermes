@@ -5,14 +5,16 @@ import SwiftUI
 
 /// The sheet over the diff that shows where a tapped identifier is defined: its name, its
 /// kind and place, and the code around the defining line. Its buttons list the lines that
-/// use the name and show the definition in the diff. A name with several definitions shows
-/// a list to pick from.
+/// use the name and show the definition in the diff. For a name with several definitions, the
+/// sheet shows a list to pick from.
 ///
 /// Until the app has the repository's archive, a search covers only the lines that the diff
-/// shows. The sheet then says so and offers to download the repository and search again.
+/// shows. The sheet then shows a note that the search covered only the diff's lines, and
+/// offers to download the repository and search again.
 public struct DefinitionSheet: View {
     private let files: ChangedFiles
-    /// The code font follows the system's text size, so a change of the size draws the code again.
+    /// The code font follows the system's text size. Reading the size here makes SwiftUI draw the
+    /// code again when the size changes.
     @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(files: ChangedFiles) {
@@ -32,7 +34,7 @@ public struct DefinitionSheet: View {
                 }
                 content(page, definitions)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // A list of uses has nothing for the buttons to act on: its rows open the lines.
+                // The buttons act on one definition, so a list of uses hides them. Its rows open the lines.
                 if case .references = page.phase {
                 } else {
                     Divider()
@@ -77,7 +79,7 @@ public struct DefinitionSheet: View {
                 .buttonBorderShape(.circle)
         }
         .padding(.horizontal)
-        // Room above for the drag indicator.
+        // Leaves room above for the drag indicator.
         .padding(.top, Theme.detailInset)
         .padding(.bottom, Theme.cardPadding)
     }
@@ -137,7 +139,7 @@ public struct DefinitionSheet: View {
             } label: {
                 Text("Show in Diff").frame(maxWidth: .infinity)
             }
-            // Only a line that the diff has can be shown in it.
+            // "Show in Diff" needs a line that the diff shows.
             .disabled(row == nil)
         }
         .buttonStyle(.bordered)
@@ -180,7 +182,7 @@ private struct PartialSearchNote: View {
     }
 }
 
-/// A row of a list of definitions or uses: where the line is, over the line's code.
+/// A row in a list of definitions or uses. It shows the line's location above the line's code.
 private struct LocationRow: View {
     let title: String
     let lineText: String
@@ -212,7 +214,7 @@ private struct ReferenceList: View {
     @Environment(\.diffMetrics) private var metrics
 
     var body: some View {
-        // Each file's lines are adjacent in `locations`, so a location only joins the last group or starts one.
+        // Each file's lines are adjacent in `locations`, so each location either joins the last group or starts a new group.
         let files = locations.reduce(into: [(path: String, lines: [ReferenceLocation])]()) { files, location in
             if files.last?.path == location.path { files[files.count - 1].lines.append(location) }
             else { files.append((location.path, [location])) }
@@ -272,7 +274,8 @@ private struct CodeSnippet: View {
     private static let linesAfter = 60
 
     var body: some View {
-        // The file can be shorter than the list that named the line expected, when a new head commit arrived between them.
+        // A new head commit can arrive after the search that found this line, so the file can have
+        // fewer lines than the search saw.
         let end = min(line + Self.linesAfter + 1, file.lines.count)
         let shown = file.lines[min(max(line - Self.linesBefore, 0), end)..<end]
         let digits = String((shown.last?.id ?? 0) + 1).count

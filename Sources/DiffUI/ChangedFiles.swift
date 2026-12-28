@@ -39,10 +39,10 @@ func nameAndDirectory(of path: String) -> (name: String, directory: String?) {
     return (String(path[path.index(after: slash)...]), String(path[..<slash]))
 }
 
-/// The lines that a diff shows of each changed file's new version, as a tree that Go to
-/// Definition can search before the app has the repository's files. Each line is at its own
-/// line number, and the lines that the diff leaves out are empty. A deleted file and a
-/// binary file have no lines.
+/// Builds a tree from the lines of each changed file's new version that a diff shows. Go to
+/// Definition can search the tree before the app has the repository's files. Each line is at
+/// its own line number, and the lines that the diff leaves out are empty. The tree omits
+/// deleted files and binary files.
 func shownLinesTree(of files: [FileDiff]) -> MemoryTree {
     var texts: [String: String] = [:]
     for file in files {
@@ -69,14 +69,14 @@ struct SymbolMark: Equatable {
 #if os(iOS)
 private let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "archive")
 
-/// Whether the app has the repository's files at a pull request's head commit, which Go to
-/// Definition searches.
+/// Whether the app has the files that Go to Definition searches, which are the repository's
+/// files at a pull request's head commit.
 public enum ArchiveStatus: Equatable, Sendable {
-    /// The app hasn't started the download, because of the network.
+    /// The app is waiting for a network that allows the download.
     case waiting(ArchiveDownloadDecision.Reason)
     case downloading
     case ready
-    /// The download or the unpacking failed, with the reason.
+    /// The download or the unpacking failed. The string is the error's message.
     case failed(String)
 }
 
@@ -98,8 +98,9 @@ public final class ChangedFiles {
     /// Diff text to show in place of a load from GitHub. The app's demo mode sets it before
     /// `run()`, because GitHub rejects the demo users' tokens.
     @ObservationIgnored public var inventedDiff: String?
-    /// Files that stand in for the repository's archive, by path, with `inventedDiff`. When
-    /// it's nil, the invented diff behaves as on cellular data: no archive, and no download.
+    /// Files that stand in for the repository's archive, by path. `inventedDiff` must be set
+    /// too. When this is nil, a lookup searches only the invented diff's lines, as it does on
+    /// cellular data.
     @ObservationIgnored public var inventedFiles: [String: String]?
     /// An identifier of the open file's diff to look up once the invented diff shows, and
     /// whether to list its references instead of its definition.
@@ -120,7 +121,7 @@ public final class ChangedFiles {
     @ObservationIgnored private let archives: ArchiveCache
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let repository: RepoID
-    /// The pull request's head commit, which the archive is of.
+    /// The pull request's head commit. The archive has this commit's files.
     @ObservationIgnored private var head: String
     @ObservationIgnored private var network: NetworkConditions?
     /// Whether the user asked to search the whole repository. A search then waits for the download.
@@ -132,7 +133,7 @@ public final class ChangedFiles {
     ///   - lastVisit: When the user last opened this pull request's files. A comment that
     ///     somebody else added later is marked as new. Nil on a first visit.
     ///   - archives: The app's cache of unpacked repository archives.
-    ///   - defaults: Holds the setting that allows a download over cellular data.
+    ///   - defaults: Stores the setting that allows a download over cellular data.
     public init(
         pullRequest: PullRequest, store: GitHubStore, lastVisit: Date?, archives: ArchiveCache, defaults: UserDefaults = .standard
     ) {
@@ -151,8 +152,8 @@ public final class ChangedFiles {
         }
     }
 
-    /// Loads the diff, then reloads it when the pull request's head commit changes. Beside
-    /// that, it downloads the archive of each head commit when the network allows it. It runs
+    /// Loads the diff, then reloads it when the pull request's head commit changes. At the
+    /// same time, it downloads the archive of each head commit when the network allows it. It runs
     /// until its task is cancelled.
     public func run() async {
         #if DEBUG
@@ -162,7 +163,7 @@ public final class ChangedFiles {
             if let inventedLookup, let file = selectedFile,
                let index = file.rows.firstIndex(where: { $0.cells.first?.line.text.contains(inventedLookup.name) == true }) {
                 mark = mark(of: inventedLookup.name, on: file.rows[index], in: file)
-                // The marked line shows above the sheet, as after a tap.
+                // The marked line shows above the sheet, as it does after a tap.
                 topRows[file.id] = file.rows[max(index - 3, 0)].id
                 revealCount += 1
                 model.definitions.lookUp(inventedLookup.references ? .references : .definition, name: inventedLookup.name, from: file.diff.path)
@@ -196,12 +197,13 @@ public final class ChangedFiles {
 
     // MARK: Go to Definition
 
-    /// Whether the definition sheet shows. Setting it to false closes the sheet, forgets its
+    /// Whether the definition sheet shows. Setting it to false closes the sheet, clears its
     /// pages, and removes the diff's mark.
     public var showsDefinition: Bool {
         get { model.definitions.isOpen }
         set {
-            // "Show in Diff" has already closed the sheet when the sheet reports that it is gone.
+            // After "Show in Diff", SwiftUI sets this to false when it dismisses the sheet. The
+            // model is already closed by then, and the mark stays.
             guard !newValue, model.definitions.isOpen else { return }
             model.definitions.reset()
             mark = nil
@@ -226,7 +228,7 @@ public final class ChangedFiles {
     /// `name` marked on it.
     func showInDiff(_ row: RowID, name: String) {
         guard let file = model.files.first(where: { $0.id == row.file }) else { return }
-        // A large file's rows are held back until the user asks for them, and this asks for them.
+        // The app holds back a large file's rows until the user asks for them. Load them now.
         if !file.rows.contains(where: { $0.id == row }) { model.showLargeDiff(file) }
         guard let index = file.rows.firstIndex(where: { $0.id == row }) else { return }
         topRows[file.id] = file.rows[max(index - 3, 0)].id
@@ -236,9 +238,9 @@ public final class ChangedFiles {
         model.definitions.reset()
     }
 
-    /// The mark for `name` on a row of `file`: the first identifier with that name, or else
-    /// the first place where the line's text has the name, because parsing a line on its own
-    /// can miss an identifier.
+    /// Returns the mark for `name` on a row of `file`. It marks the first identifier with that
+    /// name. Parsing a line on its own can miss an identifier, so the fallback is the first
+    /// occurrence of the name in the line's text.
     private func mark(of name: String, on row: DiffRow, in file: FileModel) -> SymbolMark? {
         guard let text = row.cells.first?.line.text else { return nil }
         let identifiers = Syntax.identifiers(in: text, language: Language(path: file.diff.path)).lines.first ?? []
@@ -247,16 +249,16 @@ public final class ChangedFiles {
         return range.location == NSNotFound ? nil : SymbolMark(row: row.id, range: range.location..<NSMaxRange(range))
     }
 
-    /// The files that a lookup searches: the repository's archive when the app has it, and
-    /// otherwise the lines that the diff shows. While the user's request for the whole
-    /// repository is running, a lookup waits for the archive.
+    /// Chooses the tree that a lookup searches: the repository's archive when the app has it,
+    /// and otherwise the lines that the diff shows. While a download that the user asked for is
+    /// running, a lookup waits for the archive.
     private func searchTree() async throws -> any SourceTree {
         let shown = shownLinesTree(of: model.files.map(\.diff))
         #if DEBUG
         if let inventedFiles { return MemoryTree(files: shown.files.merging(inventedFiles) { _, invented in invented }) }
         #endif
         if wantsWholeRepository {
-            // One request covers one download. After a failure, and after a new head commit on
+            // One request starts one download. After a failure, and after a new head commit on
             // cellular data, a lookup searches the diff's lines and offers the download again.
             defer { wantsWholeRepository = false }
             return try await wholeRepository()
@@ -276,7 +278,7 @@ public final class ChangedFiles {
         for await head in Observations({ @MainActor in store.revisions[key]?.value.headOID }) {
             guard let head, head != self.head else { continue }
             self.head = head
-            // A download that is running is of the last head commit.
+            // A running download is for the previous head commit.
             archive = .waiting(.offline)
             downloadIfAllowed()
         }
@@ -306,7 +308,8 @@ public final class ChangedFiles {
         }
     }
 
-    /// The repository's files at the head commit, downloaded and unpacked unless the cache has them.
+    /// Returns the repository's files at the head commit. It downloads and unpacks them first
+    /// unless the cache has them.
     private func wholeRepository() async throws -> DirectoryTree {
         let head = head
         if let tree = archives.tree(repo: repository, oid: head) {

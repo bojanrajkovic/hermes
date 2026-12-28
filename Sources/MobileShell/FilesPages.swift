@@ -59,7 +59,8 @@ struct FileDiffPage: View {
 
     var body: some View {
         FileDiffView(files: files) {
-            // The diff stays usable above the definition sheet, and a page shows one sheet at a time.
+            // The user can tap a line while the definition sheet is open, and a page shows one sheet
+            // at a time, so close the definition sheet first.
             files.showsDefinition = false
             shownThreads = LineThreads(id: $0.map(\.id))
         }
