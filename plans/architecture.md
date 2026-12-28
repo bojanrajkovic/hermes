@@ -37,8 +37,8 @@ graph TD
     StateKit --> GitHubKit
 ```
 
-The `Hermes` target also imports `GitHubKit` and `RepoKit` directly. Those
-edges are left out of the diagram.
+The `Hermes` and `HermesUI` targets also import `GitHubKit` directly, and
+`Hermes` imports `RepoKit`. Those edges are left out of the diagram.
 
 | Target       | Owns |
 |--------------|------|
@@ -49,13 +49,13 @@ edges are left out of the diagram.
 | `SyntaxKit`  | Tree-sitter: language detection, highlighting, finding definitions in a source file. Pure. |
 | `TreeSitterScanners` | C sources of four grammar scanners that their packages do not compile as dependencies. See [PROBLEMS.md](../PROBLEMS.md). |
 | `MarkdownUI` | GitHub-flavored Markdown in a `WKWebView`, including Mermaid, and a rendered ("rich") diff of two Markdown versions. Clicking an image opens it in a lightbox window. |
-| `HermesUI`   | `Theme` (type scale and metrics), small shared views, and the `.showing` modifier that tells the store what a view shows. |
+| `HermesUI`   | `Theme` (type scale and metrics), small shared views, the pull request and stack rows that both apps list, and the `.showing` modifier that tells the store what a view shows. |
 | `DiffUI`     | The diff viewer: file list, unified and split layouts, review comments, definition lookup. |
 | `ChecksUI`   | CI check lists and the log viewer. |
 | `SessionsUI` | The embedded terminal and Claude Code session launching. |
 | `Hermes`     | Window, navigation, account picker, PR and issue lists, command palette, settings. |
 | `AccountsUI` | The iOS app's sign-in screens and account menu, and the model of who is signed in. |
-| `MobileShell` | The iOS app's window. It is the place features meet on iOS. |
+| `MobileShell` | The iOS app's window, tabs, and pull request lists. It is the place features meet on iOS. |
 
 A `*UI` target never imports another feature's `*UI` target, except
 `MarkdownUI` and `HermesUI`. The app target is the only place features meet.

@@ -204,8 +204,13 @@ What is built and works, and what is known not to work or is unverified.
   between users, adds a user, and signs the current user out.
 - The app refreshes a user's access token before it expires, and signs the
   user out when GitHub rejects the refresh token.
-- After sign-in the app shows a placeholder. The Inbox, lists, and pull
-  request screens aren't built yet.
+- After sign-in the app shows three tabs. The Inbox lists the user's open pull
+  requests under the Mac's Inbox filters, and Needs You is selected at launch.
+  The Repositories tab lists the repositories that have open pull requests,
+  then a repository's pull requests. Search is a placeholder.
+- A tap on a pull request opens a placeholder with its title and number. On
+  an unfolded phone or an iPad, the lists sit in a pane beside it.
+- The lists poll GitHub while on screen and reload on a pull.
 
 ## Known limits
 
@@ -216,6 +221,9 @@ What is built and works, and what is known not to work or is unverified.
 - **Go to definition and find references are pointer-only.** A click,
   ⌘-click, or right-click on an identifier starts the lookup. There is no
   keyboard command for either.
+- **The iOS app lists only the user's own account.** Pull requests in an
+  organization's repositories don't show, because the app has no way to pick
+  an organization.
 
 **Unverified**
 
@@ -244,6 +252,11 @@ What is built and works, and what is known not to work or is unverified.
   against GitHub. The tests run against a stub of GitHub. GitHub's
   documentation says that a device-flow token refreshes without a client
   secret, and the first real refresh will test that claim.
+- **The iOS lists against GitHub.** The lists were checked with invented pull
+  requests. Nobody has signed in, so the app has never loaded a list from
+  GitHub or polled for changes.
+- **Taps in the iOS lists.** The screens were checked from screenshots.
+  Nobody has tapped a filter chip, a repository, or a pull request.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
   the device from the command line. The screens were checked on its folded
   display and on an iPad.

@@ -1,7 +1,8 @@
 # iOS
 
 Hermes for iPhone and iPad shares this package with the Mac app. The app signs
-in to GitHub and shows who is signed in. It doesn't show pull requests yet.
+in to GitHub and lists the signed-in user's open pull requests. It doesn't
+open a pull request yet.
 
 ## What builds for iOS
 
@@ -14,6 +15,8 @@ sessions, the terminal, and the Mac app's windows exist only on the Mac.
 graph TD
     subgraph shared["HermesShared: macOS and iOS"]
         MobileShell --> AccountsUI
+        MobileShell --> HermesUI
+        MobileShell --> StateKit
         AccountsUI --> HermesUI
         AccountsUI --> GitHubKit
         DiffUI --> DiffKit
@@ -95,7 +98,8 @@ The iOS app has two parts. Almost all of it is package code:
   the tests don't cover it.
 
 Each feature's views and model go in a `*UI` target, as on the Mac.
-`AccountsUI` is the first one made for iOS.
+`AccountsUI` is the first one made for iOS. The tabs and lists are in
+`MobileShell`, as the Mac's lists are in `Hermes`. See [Lists](#lists).
 
 An iOS app needs an Xcode project.
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) writes
@@ -151,8 +155,10 @@ with `SIMCTL_CHILD_`.
 
 | Variable | Effect |
 |----------|--------|
-| `HERMES_DEMO=1` | Signs in two invented users, kept in memory. Their tokens aren't real. |
+| `HERMES_DEMO=1` | Signs in two invented users, kept in memory, and fills the lists with invented pull requests. The users' tokens aren't real, so the app doesn't load from GitHub. |
 | `HERMES_SCREEN=sign-in` | Starts a sign-in at launch, so the screen shows a code from GitHub. |
+| `HERMES_SCREEN=repositories` | Starts on the Repositories tab. |
+| `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
 
 ### Versions
 
@@ -300,8 +306,8 @@ creates that user's `GitHubClient`.
   the code and opens GitHub, and the time when the code expires. When the
   sign-in fails, the sheet shows the reason and a Try Again button. The Cancel
   button cancels the sign-in.
-- **Somebody is signed in.** An avatar button in the navigation bar opens the
-  account menu. The menu switches between users, adds a user, and signs the
+- **Somebody is signed in.** An avatar button in the Inbox's navigation bar
+  opens the account menu. The menu switches between users, adds a user, and signs the
   current user out. After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
@@ -316,3 +322,67 @@ signed-out screen before a request fails.
 To watch sign-ins and refreshes, run
 `log stream --predicate 'subsystem == "com.coderinserepeat.hermes" AND category == "sign-in"'`.
 The log never contains a token.
+
+## Lists
+
+After sign-in, `RootView` shows `MainView`, which has three tabs:
+
+| Tab | What it shows |
+|-----|---------------|
+| Inbox | The user's open pull requests under one Inbox filter. A row of chips picks the filter and shows each filter's count. Needs You, the attention list, is selected at launch. |
+| Repositories | The repositories that have an open pull request. A repository opens to its pull requests. |
+| Search | A placeholder. |
+
+The lists show the signed-in user's own account: open pull requests in
+repositories that the user owns. The app has no way to pick an organization.
+
+`MainView` creates a `GitHubStore` for the signed-in user. The lists read the
+store and keep no copy, as on the Mac. `RootView` makes a new `MainView`, and
+so a new store, when the current user changes. The store isn't cached between
+launches.
+
+The lists come from the code that builds the Mac's lists:
+
+- `InboxFilter.list` in `StateKit` returns a filter's rows, grouped into
+  stacks, with each row's attention reason.
+- `repositorySections` in `StateKit` returns the repositories and each one's
+  pull requests.
+- `PullRequestRow` and `StackRow` in `HermesUI` draw the rows. On iOS a title
+  wraps to two lines and the attention reason's capsule has the reason's color.
+
+The iOS lists differ from the Mac's in three ways. They hide Renovate's and
+Dependabot's pull requests outside the Bots filter, and the app has no setting
+to show them. They don't read the Mac's list of ignored repositories, which
+the Mac keeps in its own settings. A stack doesn't collapse.
+
+### Keeping the lists fresh
+
+The store polls GitHub while the tabs are on screen, because `MainView` applies
+`.showing(.account(login), in: store)`. A pull on a list reloads the
+account, and so does the Try Again button that shows when the first load fails. When
+the app comes to the front, the store reloads the account if its lists are
+stale. A failed refresh shows as a row above the pull requests that loaded
+before.
+
+### Opening a pull request
+
+A tap on a row opens the pull request. `MainView` stores the open pull request
+of each tab, and the screen's width decides where it shows:
+
+```mermaid
+graph LR
+    subgraph narrow["Compact width: folded phone"]
+        L1[Tab's list] -->|push| P1[Pull request]
+    end
+    subgraph wide["Regular width: unfolded phone, iPad"]
+        L2["Tabs in a 320 pt pane"] --- P2["Pull request fills the rest"]
+    end
+```
+
+- **Compact width.** The tab's navigation stack pushes the pull request.
+- **Regular width.** The tabs sit in a pane `Theme.listPaneWidth` wide, with
+  the tab bar under the list, and the open pull request fills the rest of the
+  screen. The open pull request's row is highlighted. The pane's rows leave
+  out the line counts.
+
+The pull request page is a placeholder that shows the title and number.
