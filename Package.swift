@@ -111,7 +111,7 @@ let package = Package(
         // The iPhone and iPad app's shell. It wires the features together, as `Hermes` does on the Mac.
         .target(
             name: "MobileShell",
-            dependencies: ["AccountsUI", "ChecksUI", "MarkdownUI", "HermesUI", "StateKit", "GitHubKit"],
+            dependencies: ["AccountsUI", "ChecksUI", "DiffUI", "MarkdownUI", "HermesUI", "StateKit", "GitHubKit"],
             swiftSettings: swift6
         ),
 

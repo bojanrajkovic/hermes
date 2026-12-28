@@ -5,9 +5,10 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The pages that a row of the pull request page opens.
+/// The pages that a row of the pull request page pushes. The Files changed row opens the
+/// changed files instead, through the `tabFiles` environment value.
 enum PullRequestRoute: Hashable {
-    case files, checks, stack
+    case checks, stack
 }
 
 /// A pull request's overview: its title and badges, the rows that open its files, checks, and
@@ -18,7 +19,9 @@ struct PullRequestPage: View {
     /// The page that a row pushed.
     @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : nil
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.isListPane) private var isListPane
     @Environment(\.isDemo) private var isDemo
+    @Environment(\.tabFiles) private var files
 
     /// True in the pane beside the lists, where the title row has room for the Open on GitHub button.
     private var isDetailPane: Bool { sizeClass == .regular }
@@ -30,11 +33,12 @@ struct PullRequestPage: View {
         }
         .showing(.pullRequest(key), in: store)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: areFilesPushed) {
+            if let shown = files?.shown { FilesChangedPage(files: shown, store: store) }
+        }
         .navigationDestination(item: $pushed) { route in
             if let pullRequest = store.pullRequest(key) {
                 switch route {
-                case .files:
-                    FilesChangedPage(pullRequest: pullRequest, store: store)
                 case .checks:
                     ChecksList(
                         repository: key.repository, commitOID: pullRequest.headOID,
@@ -44,6 +48,19 @@ struct PullRequestPage: View {
                     StackPage(pullRequest: pullRequest, store: store)
                 }
             }
+        }
+    }
+
+    /// Whether this page pushes the changed files. A narrow screen's page does. On a wide
+    /// screen, the list pane pushes them, and the diff replaces this page.
+    private var areFilesPushed: Binding<Bool> {
+        // On a narrow screen, this page is in the tab's stack. When the screen becomes wide, the
+        // tab becomes the list pane and pops this page, which must not close the files.
+        let pushesFiles = !isDetailPane && !isListPane
+        return Binding {
+            pushesFiles && files?.shown != nil
+        } set: { isPushed in
+            if !isPushed, pushesFiles { files?.close() }
         }
     }
 
@@ -105,7 +122,7 @@ struct PullRequestPage: View {
 
     private func rows(_ pullRequest: PullRequest) -> some View {
         VStack(spacing: 0) {
-            row("Files changed", opens: .files) {
+            row("Files changed", action: { files?.show(pullRequest) }) {
                 let counts = DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions)
                 // A row that can't fit the viewed count shows only the additions and deletions.
                 ViewThatFits(in: .horizontal) {
@@ -119,7 +136,7 @@ struct PullRequestPage: View {
                 }
             }
             Divider().padding(.leading, Theme.cardPadding)
-            row("Checks", opens: .checks) {
+            row("Checks", action: { pushed = .checks }) {
                 ChecksCount(
                     repository: key.repository, commitOID: pullRequest.headOID,
                     requiredChecks: store.requiredChecks(of: pullRequest), store: store
@@ -127,7 +144,7 @@ struct PullRequestPage: View {
             }
             if let stack = pullRequest.stack {
                 Divider().padding(.leading, Theme.cardPadding)
-                row("Stack \(stack.position) of \(stack.size)", opens: .stack) {
+                row("Stack \(stack.position) of \(stack.size)", action: { pushed = .stack }) {
                     Text(verbatim: "→ \(stack.baseRefName)").truncationMode(.middle)
                 }
             }
@@ -136,11 +153,9 @@ struct PullRequestPage: View {
     }
 
     private func row(
-        _ title: String, opens route: PullRequestRoute, @ViewBuilder summary: () -> some View
+        _ title: String, action: @escaping () -> Void, @ViewBuilder summary: () -> some View
     ) -> some View {
-        Button {
-            pushed = route
-        } label: {
+        Button(action: action) {
             HStack(spacing: Theme.rowGlyphSpacing) {
                 // The title always shows in full, so in a narrow row the summary truncates or shows fewer values.
                 Text(title).font(Theme.Fonts.rowTitle).fixedSize()
@@ -179,18 +194,6 @@ private struct OpenOnGitHub: View {
         // pull request link in the app.
         Button("Open on GitHub", systemImage: "arrow.up.forward.square") { UIApplication.shared.open(url) }
             .labelStyle(.iconOnly)
-    }
-}
-
-/// The page that the Files changed row opens. It will list the pull request's changed files.
-struct FilesChangedPage: View {
-    let pullRequest: PullRequest
-    let store: GitHubStore
-
-    var body: some View {
-        ContentUnavailableView(
-            "Files Changed", systemImage: "doc.on.doc", description: Text("This build can't show a diff yet.")
-        )
     }
 }
 

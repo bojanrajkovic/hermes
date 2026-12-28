@@ -1,5 +1,6 @@
 #if os(iOS)
 import AccountsUI
+import DiffUI
 import Foundation
 import GitHubKit
 import os
@@ -78,13 +79,22 @@ final class UserModel {
             open = [:]
         }
     }
-    /// The pull request that each tab has open.
-    var open: [AppTab: ItemKey] = [:]
+    /// The pull request that each tab has open. When a tab opens another pull request or closes
+    /// its pull request, the tab's changed files close too.
+    var open: [AppTab: ItemKey] = [:] {
+        didSet {
+            for (tab, shown) in files where open[tab] != shown.pullRequest { files[tab] = nil }
+        }
+    }
+    /// The changed files that each tab shows, for the pull request that the tab has open.
+    var files: [AppTab: ChangedFiles] = [:]
 
     private let client: GitHubClient
     private let defaults: UserDefaults
     @ObservationIgnored private var isLoadingOwners = false
     private var ownerKey: String { "selectedOwner.\(login)" }
+    /// The key of a dictionary from a pull request's ID to when the user last opened its files.
+    private var visitsKey: String { "filesVisits.\(login)" }
 
     /// The owners the user can pick: the user, then their organizations. Empty until the
     /// user's profile loads.
@@ -107,10 +117,33 @@ final class UserModel {
 
         #if DEBUG
         if Demo.isOn { Demo.fill(github, viewer: login) }
-        if ["pull-request", "timeline", "checks"].contains(Demo.screen) {
+        if ["pull-request", "timeline", "checks"].contains(Demo.screen) || Demo.showsFiles {
             open[.inbox] = github.lists(of: owner).openPullRequests.first
         }
+        if Demo.showsFiles, let pullRequest = open[.inbox].flatMap({ github.pullRequest($0) }) {
+            showFiles(of: pullRequest, in: .inbox)
+            if Demo.screen != "files" { files[.inbox]?.selection = Demo.file }
+        }
         #endif
+    }
+
+    /// Opens the changed files of `pullRequest` in `tab`, and saves the time as the user's last
+    /// visit. The files mark a comment as new when somebody else added it after the previous visit.
+    func showFiles(of pullRequest: PullRequest, in tab: AppTab) {
+        var visits = defaults.dictionary(forKey: visitsKey) as? [String: Date] ?? [:]
+        var lastVisit = visits[pullRequest.id]
+        #if DEBUG
+        // The invented visit is between the two comments of the demo's open thread, so the later comment is new.
+        if Demo.isOn { lastVisit = pullRequest.createdAt.addingTimeInterval(12 * 3600) }
+        #endif
+        let shown = ChangedFiles(pullRequest: pullRequest, store: github, lastVisit: lastVisit)
+        #if DEBUG
+        if Demo.isOn { shown.inventedDiff = Demo.diff }
+        #endif
+        files[tab] = shown
+
+        visits[pullRequest.id] = .now
+        defaults.set(visits, forKey: visitsKey)
     }
 
     /// Loads the user's organizations for the owner picker, unless they're already loaded. If

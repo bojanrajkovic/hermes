@@ -1,5 +1,6 @@
 #if os(iOS)
 import AccountsUI
+import DiffUI
 import GitHubKit
 import HermesUI
 import StateKit
@@ -54,17 +55,24 @@ struct MainView: View {
                 .id(user.owner)
             if isWide {
                 Divider().ignoresSafeArea()
-                NavigationStack {
-                    if let key = user.open[tab] {
-                        PullRequestPage(key: key, store: store)
-                    } else {
-                        ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
+                withFiles(of: tab) {
+                    NavigationStack {
+                        if let files = user.files[tab] {
+                            // The list pane lists the files, and this pane shows the open file's diff.
+                            FileDiffPage(files: files, store: store)
+                        } else if let key = user.open[tab] {
+                            PullRequestPage(key: key, store: store)
+                        } else {
+                            ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
+                        }
                     }
                 }
                 // When the open pull request changes, the stack resets to the new pull request's overview.
                 .id(user.open[tab])
             }
         }
+        // The diff loads here, and not in a page, because a page's task stops when another page covers it.
+        .task(id: user.files[tab].map(ObjectIdentifier.init)) { await user.files[tab]?.run() }
         .environment(\.isDemo, Demo.isOn)
         // A link in a comment opens in the app when the app has a page for the link's target.
         .environment(\.openURL, OpenURLAction { url in
@@ -86,19 +94,23 @@ struct MainView: View {
     private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Inbox", systemImage: "tray", value: .inbox) {
-                NavigationStack {
-                    InboxView(store: store, owner: user.owner, viewer: user.login, open: $user.open[.inbox])
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                AccountMenu(model: accounts, owners: user.owners, owner: $user.owner)
+                withFiles(of: .inbox) {
+                    NavigationStack {
+                        InboxView(store: store, owner: user.owner, viewer: user.login, open: $user.open[.inbox])
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    AccountMenu(model: accounts, owners: user.owners, owner: $user.owner)
+                                }
                             }
-                        }
+                    }
                 }
             }
             Tab("Repositories", systemImage: "book.closed", value: .repositories) {
-                // The path is a binding so that a link can push a repository's list too.
-                NavigationStack(path: $repositoryPath) {
-                    RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
+                withFiles(of: .repositories) {
+                    // The path is a binding so that a link can push a repository's list too.
+                    NavigationStack(path: $repositoryPath) {
+                        RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
+                    }
                 }
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
@@ -107,6 +119,12 @@ struct MainView: View {
                 )
             }
         }
+    }
+
+    /// Gives `content` the changed files that `tab` shows. Every page reads the files from the
+    /// environment, so this is the only place that names their owner.
+    private func withFiles(of tab: AppTab, @ViewBuilder _ content: () -> some View) -> some View {
+        content().environment(\.tabFiles, TabFiles(user: user, tab: tab))
     }
 
     // MARK: Links
@@ -198,12 +216,24 @@ private struct PushesOpenPullRequest: ViewModifier {
     @Binding var open: ItemKey?
     let store: GitHubStore
     @Environment(\.isListPane) private var isListPane
+    @Environment(\.tabFiles) private var files
 
     func body(content: Content) -> some View {
-        content.navigationDestination(item: isListPane ? .constant(nil) : $open) { key in
-            // When the open pull request changes, the page drops the page that a row pushed.
-            PullRequestPage(key: key, store: store).id(key)
+        // In the list pane, the open pull request's files show above the list, and the diff shows
+        // beside the pane. Going back from the files closes them.
+        let areFilesPushed = Binding {
+            isListPane && files?.shown != nil
+        } set: { isPushed in
+            if !isPushed, isListPane { files?.close() }
         }
+        content
+            .navigationDestination(item: isListPane ? .constant(nil) : $open) { key in
+                // When the open pull request changes, the page drops the page that a row pushed.
+                PullRequestPage(key: key, store: store).id(key)
+            }
+            .navigationDestination(isPresented: areFilesPushed) {
+                if let shown = files?.shown { FilesChangedPage(files: shown, store: store) }
+            }
     }
 }
 

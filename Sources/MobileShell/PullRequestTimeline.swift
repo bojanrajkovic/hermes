@@ -126,17 +126,23 @@ private struct CommentCard: View {
     }
 }
 
-/// A review thread: the file and line it is on, then its comments, oldest first. A resolved
-/// thread starts collapsed.
-private struct ThreadCard: View {
+/// A review thread: the file and line it is on, then its comments, oldest first.
+struct ThreadCard: View {
     let thread: ReviewThread
     let baseURL: URL
+    /// Whether a comment gets a "New" badge.
+    let isNew: (Comment) -> Bool
     @State private var isExpanded: Bool
 
-    init(thread: ReviewThread, baseURL: URL) {
+    /// - Parameter startsExpanded: Whether the card shows its comments at first. By default, a
+    ///   resolved thread starts collapsed.
+    init(
+        thread: ReviewThread, baseURL: URL, startsExpanded: Bool? = nil, isNew: @escaping (Comment) -> Bool = { _ in false }
+    ) {
         self.thread = thread
         self.baseURL = baseURL
-        _isExpanded = State(initialValue: !thread.isResolved)
+        self.isNew = isNew
+        _isExpanded = State(initialValue: startsExpanded ?? !thread.isResolved)
     }
 
     var body: some View {
@@ -170,7 +176,10 @@ private struct ThreadCard: View {
                 ForEach(thread.comments) { comment in
                     Divider()
                     VStack(alignment: .leading, spacing: Theme.rowMetaSpacing) {
-                        Byline(author: comment.author, verb: "commented", date: comment.createdAt)
+                        HStack(spacing: Theme.rowMetaSpacing) {
+                            Byline(author: comment.author, verb: "commented", date: comment.createdAt)
+                            if isNew(comment) { Badge("New", tint: .red) }
+                        }
                         MarkdownView(markdown: comment.body, baseURL: baseURL, sizing: .fitContent)
                     }
                     .padding(Theme.cardPadding)
