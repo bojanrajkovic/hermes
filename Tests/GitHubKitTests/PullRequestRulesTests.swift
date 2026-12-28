@@ -18,7 +18,7 @@ private func pullRequest(
         author: User(login: bot ? "renovate" : "octocat", avatarURL: URL(string: "https://example.com/a.png")!, isBot: bot),
         isDraft: false, createdAt: .distantPast, updatedAt: .distantPast, headRefName: "head", baseRefName: "main",
         headOID: "abc", reviewDecision: nil, additions: 1, deletions: 1, changedFileCount: 1, mergeable: mergeable,
-        labels: [], checkState: checkState, stack: stack, closingIssueNumbers: [], autoMergeMethod: autoMerge
+        labels: [], checkState: checkState, stack: stack, closingIssues: [], autoMergeMethod: autoMerge
     )
 }
 
@@ -92,7 +92,7 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
             repository: RepositoryRef(owner: "o", name: "r"), author: nil, isDraft: false, createdAt: .distantPast,
             updatedAt: .distantPast, headRefName: "head", baseRefName: "main", headOID: "abc", reviewDecision: nil,
             additions: 0, deletions: 0, changedFileCount: 0, mergeable: .mergeable, labels: [], checkState: nil,
-            stack: nil, closingIssueNumbers: []
+            stack: nil, closingIssues: []
         )
         #expect(ghost.isShown(showingAllBots: false))
     }

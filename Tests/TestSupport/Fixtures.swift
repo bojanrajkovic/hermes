@@ -19,7 +19,7 @@ public func pullRequest(
         url: URL(string: "https://github.com/\(repository)/pull/\(number)")!, repository: repository, author: author,
         isDraft: draft, createdAt: created, updatedAt: .distantPast, headRefName: "branch-\(number)",
         baseRefName: base, headOID: head, reviewDecision: review, additions: 1, deletions: 1, changedFileCount: 1,
-        mergeable: mergeable, labels: [], checkState: checks, stack: stack, closingIssueNumbers: [],
+        mergeable: mergeable, labels: [], checkState: checks, stack: stack, closingIssues: [],
         requestedReviewers: requested, viewerReviewedCommit: reviewed, state: state
     )
 }

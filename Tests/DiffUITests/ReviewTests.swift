@@ -355,7 +355,7 @@ struct ReviewModelTests {
             id: "PR", number: 7, title: "Guide", url: URL(string: "https://github.com/acme/app/pull/7")!,
             repository: RepositoryRef(owner: "acme", name: "app"), author: author, isDraft: false, createdAt: .now, updatedAt: .now,
             headRefName: "guide", baseRefName: "main", headOID: "abc", reviewDecision: nil, additions: 2, deletions: 2,
-            changedFileCount: 1, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
+            changedFileCount: 1, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssues: []
         )
         let model = ReviewModel(pullRequest: pullRequest, store: store, draftsRoot: root)
         model.show(diff: shown ?? diff, head: "abc")

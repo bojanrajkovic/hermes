@@ -24,7 +24,7 @@ import Testing
             additions: 1, deletions: 2, changedFileCount: 3, mergeable: .conflicting,
             labels: [GitHubLabel(name: "bug", color: "ff0000")], checkState: .missing,
             stack: StackEntry(stackID: "S_1", stackNumber: 4, size: 2, baseRefName: "main", position: 2),
-            closingIssueNumbers: [7], autoMergeMethod: .squash,
+            closingIssues: [ItemKey(repository: RepositoryRef(owner: "c", name: "d"), number: 7)], autoMergeMethod: .squash,
             requestedReviewers: [.user(login: "ann"), .team(organization: "acme", slug: "core")],
             viewerReviewedCommit: "def", state: .merged, isCrossRepository: true
         )

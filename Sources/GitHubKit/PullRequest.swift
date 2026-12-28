@@ -121,8 +121,8 @@ public struct PullRequest: Sendable, Hashable, Identifiable {
     public internal(set) var checkState: ChecksRollup?
     /// Nil when the pull request is not part of a stack.
     public let stack: StackEntry?
-    /// The numbers of the issues that merging this pull request closes.
-    public let closingIssueNumbers: [Int]
+    /// The issues that merging this pull request closes. An issue can be in a different repository from the pull request.
+    public let closingIssues: [ItemKey]
     /// The method GitHub will merge with once requirements pass. `nil` when auto-merge is off.
     public let autoMergeMethod: MergeMethod?
     /// The people and teams asked for a review who have not given one. At most 20.
@@ -136,7 +136,7 @@ public struct PullRequest: Sendable, Hashable, Identifiable {
         isDraft: Bool, createdAt: Date, updatedAt: Date, headRefName: String, baseRefName: String,
         headOID: String, reviewDecision: ReviewDecision?, additions: Int, deletions: Int,
         changedFileCount: Int, mergeable: MergeableState, labels: [GitHubLabel], checkState: ChecksRollup?,
-        stack: StackEntry?, closingIssueNumbers: [Int], autoMergeMethod: MergeMethod? = nil,
+        stack: StackEntry?, closingIssues: [ItemKey], autoMergeMethod: MergeMethod? = nil,
         requestedReviewers: [Reviewer] = [], viewerReviewedCommit: String? = nil,
         state: LinkedPullRequest.State = .open, isCrossRepository: Bool = false
     ) {
@@ -160,7 +160,7 @@ public struct PullRequest: Sendable, Hashable, Identifiable {
         self.labels = labels
         self.checkState = checkState
         self.stack = stack
-        self.closingIssueNumbers = closingIssueNumbers
+        self.closingIssues = closingIssues
         self.autoMergeMethod = autoMergeMethod
         self.requestedReviewers = requestedReviewers
         self.viewerReviewedCommit = viewerReviewedCommit
@@ -235,7 +235,6 @@ extension PullRequest: Codable {
     }
 
     private struct Position: Codable { let position: Int }
-    private struct Number: Codable { let number: Int }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -261,8 +260,7 @@ extension PullRequest: Codable {
         checkState = try container.decodeIfPresent(ChecksRollup.self, forKey: .checkState)
             ?? container.decode(Connection<HeadCommit>.self, forKey: .commits)
             .nodes.last?.commit.statusCheckRollup.map { ChecksRollup($0.state) }
-        closingIssueNumbers = try container.decode(Connection<Number>.self, forKey: .closingIssuesReferences)
-            .nodes.map(\.number)
+        closingIssues = try container.decode(Connection<ItemKey>.self, forKey: .closingIssuesReferences).nodes
         autoMergeMethod = try container.decodeIfPresent(AutoMerge.self, forKey: .autoMergeRequest)?.mergeMethod
         requestedReviewers = try container.decodeIfPresent(Connection<ReviewRequest>.self, forKey: .reviewRequests)?
             .nodes.compactMap(\.reviewer) ?? []
@@ -308,7 +306,7 @@ extension PullRequest: Codable {
         // `checkState` carries the rollup, so the commit list the decoder also requires stays empty.
         try container.encode(Connection<HeadCommit>([]), forKey: .commits)
         try container.encodeIfPresent(checkState, forKey: .checkState)
-        try container.encode(Connection(closingIssueNumbers.map(Number.init)), forKey: .closingIssuesReferences)
+        try container.encode(Connection(closingIssues), forKey: .closingIssuesReferences)
         try container.encodeIfPresent(autoMergeMethod.map(AutoMerge.init), forKey: .autoMergeRequest)
         try container.encode(Connection(requestedReviewers.map(ReviewRequest.init)), forKey: .reviewRequests)
         try container.encodeIfPresent(

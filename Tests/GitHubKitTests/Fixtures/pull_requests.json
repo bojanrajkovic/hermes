@@ -71,7 +71,22 @@
           "closingIssuesReferences": {
             "nodes": [
               {
-                "number": 6
+                "number": 6,
+                "repository": {
+                  "name": "airway",
+                  "owner": {
+                    "login": "bojanrajkovic"
+                  }
+                }
+              },
+              {
+                "number": 6,
+                "repository": {
+                  "name": "tools",
+                  "owner": {
+                    "login": "octo"
+                  }
+                }
               }
             ]
           }

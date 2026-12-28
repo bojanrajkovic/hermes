@@ -65,7 +65,11 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         #expect(top.stack == StackEntry(
             stackID: "PRS_kwDOVkPx6c4AMxgs", stackNumber: 97, size: 3, baseRefName: "main", position: 3
         ))
-        #expect(top.closingIssueNumbers == [6])
+        #expect(top.closingIssues == [
+            ItemKey(repository: top.repository, number: 6),
+            // An issue in another repository can have the same number.
+            ItemKey(repository: RepositoryRef(owner: "octo", name: "tools"), number: 6),
+        ])
         #expect(top.autoMergeMethod == .squash)
         #expect(top.requestedReviewers == [.user(login: "alice"), .team(organization: "acme", slug: "reviewers")])
         #expect(top.viewerReviewedCommit == "abc123")

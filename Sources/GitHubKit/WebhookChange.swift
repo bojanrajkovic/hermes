@@ -204,7 +204,7 @@ extension PullRequest {
             headRefName: fields.headRefName, baseRefName: fields.baseRefName, headOID: fields.headOID,
             reviewDecision: reviewDecision, additions: fields.additions, deletions: fields.deletions,
             changedFileCount: fields.changedFileCount, mergeable: mergeable, labels: fields.labels,
-            checkState: checkState, stack: stack, closingIssueNumbers: closingIssueNumbers,
+            checkState: checkState, stack: stack, closingIssues: closingIssues,
             autoMergeMethod: fields.autoMergeMethod, requestedReviewers: requestedReviewers,
             viewerReviewedCommit: viewerReviewedCommit, state: fields.state, isCrossRepository: isCrossRepository
         )

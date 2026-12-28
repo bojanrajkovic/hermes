@@ -41,7 +41,7 @@ struct DiffPointerTests {
             id: "PR", number: 1, title: "", url: URL(string: "https://github.com/a/b/pull/1")!,
             repository: RepositoryRef(owner: "a", name: "b"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
             headRefName: "", baseRefName: "", headOID: "", reviewDecision: nil, additions: 0, deletions: 0,
-            changedFileCount: 0, mergeable: .unknown, labels: [], checkState: nil, stack: nil, closingIssueNumbers: []
+            changedFileCount: 0, mergeable: .unknown, labels: [], checkState: nil, stack: nil, closingIssues: []
         )
         model = DiffModel(source: .pullRequest(pullRequest), client: GitHubClient(), repoCache: RepoCache(), draftsRoot: root)
         await model.show(text: sample)

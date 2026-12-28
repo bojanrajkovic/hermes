@@ -147,7 +147,7 @@ private final class ChecksProtocol: URLProtocol {
             id: "PR_1", number: 1, title: "PR", url: URL(string: "https://github.com/o/r/pull/1")!, repository: commit.repository,
             author: nil, isDraft: false, createdAt: .distantPast, updatedAt: .distantPast, headRefName: "head", baseRefName: "main",
             headOID: commit.oid, reviewDecision: nil, additions: 0, deletions: 0, changedFileCount: 0, mergeable: .mergeable,
-            labels: [], checkState: .passed, stack: nil, closingIssueNumbers: []
+            labels: [], checkState: .passed, stack: nil, closingIssues: []
         )
         func require(_ checks: [String]) {
             store.readiness[record.key] = MergeReadiness(
