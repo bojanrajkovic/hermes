@@ -2,7 +2,9 @@ import DiffKit
 import Foundation
 import GitHubKit
 import RepoKit
+import StateKit
 import Testing
+import TestSupport
 @testable import DiffUI
 
 /// A diff of three files. Each file has one hunk with three lines.
@@ -158,13 +160,14 @@ struct ViewedSummaryTests {
 /// The parts of `DiffModel` that work differently for the iOS list.
 @MainActor
 struct ListThatKeepsItsPlaceTests {
+    private let pullRequest = PullRequest(
+        id: "PR", number: 7, title: "Guide", url: URL(string: "https://github.com/acme/app/pull/7")!,
+        repository: RepositoryRef(owner: "acme", name: "app"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
+        headRefName: "guide", baseRefName: "main", headOID: "abc", reviewDecision: nil, additions: 3, deletions: 0,
+        changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssues: []
+    )
+
     private func model(files: [String: String] = [:], sample: String = sample) async -> DiffModel {
-        let pullRequest = PullRequest(
-            id: "PR", number: 7, title: "Guide", url: URL(string: "https://github.com/acme/app/pull/7")!,
-            repository: RepositoryRef(owner: "acme", name: "app"), author: nil, isDraft: false, createdAt: .now, updatedAt: .now,
-            headRefName: "guide", baseRefName: "main", headOID: "abc", reviewDecision: nil, additions: 3, deletions: 0,
-            changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssues: []
-        )
         let model = DiffModel(
             source: .pullRequest(pullRequest), client: GitHubClient(token: { "" }), repoCache: RepoCache(root: URL(filePath: "/nonexistent")),
             draftsRoot: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -209,6 +212,41 @@ struct ListThatKeepsItsPlaceTests {
         let model = await model()
         await model.loadContents(of: model.files[0])
         #expect(model.files[0].isStyled && model.files[0].wantsRegions)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aDiffThatIsShownAgainLoadsAgainOnlyForANewHeadCommit() async throws {
+        let stub = StubHTTP()
+        let store = GitHubStore(client: stub.client)
+        let model = DiffModel(
+            source: .pullRequest(pullRequest), store: store, client: stub.client,
+            repoCache: RepoCache(root: URL(filePath: "/nonexistent")),
+            draftsRoot: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        )
+        model.headTree = { _ in MemoryTree(files: [:]) }
+        func answer(head: String, diff: String) {
+            stub.enqueue("""
+            {"repository":{"pullRequest":{"headRefOid":"\(head)","updatedAt":"2026-01-01T00:00:00Z",
+            "files":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}
+            """)
+            stub.enqueue(body: diff)
+        }
+
+        answer(head: "abc", diff: sample)
+        let first = Task { await model.run() }
+        while model.phase != .loaded || store.revisions[pullRequest.key] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        first.cancel()
+        await first.value
+
+        // A load would show this diff, which has one file.
+        answer(head: "def", diff: String(sample.prefix(sample.count / 3)))
+        let second = Task { await model.run() }
+        defer { second.cancel() }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.files.count == 3)
+
+        store.take(PullRequestRevision(headOID: "def", updatedAt: .now, viewedPaths: []), for: pullRequest.key, startedAt: .now)
+        while model.files.count == 3 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.refreshError == nil)
     }
 
     @Test func markingAFileViewedCollapsesItWithoutAScrollRequest() async {

@@ -78,7 +78,7 @@ public struct DiffScreen: View {
         .onChange(of: layout) { model?.layout = layout }
         .onChange(of: target) { takeTarget() }
         // The task ends when the screen goes off screen, which stops the
-        // polling. Coming back reuses the model, so the diff reloads in place.
+        // polling. Coming back reuses the model and the diff that it has.
         .task(id: source.key) {
             if model?.source.key != source.key {
                 model = DiffModel(source: source, store: store, client: client, repoCache: repoCache, layout: layout)

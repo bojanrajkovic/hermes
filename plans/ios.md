@@ -719,7 +719,8 @@ graph LR
   the files, the scroll starts at the row that was last at its top.
 - **Loading.** `MainView` runs `ChangedFiles.run()` for the selected tab.
   `run()` loads the diff and reloads it when the pull request's head commit
-  changes. The pages apply `.showing(.pullRequest(key), in: store)`, so the
+  changes. When the user comes back to the tab, the diff that is already loaded
+  shows, and it reloads only if the head commit has changed. The pages apply `.showing(.pullRequest(key), in: store)`, so the
   store polls for new commits and review threads while a page is on screen.
   When a tab opens another pull request or closes its pull request, its files
   close.

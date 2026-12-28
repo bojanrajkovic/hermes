@@ -355,10 +355,13 @@ final class DiffModel {
     /// follows the store's revision, which the store polls while the pull request
     /// is on screen, a working tree is watched for file changes, and a local
     /// branch for commits. Runs until its task is cancelled.
+    ///
+    /// Each time a screen appears, it calls this again. A pull request's diff that is already loaded
+    /// loads again only when the head commit has changed.
     func run() async {
-        await reload()
         switch source {
         case .pullRequest(let pullRequest):
+            if phase != .loaded { await reload() }
             let key = pullRequest.key
             await withTaskGroup(of: Void.self) { group in
                 if let review {
@@ -372,8 +375,10 @@ final class DiffModel {
             }
         #if os(macOS)
         case .workingTree(let directory, _):
+            await reload()
             for await _ in WorkingTree(directory: directory).changes() { await reload() }
         case .localBranch(let checkout, _):
+            await reload()
             // Branch refs are shared by all of the checkout's worktrees, so watching its main one sees every commit.
             for await _ in WorkingTree(directory: checkout.directory).changes() { await reload() }
         #endif
