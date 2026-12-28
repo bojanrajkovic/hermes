@@ -338,7 +338,7 @@ final class DiffModel {
             let key = pullRequest.key
             await withTaskGroup(of: Void.self) { group in
                 if let review {
-                    group.addTask { await review.followThreads { [weak self] in self?.goToPendingTarget() } }
+                    group.addTask { [weak self] in await review.followThreads { self?.goToPendingTarget() } }
                 }
                 group.addTask { [weak self, store] in
                     for await revision in Observations({ @MainActor in store.revisions[key]?.value }) {
