@@ -7,6 +7,9 @@ a pull request or an issue.
 
 ![A pull request's diff](plans/screenshots/split-threads.jpg)
 
+An iPhone and iPad app builds from the same package. It signs in to GitHub and
+doesn't show pull requests yet. [plans/ios.md](plans/ios.md) describes it.
+
 ## Requirements
 
 - macOS 26 or newer.
@@ -18,8 +21,8 @@ a pull request or an issue.
   reads its token from `gh auth token` and stores no credentials.
 - `git`.
 - The `claude` CLI, only for starting Claude Code sessions.
-- [mise](https://mise.jdx.dev), only for working on the relay in `relay/`.
-  `mise.toml` pins its Node and pnpm versions.
+- [mise](https://mise.jdx.dev), only for working on the relay in `relay/` or
+  building the iPhone and iPad app. `mise.toml` pins Node, pnpm, and XcodeGen.
 
 Hermes works with github.com. It is not sandboxed, because it runs `gh`,
 `git`, and `claude` and reads your local checkouts.

@@ -6,3 +6,5 @@ dist/
 .agents/
 .claude/worktrees/
 .swiftpm/
+Mobile/build/
+Mobile/App/Assets.xcassets/AppIcon.appiconset/icon.png

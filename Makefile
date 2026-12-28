@@ -10,7 +10,8 @@
 #
 # `swift build` and ./build.sh build the Mac app without an Xcode project. Xcode
 # supplies only the toolchain (swift / codesign / notarytool / stapler).
-# `make ios-check` runs xcodebuild to compile the targets that build for iOS.
+# `make ios` builds the iPhone and iPad app with XcodeGen and xcodebuild, and
+# `make ios-check` compiles only the package targets that the app links.
 # `make dist` produces a signed-and-stapled release zip once signing identities
 # are configured.
 
@@ -31,6 +32,9 @@ endif
 
 APP_NAME      := Hermes
 ENTITLEMENTS  := Hermes/Hermes.entitlements
+IOS_PROJECT   := Mobile/HermesMobile.xcodeproj
+IOS_APP       := build/ios/Build/Products/Debug-iphonesimulator/Hermes.app
+IOS_ARCHIVE   := build/Hermes.xcarchive
 
 # ---------------------------------------------------------------------------
 # Release variables
@@ -66,7 +70,7 @@ NOTARY_KEYCHAIN_ARG := $(if $(NOTARY_KEYCHAIN),--keychain "$(NOTARY_KEYCHAIN)",)
 
 PROVISION_PROFILE ?=
 
-.PHONY: all deps build check ios-check test release run clean install uninstall register help \
+.PHONY: all deps build check ios-check ios ios-project ios-archive testflight test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
         checksum verify-release dist github-release print-version relay-check packages
 
@@ -77,12 +81,14 @@ help:
 	@echo "  make / build      Build $(CONFIG) into ./$(APP)  (default)"
 	@echo "  check             Compile only (swift build) — no bundle/sign; CI/agent gate"
 	@echo "  ios-check         Compile the targets that build for iOS, with the iOS simulator SDK"
+	@echo "  ios               Build the iPhone and iPad app for the simulator (needs mise)"
+	@echo "  ios-project       Write $(IOS_PROJECT), which you can open in Xcode (needs mise)"
 	@echo "  test              Run the SwiftPM test suite"
 	@echo "  packages          After a version change in Package.swift: resolve the packages and re-copy the grammar scanners"
 	@echo "  relay-check       Type-check, lint, test, and bundle the relay Worker in ./relay (needs mise)"
 	@echo "  release           Build release into ./$(APP)"
 	@echo "  run               Build and launch $(APP_NAME)"
-	@echo "  icon              Regenerate build/AppIcon.icns from scripts/make-icon.swift"
+	@echo "  icon              Draw both apps' icons with scripts/make-icon.swift"
 	@echo "  clean             Remove ./build/ ./.build/ ./dist/"
 	@echo "  deps              Verify build prerequisites (auto-run before build)"
 	@echo ""
@@ -95,6 +101,8 @@ help:
 	@echo "  notary-setup      One-time: store the notary API key in keychain profile $(NOTARY_PROFILE)"
 	@echo "  dist              Build → sign → notarize → staple → zip → checksum (needs tag v\$$(VERSION) at HEAD)"
 	@echo "  github-release    Upload \$$(RELEASE_ZIP) + .sha256 to the published v\$$(VERSION) release"
+	@echo "  ios-archive       Build a signed release archive of the iPhone and iPad app"
+	@echo "  testflight        Run ios-archive, then upload the archive to TestFlight"
 	@echo "  print-version     Print resolved release VERSION"
 	@echo ""
 	@echo "  help              Show this message"
@@ -137,6 +145,7 @@ deps:
 
 ICON_SCRIPT := scripts/make-icon.swift
 APP_ICON    := build/AppIcon.icns
+IOS_ICON    := Mobile/App/Assets.xcassets/AppIcon.appiconset/icon.png
 
 # App icon: regenerated when the script changes. The script renders the icon
 # at every macOS size and iconutil packages them.
@@ -146,7 +155,12 @@ $(APP_ICON): $(ICON_SCRIPT)
 	@iconutil -c icns build/AppIcon.iconset -o $(APP_ICON)
 	@echo "✓ $(APP_ICON)"
 
-icon: $(APP_ICON)
+# The $(APP_ICON) recipe also writes this file, so this recipe runs the script only when the file is
+# missing.
+$(IOS_ICON): $(APP_ICON)
+	@[ -f $@ ] || swift $(ICON_SCRIPT)
+
+icon: $(APP_ICON) $(IOS_ICON)
 
 build: deps $(APP_ICON)
 	SIGN_IDENTITY="$(DEV_IDENTITY)" PROVISION_PROFILE="$(PROVISION_PROFILE)" VERSION="$(VERSION)" ./build.sh $(CONFIG)
@@ -167,6 +181,37 @@ ios-check: deps
 	xcodebuild build -quiet -scheme HermesShared -destination 'generic/platform=iOS Simulator' \
 	  -derivedDataPath build/ios -disableAutomaticPackageResolution ARCHS=arm64
 	@echo "✓ compiles for iOS"
+
+# Write the Xcode project for the iPhone and iPad app from Mobile/project.yml. Xcode reads package
+# versions from inside the project, so this target copies in Package.resolved, which lists the
+# versions that the Mac app uses.
+ios-project: deps $(IOS_ICON)
+	VERSION="$(VERSION)" mise exec -- xcodegen generate --quiet --spec Mobile/project.yml
+	@mkdir -p $(IOS_PROJECT)/project.xcworkspace/xcshareddata/swiftpm
+	@cp Package.resolved $(IOS_PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+	@echo "✓ $(IOS_PROJECT)"
+
+# Build the iPhone and iPad app for the simulator. The app needs an ad hoc signature, because an
+# unsigned app can't use the Keychain.
+ios: ios-project
+	xcodebuild build -quiet -project $(IOS_PROJECT) -scheme HermesMobile -destination 'generic/platform=iOS Simulator' \
+	  -derivedDataPath build/ios -disableAutomaticPackageResolution ARCHS=arm64 CODE_SIGN_IDENTITY=-
+	@echo "✓ $(IOS_APP)"
+
+# Build a signed release archive of the iPhone and iPad app. App Store Connect rejects a build number
+# that it already has, so the build number is the current time in UTC.
+ios-archive: ios-project
+	xcodebuild archive -quiet -project $(IOS_PROJECT) -scheme HermesMobile -destination 'generic/platform=iOS' \
+	  -derivedDataPath build/ios -disableAutomaticPackageResolution -archivePath $(IOS_ARCHIVE) \
+	  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(shell date -u +%Y%m%d%H%M)
+	@echo "✓ $(IOS_ARCHIVE)"
+	@echo "  To upload it from Xcode, run 'open $(IOS_ARCHIVE)' and choose Distribute App."
+
+# Sign the archive for the App Store with the Apple account that's signed in to Xcode, and upload it.
+testflight: ios-archive
+	xcodebuild -exportArchive -archivePath $(IOS_ARCHIVE) -exportOptionsPlist Mobile/ExportOptions.plist \
+	  -allowProvisioningUpdates
+	@echo "✓ uploaded $(IOS_ARCHIVE) to App Store Connect"
 
 # Run the test suite.
 test: deps

@@ -1,6 +1,6 @@
 #!/usr/bin/env swift
 //
-// make-icon.swift — render the app icon at every macOS size.
+// make-icon.swift — render the app icon at every macOS size, and at the one size iOS needs.
 //
 // Draws a pull request mark (two branch nodes joined by a line, and a third
 // node an arrow merges into) with a gold wing on the merging node: Hermes, the
@@ -26,11 +26,13 @@ let variants: [(String, Int)] = [
     ("icon_512x512@2x.png", 1024),
 ]
 
-func draw(into ctx: CGContext, size s: CGFloat) {
-    // Background tile: a rounded rect with a night-sky gradient.
-    let inset = s * 0.06
+/// Draws the icon into `ctx`. For macOS, the icon is a rounded tile with a margin. iOS rounds the
+/// corners itself, so pass `fillsSquare: true` for iOS to fill the whole square.
+func draw(into ctx: CGContext, size s: CGFloat, fillsSquare: Bool) {
+    // Background tile: a night-sky gradient.
+    let inset = fillsSquare ? 0 : s * 0.06
     let tile = CGRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
-    let corner = s * 0.22
+    let corner = fillsSquare ? 0 : s * 0.22
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let gradient = CGGradient(
         colorsSpace: colorSpace,
@@ -106,20 +108,25 @@ func drawPullRequest(into ctx: CGContext, tile: CGRect) {
     }
 }
 
-for (name, px) in variants {
+let iosIcon = "Mobile/App/Assets.xcassets/AppIcon.appiconset/icon.png"
+let files = variants.map { (path: "\(iconsetDir)/\($0.0)", pixels: $0.1, fillsSquare: false) }
+    + [(path: iosIcon, pixels: 1024, fillsSquare: true)]
+
+for (path, px, fillsSquare) in files {
     let dim = CGFloat(px)
     guard let ctx = CGContext(
         data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
         space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        // The App Store rejects an iOS icon that has an alpha channel.
+        bitmapInfo: (fillsSquare ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast).rawValue)
     else { continue }
     ctx.setAllowsAntialiasing(true)
     ctx.interpolationQuality = .high
-    draw(into: ctx, size: dim)
+    draw(into: ctx, size: dim, fillsSquare: fillsSquare)
     guard let image = ctx.makeImage() else { continue }
     let rep = NSBitmapImageRep(cgImage: image)
     guard let png = rep.representation(using: .png, properties: [:]) else { continue }
-    try? png.write(to: URL(fileURLWithPath: "\(iconsetDir)/\(name)"))
+    try? png.write(to: URL(fileURLWithPath: path))
 }
 
-print("✓ wrote \(variants.count) icons to \(iconsetDir)")
+print("✓ wrote \(variants.count) icons to \(iconsetDir) and \(iosIcon)")

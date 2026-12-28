@@ -1,6 +1,7 @@
 # Hermes documentation index
 
-Hermes is a macOS app for reviewing GitHub pull requests. This file lists the
+Hermes is a Mac app, and an iPhone and iPad app, for reviewing GitHub pull
+requests. Both build from one Swift package. This file lists the
 documentation. Read it with [PROGRESS.md](PROGRESS.md) to get up to speed.
 
 ## Start here
@@ -19,7 +20,7 @@ documentation. Read it with [PROGRESS.md](PROGRESS.md) to get up to speed.
 - [plans/sessions.md](plans/sessions.md): launching Claude Code sessions, worktrees, and the embedded terminal.
 - [plans/design-system.md](plans/design-system.md): the type scale, layout metrics, and shared views in `HermesUI`.
 - [plans/build-system.md](plans/build-system.md): how `make` and `build.sh` turn the package into a signed app, the tool versions `mise.toml` and `.xcode-version` pin, which dependency updates Renovate opens and merges, and the test switches.
-- [plans/ios.md](plans/ios.md): which targets build for iOS, how Mac-only code stays out of that build, and the command that runs it.
+- [plans/ios.md](plans/ios.md): which targets build for iOS, how Mac-only code stays out of that build, how the iPhone and iPad app is built, signed, and uploaded to TestFlight, and how sign-in and token refresh work.
 - [plans/relay.md](plans/relay.md): the relay Worker in `relay/`, the requests it answers, its packages, lint rules, and layout, and how to check a change to it.
 
 ## Decisions

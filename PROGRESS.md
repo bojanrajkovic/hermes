@@ -196,9 +196,16 @@ What is built and works, and what is known not to work or is unverified.
 
 **iOS**
 
-- The targets that the iPhone and iPad app will use already compile for
-  iOS 27.1. `make ios-check` builds them for the iOS simulator, and CI runs
-  it. The app itself doesn't exist yet. See [plans/ios.md](plans/ios.md).
+- The iPhone and iPad app builds for iOS 27.1 from this package. `make ios`
+  builds it for the simulator, and CI runs `make ios`. `make testflight`
+  uploads a build from a developer's Mac. See [plans/ios.md](plans/ios.md).
+- The app signs in with GitHub's device flow and stores each user's tokens in
+  the Keychain. More than one user can be signed in. An account menu switches
+  between users, adds a user, and signs the current user out.
+- The app refreshes a user's access token before it expires, and signs the
+  user out when GitHub rejects the refresh token.
+- After sign-in the app shows a placeholder. The Inbox, lists, and pull
+  request screens aren't built yet.
 
 ## Known limits
 
@@ -227,10 +234,20 @@ What is built and works, and what is known not to work or is unverified.
   it hasn't run yet. The next published release is its first run. Installing
   with mise was tested against the v0.5.0 zip, not one the workflow built.
 
-- **The shared targets on iOS.** They compile for iOS, but their code has
-  never run there, because there is no iOS app and the tests run on macOS.
-  One untested path is how `SyntaxKit` finds its query files in an iOS app's
-  bundle.
+- **The shared targets on iOS.** They compile for iOS. The iOS app calls
+  only the sign-in code so far and the tests run on macOS, so the rest of the
+  code has never run on iOS. One untested path is how `SyntaxKit` finds its
+  query files in an iOS app's bundle.
+- **A whole sign-in on iOS, and a token refresh.** In the simulator, the app
+  gets a code from GitHub and polls for approval. Nobody has approved a code,
+  so the app has never saved a real token to the Keychain or run a refresh
+  against GitHub. The tests run against a stub of GitHub. GitHub's
+  documentation says that a device-flow token refreshes without a client
+  secret, and the first real refresh will test that claim.
+- **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
+  the device from the command line. The screens were checked on its folded
+  display and on an iPad.
+- **A TestFlight upload.** Nobody has run `make testflight`.
 
 **Missing**
 
