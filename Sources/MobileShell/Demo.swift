@@ -3,6 +3,7 @@ import AccountsUI
 import Foundation
 import GitHubKit
 import os
+import RepoKit
 import StateKit
 
 /// A debug build's launch switches. Launched with `HERMES_DEMO=1`, the app shows invented
@@ -13,9 +14,17 @@ enum Demo {
     /// The screen that the app starts on, from `HERMES_SCREEN`.
     static let screen = ProcessInfo.processInfo.environment["HERMES_SCREEN"]
     /// True when `screen` shows the definition sheet over a diff.
-    static let showsDefinition = ["definition", "references", "definition-partial"].contains(screen)
+    static let showsDefinition = ["definition", "references", "definition-partial", "definition-downloading"].contains(screen)
     /// True when `screen` shows a pull request's changed files.
-    static let showsFiles = ["files", "diff", "threads", "composer", "file", "rendered"].contains(screen) || showsDefinition
+    static let showsFiles = ["files", "diff", "threads", "composer", "file", "rendered", "downloading", "unpacking"].contains(screen) || showsDefinition
+    /// The progress of the repository's download that `screen` shows. Nil for a screen without a download.
+    static let archiveProgress: ArchiveProgress? = switch screen {
+    // GitHub doesn't send the size of most archives.
+    case "downloading": .downloading(bytes: 12_000_000, total: nil)
+    case "definition-downloading": .downloading(bytes: 12_000_000, total: 65_000_000)
+    case "unpacking": .unpacking(files: 41_000, total: 70_189)
+    default: nil
+    }
     /// The path of the file that the `diff`, `threads`, `composer`, `file`, `rendered`, and definition screens
     /// show, from `HERMES_FILE`. The default is the file that the demo's review threads are on. The `file` and
     /// `rendered` screens need a file whose whole text is in `Demo.repositoryFiles`, so they have their own defaults.

@@ -251,7 +251,8 @@ What is built and works, and what is known not to work or is unverified.
   the head commit and searches it. It downloads on Wi-Fi, and on cellular data
   when the user turns on "Download Repositories on Cellular". Without the
   download, a lookup searches the pull request's changed files, and the sheet
-  offers to download the repository. See
+  offers to download the repository. A bar under the title of the file list
+  and of the diff shows the download's progress. See
   [plans/ios.md](plans/ios.md#code-navigation).
 - A hunk's row in a diff has buttons that show the lines that the diff leaves
   out. Open File, in the diff's navigation bar and in the definition sheet,

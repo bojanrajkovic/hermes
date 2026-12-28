@@ -41,6 +41,7 @@ struct FilesChangedPage: View {
             if !isPushed, !isListPane { files.selection = nil }
         }
         ChangedFilesList(files: files, isInListPane: isListPane)
+            .archiveProgress(of: files)
             .showing(.pullRequest(files.pullRequest), in: store)
             .navigationDestination(isPresented: isDiffPushed) { FileDiffPage(files: files, store: store) }
     }
@@ -54,6 +55,7 @@ struct FileDiffPage: View {
 
     var body: some View {
         FileDiffView(files: files)
+            .archiveProgress(of: files)
             .showing(.pullRequest(files.pullRequest), in: store)
             .sheet(isPresented: $files.showsDefinition) { DefinitionSheet(files: files) }
             #if DEBUG

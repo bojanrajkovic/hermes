@@ -229,6 +229,19 @@ struct CodeLayoutTests {
     }
 }
 
+@Test func theProgressLabelSaysHowMuchOfTheArchiveHasArrived() {
+    #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: 65_000_000)) == "Downloading 12 of 65 MB")
+    // An archive under 10 MB shows one decimal.
+    #expect(archiveProgressLabel(.downloading(bytes: 1_240_000, total: 2_644_487)) == "Downloading 1.2 of 2.6 MB")
+    #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: nil)) == "Downloading 12 MB")
+    #expect(archiveProgressLabel(.downloading(bytes: 0, total: nil)) == "Downloading")
+    #expect(archiveProgressLabel(.unpacking(files: 3, total: 9)) == "Unpacking")
+
+    #expect(archiveProgressFraction(.downloading(bytes: 13, total: 65)) == 0.2)
+    #expect(archiveProgressFraction(.downloading(bytes: 13, total: nil)) == nil)
+    #expect(archiveProgressFraction(.unpacking(files: 0, total: 0)) == 0)
+}
+
 /// Downloads a public repository's archive from GitHub, unpacks it, and searches it. It prints
 /// the archive's size, the unpacked size, how long each step took, and the Mac's load average:
 ///

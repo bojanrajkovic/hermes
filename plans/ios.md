@@ -195,6 +195,9 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=definition` | Opens a file's diff with the definition sheet over it, showing the definition of an identifier. Invented files stand in for the repository's archive. |
 | `HERMES_SCREEN=references` | The same, with the sheet listing the lines that use the identifier. |
 | `HERMES_SCREEN=definition-partial` | The same, without the invented files, so the sheet shows a search of the changed files and the Search Whole Repository button. |
+| `HERMES_SCREEN=downloading` | Opens the changed files with the progress bar of a repository download under the title. |
+| `HERMES_SCREEN=unpacking` | Opens a file's diff with the progress bar of an unpack under the title. |
+| `HERMES_SCREEN=definition-downloading` | Opens the definition sheet over a diff during a download, so the sheet's note shows the download's progress. |
 | `HERMES_SCREEN=file` | Opens a whole file over its diff, at the file's first change. |
 | `HERMES_SCREEN=rendered` | Opens a Markdown file's rendered diff. |
 | `HERMES_FILE=<path>` | The file that the `diff`, `threads`, `composer`, `file`, `rendered`, and definition screens open. The default is the file that has the invented review threads. The `file` screen defaults to `Sources/StateKit/Polling.swift`, and the `rendered` screen to `plans/polling.md`. The demo has the whole text of both. |
@@ -886,7 +889,10 @@ iOS app can't run `git`, so the app searches one of two other trees:
 
 `DirectoryTree.grep` finds the lines that `git grep -w -F -I` finds: whole
 words, in text files, outside the vendored directories that the Mac's search
-skips.
+skips. It reads the commit's saved list of paths instead of walking the
+directory, and searches groups of files at the same time. It joins the groups'
+matches in path order, so the result is the same as a search of one file after
+another. Opening the files takes most of a search's time.
 
 Without the archive, a lookup reads each changed file through the diff's
 `RemoteCommitTree`, which requests it from GitHub once. See
@@ -922,17 +928,56 @@ changes, and when a lookup runs before the cache has the archive.
 ```mermaid
 stateDiagram-v2
     [*] --> waiting: the network doesn't allow a download
-    [*] --> downloading: the network allows a download
+    [*] --> inProgress: the network allows a download
     [*] --> ready: the cache has the commit
-    waiting --> downloading: the network changes, or Search Whole Repository
-    downloading --> ready: unpacked
-    downloading --> failed: the download or the unpacking fails
-    failed --> downloading: the network changes, or Search Whole Repository
+    waiting --> inProgress: the network changes, or Search Whole Repository
+    inProgress --> ready: unpacked
+    inProgress --> failed: the download or the unpacking fails
+    failed --> inProgress: the network changes, or Search Whole Repository
 ```
 
 `ArchiveStatus` is that state. After a new head commit, the status starts
 again at one of the three first states. The sheet's note about a partial
 search uses the status to say why the app doesn't have the archive.
+
+### Download progress
+
+The `inProgress` status carries an `ArchiveProgress`, which is one of two
+steps:
+
+| Step | What it counts | Label |
+|------|----------------|-------|
+| Downloading | Bytes received, and the archive's size when GitHub sends it | "Downloading 12 of 65 MB", or "Downloading 12 MB" without a size |
+| Unpacking | Files unpacked, and the number of files in the archive | "Unpacking" |
+
+```mermaid
+flowchart LR
+    client["GitHubClient.downloadArchive<br>bytes received"] --> cache["ArchiveCache<br>progress of each commit"]
+    unpack["ArchiveCache.unpack<br>files unpacked"] --> cache
+    cache -->|"read every 200 ms"| files["ChangedFiles.archive"]
+    files --> bar["ArchiveProgressBar"]
+    files --> sheet["DefinitionSheet"]
+```
+
+`ArchiveCache` keeps the progress of each commit that it is working on, and
+`ChangedFiles` reads it every 200 ms while it waits for the commit. Reading
+suits the cache because one download serves every caller that asks for the
+commit, and each of them shows the same progress.
+
+`ArchiveProgressBar` in `DiffUI` is a thin bar with the label above it. The
+`archiveProgress(of:)` modifier stacks it above the file list and above the
+diff, under each page's title. On a wide screen both panes show it.
+
+| Status | What the bar shows |
+|--------|--------------------|
+| `inProgress` | The label and the bar. GitHub doesn't send the size of most archives. The bar then stays empty during the download, and a spinner shows beside the label. The bar fills while the files unpack. |
+| `failed` | One line of text that says the repository didn't download, and no bar |
+| `waiting`, `ready` | Nothing |
+
+The definition sheet shows the same label and bar in its note about a partial
+search, and while a search waits for the download.
+
+### The cache
 
 `GitHubClient.downloadArchive` requests `/repos/{owner}/{repo}/zipball/{commit}`
 and saves the response to a file. `ArchiveCache` in `RepoKit` unpacks the file
@@ -940,6 +985,8 @@ with ZIPFoundation into the app's caches directory:
 
 ```
 Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
+    files/    the commit's files
+    paths     the files' paths, sorted
 ```
 
 - **One commit per repository.** Unpacking a commit deletes the repository's
@@ -948,8 +995,8 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
   pull request whose archive was replaced searches the changed files, and the
   sheet offers the download again.
 - **A whole commit or none.** The files unpack into `<commit>.partial`, which
-  is renamed when the last file is written. A directory named for a commit
-  always has every file.
+  is renamed when the last file and the list of paths are written. A directory
+  named for a commit always has every file.
 - **Entries stay inside the directory.** `archiveEntryDestination` drops the
   archive's top directory from each entry's path. It rejects an absolute path
   and a path with a `..` component. A rejected entry fails the whole unpack.

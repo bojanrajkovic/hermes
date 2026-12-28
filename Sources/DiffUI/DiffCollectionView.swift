@@ -77,6 +77,19 @@ private final class DiffCollection: UICollectionView {
         super.layoutSubviews()
         didLayout?()
     }
+
+    private var topInset: CGFloat = 0
+
+    /// Keeps a diff that is scrolled to its top at its top when the top inset changes. The inset
+    /// changes when the download's progress bar shows or hides under the title, because the view
+    /// then stops or starts reaching under the navigation bar. Without this, the first rows move
+    /// with the view's top edge.
+    override func adjustedContentInsetDidChange() {
+        super.adjustedContentInsetDidChange()
+        let wasAtTop = contentOffset.y <= -topInset
+        topInset = adjustedContentInset.top
+        if wasAtTop { contentOffset.y = -topInset }
+    }
 }
 
 @MainActor
