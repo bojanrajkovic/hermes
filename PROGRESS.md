@@ -194,6 +194,12 @@ What is built and works, and what is known not to work or is unverified.
   attests the app and attaches the zip. See
   [plans/build-system.md](plans/build-system.md#release).
 
+**iOS**
+
+- The targets that the iPhone and iPad app will use already compile for
+  iOS 27.1. `make ios-check` builds them for the iOS simulator, and CI runs
+  it. The app itself doesn't exist yet. See [plans/ios.md](plans/ios.md).
+
 ## Known limits
 
 **Does not work**
@@ -220,6 +226,11 @@ What is built and works, and what is known not to work or is unverified.
 - **The release workflow.** `release.yml` passes zizmor's auditor checks, but
   it hasn't run yet. The next published release is its first run. Installing
   with mise was tested against the v0.5.0 zip, not one the workflow built.
+
+- **The shared targets on iOS.** They compile for iOS, but their code has
+  never run there, because there is no iOS app and the tests run on macOS.
+  One untested path is how `SyntaxKit` finds its query files in an iOS app's
+  bundle.
 
 **Missing**
 

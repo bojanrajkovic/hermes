@@ -286,6 +286,7 @@ extension GitHubClient {
         _ = try await graphQL(query, variables: ["input": .object(["pullRequestId": .string(pullRequestID)])], as: Ignored.self)
     }
 
+    #if os(macOS)
     /// Merges a stack from its bottom up to and including one pull request,
     /// all or nothing, with the `gh stack` extension. GitHub refuses the
     /// ordinary merge call for a stacked pull request.
@@ -305,6 +306,7 @@ extension GitHubClient {
             throw GitHubError.commandFailed(message: output.isEmpty ? "gh stack merge failed." : output)
         }
     }
+    #endif
 }
 
 /// A mutation's answer when only its success matters.

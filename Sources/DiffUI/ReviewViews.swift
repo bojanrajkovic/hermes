@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import DiffKit
 import GitHubKit
@@ -393,3 +394,4 @@ struct CommentComposer: View {
         .onAppear { isFocused = true }
     }
 }
+#endif

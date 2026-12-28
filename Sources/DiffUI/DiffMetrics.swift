@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SwiftUI
 
@@ -63,3 +64,4 @@ extension FocusedValues {
     /// The diff on screen in the focused window, for ``DiffCommands``.
     @Entry var diffModel: DiffModel?
 }
+#endif

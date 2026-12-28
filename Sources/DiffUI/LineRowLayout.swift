@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import DiffKit
 import HermesUI
@@ -185,3 +186,4 @@ func spokenLine(_ line: DiffLine) -> String {
     }
     return line.text.isEmpty ? label : "\(label): \(line.text)"
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// Renders GitHub-flavored Markdown the way github.com does: tables, task
@@ -46,3 +47,4 @@ public struct MarkdownView: View {
         SizedMarkdownWebView(payload: payload)
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import DiffKit
 import HermesUI
 import SwiftUI
@@ -153,3 +154,4 @@ private struct FileNavigatorRow: View {
         }
     }
 }
+#endif

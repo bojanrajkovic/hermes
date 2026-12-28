@@ -1,6 +1,7 @@
 import AppKit
 import GitHubKit
 import HermesUI
+import StateKit
 import SwiftUI
 
 // MARK: Account picker and profile

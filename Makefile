@@ -8,10 +8,11 @@
 #   make install   # copy to /Applications/ and register with LaunchServices
 #   make help      # full target list
 #
-# Build is driven by `swift build` + ./build.sh — NO Xcode IDE, NO
-# xcodebuild, NO XcodeGen. Xcode is only a toolchain provider (swift /
-# codesign / notarytool / stapler). `make dist` produces a
-# signed-and-stapled release zip once signing identities are configured.
+# `swift build` and ./build.sh build the Mac app without an Xcode project. Xcode
+# supplies only the toolchain (swift / codesign / notarytool / stapler).
+# `make ios-check` runs xcodebuild to compile the targets that build for iOS.
+# `make dist` produces a signed-and-stapled release zip once signing identities
+# are configured.
 
 CONFIG       := debug
 APP          := build/Hermes.app
@@ -65,7 +66,7 @@ NOTARY_KEYCHAIN_ARG := $(if $(NOTARY_KEYCHAIN),--keychain "$(NOTARY_KEYCHAIN)",)
 
 PROVISION_PROFILE ?=
 
-.PHONY: all deps build check test release run clean install uninstall register help \
+.PHONY: all deps build check ios-check test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
         checksum verify-release dist github-release print-version relay-check packages
 
@@ -75,6 +76,7 @@ help:
 	@echo "Build:"
 	@echo "  make / build      Build $(CONFIG) into ./$(APP)  (default)"
 	@echo "  check             Compile only (swift build) — no bundle/sign; CI/agent gate"
+	@echo "  ios-check         Compile the targets that build for iOS, with the iOS simulator SDK"
 	@echo "  test              Run the SwiftPM test suite"
 	@echo "  packages          After a version change in Package.swift: resolve the packages and re-copy the grammar scanners"
 	@echo "  relay-check       Type-check, lint, test, and bundle the relay Worker in ./relay (needs mise)"
@@ -156,6 +158,15 @@ release: deps $(APP_ICON)
 check: deps
 	swift build -c $(CONFIG)
 	@echo "✓ compiles ($(CONFIG))"
+
+# Compile the HermesShared library for the iOS simulator. It lists the targets that build for iOS.
+# `swift build` can't build for iOS, so this target runs xcodebuild.
+# -disableAutomaticPackageResolution makes xcodebuild fail when Package.resolved doesn't match
+# Package.swift, instead of resolving new package versions.
+ios-check: deps
+	xcodebuild build -quiet -scheme HermesShared -destination 'generic/platform=iOS Simulator' \
+	  -derivedDataPath build/ios -disableAutomaticPackageResolution ARCHS=arm64
+	@echo "✓ compiles for iOS"
 
 # Run the test suite.
 test: deps

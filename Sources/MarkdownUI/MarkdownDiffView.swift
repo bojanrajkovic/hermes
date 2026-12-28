@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// Renders the new version of a Markdown file with the changes from the old
@@ -55,3 +56,4 @@ public struct MarkdownDiffView: View {
         SizedMarkdownWebView(payload: payload, onStartComment: onStartComment, onSelectMarker: onSelectMarker)
     }
 }
+#endif

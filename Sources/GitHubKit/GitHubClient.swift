@@ -19,14 +19,18 @@ public actor GitHubClient {
 
     /// - Parameters:
     ///   - session: The session used for every request.
-    ///   - token: Returns the token to authenticate with. Defaults to `gh auth token`.
-    public init(
-        session: URLSession = .shared,
-        token: @escaping @Sendable () async throws -> String = GitHubAuth.token
-    ) {
+    ///   - token: Returns the token to authenticate with.
+    public init(session: URLSession = .shared, token: @escaping @Sendable () async throws -> String) {
         self.session = session
         self.tokenProvider = token
     }
+
+    #if os(macOS)
+    /// Creates a client that authenticates with the token from `gh auth token`.
+    public init(session: URLSession = .shared) {
+        self.init(session: session, token: GitHubAuth.token)
+    }
+    #endif
 
     // MARK: REST
 

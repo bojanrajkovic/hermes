@@ -26,8 +26,8 @@ applies here as in the other lists.
 
 ## Signals
 
-`attentionReason(for:viewer:signals:now:)` in `Sources/Hermes/Attention.swift`
-decides, from the pull request and `AttentionSignals`. The pull request holds
+`attentionReason(for:viewer:signals:now:)` in `StateKit` computes the reason
+from the pull request and `AttentionSignals`. The pull request holds
 most of what a reason needs, so a reason is as current as the pull request:
 
 - `requestedReviewers`: the people and teams it asks. A request by name is

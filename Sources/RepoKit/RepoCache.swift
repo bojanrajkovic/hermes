@@ -7,7 +7,12 @@ import Foundation
 /// only the commits the app asks for are fetched. Calls for the same
 /// repository run one at a time; calls for different repositories run
 /// concurrently.
+///
+/// On iOS, which can't run `git`, `RepoCache` is an empty type. It exists
+/// there so that an initializer that takes a cache, such as the diff model's,
+/// has the same signature on both platforms.
 public actor RepoCache {
+    #if os(macOS)
     /// `~/Library/Caches/Hermes/repos`.
     public static var defaultRoot: URL {
         URL.cachesDirectory.appending(path: "Hermes/repos", directoryHint: .isDirectory)
@@ -148,4 +153,7 @@ public actor RepoCache {
             in: directory
         )
     }
+    #else
+    public init() {}
+    #endif
 }

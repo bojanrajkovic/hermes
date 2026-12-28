@@ -3,7 +3,7 @@
 Hermes is a Swift package. `swift build` compiles it, `build.sh` assembles and
 signs the app bundle, and `make` drives both. There is no Xcode project. Xcode
 only provides the tools: `swift`, `codesign`, `iconutil`, `notarytool`, and
-`stapler`.
+`stapler`. `make ios-check` is the one command that builds with `xcodebuild`.
 
 ```mermaid
 flowchart LR
@@ -27,14 +27,16 @@ flowchart LR
 | `make run` | Release build, then opens the app. A debug build scrolls the diff noticeably slower. |
 | `make test` | Runs `swift test`. |
 | `make check` | Runs `swift build` only. No bundle and no signing. |
+| `make ios-check` | Compiles the `HermesShared` targets for the iOS simulator and writes to `build/ios`. See [ios.md](ios.md). |
 | `make release` | Release build into `build/Hermes.app`. |
-| `make packages` | Run after a version change in `Package.swift`. Resolves the packages and re-copies the four grammar scanners in `Sources/TreeSitterScanners`. |
+| `make packages` | Run after a version change in `Package.swift`. Resolves the packages and re-copies the four grammar scanners in `Sources/TreeSitterScanners`. After a hand edit to `Package.swift`, it fails until `Package.resolved` has the new hash. See [PROBLEMS.md](../PROBLEMS.md). |
 | `make icon` | Regenerates `build/AppIcon.icns`. |
 | `make install` | Copies the app to `/Applications` and registers it with LaunchServices. |
 | `make clean` | Removes `build/`, `.build/`, and `dist/`. |
 | `make help` | Lists every target. |
 
-A change must pass `make check` and `make test`. Look at a UI change in the
+A change must pass `make check` and `make test`. A change to a target that
+builds for iOS must also pass `make ios-check`. Look at a UI change in the
 running app too, because a view can compile and still lay out wrong.
 
 ## Tool versions
@@ -147,11 +149,13 @@ preset's `chore(deps):` prefixes are off.
 
 ## The package
 
-`Package.swift` uses tools version 6.2, targets macOS 26, and compiles every
-Swift target in Swift 6 language mode.
+`Package.swift` uses tools version 6.2, targets macOS 26 and iOS 27.1, and
+compiles every Swift target in Swift 6 language mode.
 
 - The library targets and the `Hermes` executable.
   [architecture.md](architecture.md) describes them.
+- `HermesShared`, a library product of the targets that build for iOS.
+  `make ios-check` builds it. [ios.md](ios.md) lists the targets.
 - `TreeSitterScanners` is a C target. It holds scanner sources that four
   grammar packages do not compile when used as dependencies.
 - Test targets under `Tests/`, named for the target they test:
@@ -228,8 +232,8 @@ flowchart LR
     Z --> K
 ```
 
-CI's `Compile and test` job runs `make check` and `make test` on GitHub's
-Xcode 27 image. It runs for a pull request or a push to `main` that changes
+CI's `Compile and test` job runs `make check`, `make test`, and
+`make ios-check` on GitHub's Xcode 27 image. It runs for a pull request or a push to `main` that changes
 any of these:
 
 - `Package.swift` or `Package.resolved`

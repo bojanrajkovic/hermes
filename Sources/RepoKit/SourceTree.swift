@@ -48,6 +48,7 @@ public protocol SourceTree: Sendable {
     func grep(word: String) async throws -> [GrepMatch]
 }
 
+#if os(macOS)
 /// A commit in a bare clone held by `RepoCache`.
 public struct CommitTree: SourceTree, Hashable {
     /// The bare repository that holds the commit.
@@ -93,3 +94,4 @@ func parseGrep(_ output: String, prefix: String = "") -> [GrepMatch] {
         )
     }
 }
+#endif

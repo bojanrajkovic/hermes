@@ -1,3 +1,4 @@
+#if os(macOS)
 import GitHubKit
 import HermesUI
 import SwiftUI
@@ -329,3 +330,4 @@ private struct CheckSummaryRow: View {
         .accessibilityHint("Shows the check's details")
     }
 }
+#endif

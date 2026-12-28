@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import OSLog
 import SwiftUI
@@ -93,7 +94,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "hermes-md"
     static let shellURL = URL(string: "\(scheme)://bundle/index.html")!
 
-    nonisolated static let root = Bundle.module.url(forResource: "Resources", withExtension: nil)!.standardizedFileURL
+    nonisolated static let root = Bundle.module.url(forResource: "Page", withExtension: nil)!.standardizedFileURL
 
     private static let localPrefix = "/local/"
     private static let mimeTypes = ["html": "text/html", "js": "text/javascript", "css": "text/css"]
@@ -364,3 +365,4 @@ final class ImageLightbox: NSObject {
         window.close()
     }
 }
+#endif

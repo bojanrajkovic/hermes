@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 
 /// A search hit. `range` is in UTF-16 units of the line's text.
@@ -303,3 +304,4 @@ enum LogPalette {
         }
     }
 }
+#endif

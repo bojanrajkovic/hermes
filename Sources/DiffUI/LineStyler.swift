@@ -1,7 +1,14 @@
-import AppKit
 import DiffKit
 import SwiftUI
 import SyntaxKit
+
+#if os(macOS)
+import AppKit
+private typealias PlatformColor = NSColor
+#else
+import UIKit
+private typealias PlatformColor = UIColor
+#endif
 
 /// A stretch of one line that is drawn with one set of attributes.
 struct StyledSpan: Hashable, Sendable {
@@ -14,12 +21,12 @@ struct StyledSpan: Hashable, Sendable {
 
 /// Colors for diff rows and syntax tokens. Each adapts to light and dark.
 enum DiffColors {
-    static let addedRow = Color(nsColor: .systemGreen).opacity(0.13)
-    static let addedGutter = Color(nsColor: .systemGreen).opacity(0.22)
-    static let addedEmphasis = Color(nsColor: .systemGreen).opacity(0.36)
-    static let removedRow = Color(nsColor: .systemRed).opacity(0.12)
-    static let removedGutter = Color(nsColor: .systemRed).opacity(0.21)
-    static let removedEmphasis = Color(nsColor: .systemRed).opacity(0.36)
+    static let addedRow = Color(platformColor: .systemGreen).opacity(0.13)
+    static let addedGutter = Color(platformColor: .systemGreen).opacity(0.22)
+    static let addedEmphasis = Color(platformColor: .systemGreen).opacity(0.36)
+    static let removedRow = Color(platformColor: .systemRed).opacity(0.12)
+    static let removedGutter = Color(platformColor: .systemRed).opacity(0.21)
+    static let removedEmphasis = Color(platformColor: .systemRed).opacity(0.36)
     /// The text of `+12` and `−3` counts.
     static let addedText = adaptive(light: 0x1A7F37, dark: 0x3FB950)
     static let removedText = adaptive(light: 0xCF222E, dark: 0xF85149)
@@ -67,15 +74,31 @@ enum DiffColors {
     private static let tag = adaptive(light: 0x116329, dark: 0x7EE787)
 
     private static func adaptive(light: Int, dark: Int) -> Color {
-        func color(_ hex: Int) -> NSColor {
-            NSColor(
-                srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: 1
-            )
+        func color(_ hex: Int) -> PlatformColor {
+            let red = CGFloat((hex >> 16) & 0xFF) / 255, green = CGFloat((hex >> 8) & 0xFF) / 255, blue = CGFloat(hex & 0xFF) / 255
+            #if os(macOS)
+            return NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
+            #else
+            return UIColor(red: red, green: green, blue: blue, alpha: 1)
+            #endif
         }
+        #if os(macOS)
         return Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? color(dark) : color(light)
         })
+        #else
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? color(dark) : color(light) })
+        #endif
+    }
+}
+
+extension Color {
+    fileprivate init(platformColor: PlatformColor) {
+        #if os(macOS)
+        self.init(nsColor: platformColor)
+        #else
+        self.init(uiColor: platformColor)
+        #endif
     }
 }
 
