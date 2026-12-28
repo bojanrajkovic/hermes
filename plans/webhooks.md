@@ -106,8 +106,8 @@ first, and once more five seconds after that load for the ones that came
 meanwhile.
 
 The checks list reloads while a check is queued or running, while a workflow
-run waits for approval, and for two minutes while the list is empty. The
-two-minute wait covers the few seconds GitHub takes to create a commit's
+run waits for approval, while a required check is missing, and for two minutes
+while the list is empty. The two-minute wait covers the few seconds GitHub takes to create a commit's
 checks after a push.
 [store.md](store.md#polling) has the details. A delivery that puts a check
 back in the queued or running state makes the store's next poll reload it, so

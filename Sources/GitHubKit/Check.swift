@@ -156,6 +156,19 @@ public enum Check: Sendable, Hashable, Identifiable {
     case run(CheckRun)
     case status(StatusContext)
 
+    /// Returns a check in the `expected` state for each required name that doesn't match a reported check.
+    // shortcut: matches by name only, so a check with a required name counts as reported even when
+    // the rule expects it from another app.
+    // Compare the rule's app too if that ever hides a missing check.
+    public static func missing(required: [String], from checks: [Check]) -> [Check] {
+        let reported = Set(checks.map(\.name))
+        return required.filter { !reported.contains($0) }.map {
+            .status(StatusContext(
+                context: $0, state: .expected, targetURL: nil, description: "Required, but nothing has reported it"
+            ))
+        }
+    }
+
     /// Queued or running: a later load can find it finished.
     public var isPending: Bool {
         switch self {

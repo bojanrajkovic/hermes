@@ -166,12 +166,19 @@ extension GitHubStore {
 
     // MARK: Merging
 
+    /// Returns the names of the checks that the pull request must pass to merge. Returns an empty
+    /// list when the pull request is merged or closed, or before its readiness loads.
+    public func requiredChecks(of pullRequest: PullRequest) -> [String] {
+        pullRequest.state == .open ? readiness[pullRequest.key]?.requiredChecks ?? [] : []
+    }
+
     /// Loads whether the pull request can merge, and how.
     /// A failed load leaves the inputs unrecorded, so the next poll tries again.
     public func loadReadiness(_ key: ItemKey) async {
-        let input = pullRequests[key].map(ReadinessInput.init)
-        guard let loaded = try? await client.mergeReadiness(repository: key.repository, number: key.number) else { return }
+        guard let record = pullRequests[key], let loaded = try? await client.mergeReadiness(
+            repository: key.repository, number: key.number, rulesBranch: record.rulesBranch
+        ) else { return }
         readiness[key] = loaded
-        if let input { readinessInputs[key] = input }
+        readinessInputs[key] = ReadinessInput(record)
     }
 }

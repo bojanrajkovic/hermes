@@ -154,6 +154,11 @@ public struct PullRequest: Sendable, Hashable, Identifiable {
         self.state = state
         self.isCrossRepository = isCrossRepository
     }
+
+    /// The branch whose rules decide what merging requires. GitHub applies the rules of the
+    /// stack's target branch to every pull request in the stack, even to one whose own base is
+    /// another branch in the stack.
+    public var rulesBranch: String { stack?.baseRefName ?? baseRefName }
 }
 
 extension PullRequest: Codable {

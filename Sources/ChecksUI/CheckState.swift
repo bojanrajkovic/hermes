@@ -4,6 +4,8 @@ import GitHubKit
 /// What a check's glyph and status label show. Finer than `Check.Outcome`,
 /// which folds cancelled and action-required checks into "failed".
 enum CheckState: Sendable, Hashable, CaseIterable {
+    /// Merging requires the check, and nothing has reported it.
+    case expected
     case passed, failed, running, queued, skipped, cancelled, neutral, actionRequired
 
     init(_ check: Check) {
@@ -13,7 +15,8 @@ enum CheckState: Sendable, Hashable, CaseIterable {
             switch status.state {
             case .success: self = .passed
             case .failure, .error: self = .failed
-            case .pending, .expected: self = .queued
+            case .pending: self = .queued
+            case .expected: self = .expected
             }
         }
     }
@@ -37,6 +40,7 @@ enum CheckState: Sendable, Hashable, CaseIterable {
 
     var label: String {
         switch self {
+        case .expected: "Not reported"
         case .passed: "Passed"
         case .failed: "Failed"
         case .running: "Running"
@@ -51,6 +55,7 @@ enum CheckState: Sendable, Hashable, CaseIterable {
     /// Each state has its own shape, so the glyph reads without its color.
     var symbol: String {
         switch self {
+        case .expected: "questionmark.circle.fill"
         case .passed: "checkmark.circle.fill"
         case .failed: "xmark.circle.fill"
         case .running: "arrow.triangle.2.circlepath"
@@ -66,49 +71,65 @@ enum CheckState: Sendable, Hashable, CaseIterable {
     var attentionRank: Int {
         switch self {
         case .failed: 0
-        case .actionRequired: 1
-        case .cancelled: 2
-        case .running: 3
-        case .queued: 4
-        case .passed: 5
-        case .neutral: 6
-        case .skipped: 7
+        case .expected: 1
+        case .actionRequired: 2
+        case .cancelled: 3
+        case .running: 4
+        case .queued: 5
+        case .passed: 6
+        case .neutral: 7
+        case .skipped: 8
         }
     }
 }
 
-/// The checks of one workflow, or the checks that belong to none.
+/// One section of the check list.
 struct CheckGroup: Identifiable, Equatable {
-    /// The workflow's name. Nil for checks from other apps and legacy statuses.
-    let workflow: String?
+    enum Kind: Hashable {
+        /// Required checks that nothing has reported.
+        case expected
+        /// The checks of the workflow with this name.
+        case workflow(String)
+        /// Checks from other apps and legacy statuses.
+        case other
+    }
+
+    let id: Kind
     var checks: [Check]
 
-    var id: String { workflow ?? "" }
-    var title: String { workflow ?? "Other checks" }
+    var title: String {
+        switch id {
+        case .expected: "Required, not reported"
+        case .workflow(let name): name
+        case .other: "Other checks"
+        }
+    }
 }
 
 enum CheckList {
-    /// Groups checks by workflow name, in order of first appearance, with the
-    /// checks that have no workflow last.
+    /// Groups checks by workflow name, in order of first appearance. Required checks that
+    /// nothing has reported come first, and the other checks without a workflow last.
     static func grouped(_ checks: [Check]) -> [CheckGroup] {
         var groups: [CheckGroup] = []
         var other: [Check] = []
-        for check in checks {
+        let expected = checks.filter { $0.state == .expected }
+        if !expected.isEmpty { groups.append(CheckGroup(id: .expected, checks: expected)) }
+        for check in checks where check.state != .expected {
             guard case .run(let run) = check, let workflow = run.workflow else {
                 other.append(check)
                 continue
             }
-            if let index = groups.firstIndex(where: { $0.workflow == workflow.name }) {
+            if let index = groups.firstIndex(where: { $0.id == .workflow(workflow.name) }) {
                 groups[index].checks.append(check)
             } else {
-                groups.append(CheckGroup(workflow: workflow.name, checks: [check]))
+                groups.append(CheckGroup(id: .workflow(workflow.name), checks: [check]))
             }
         }
-        if !other.isEmpty { groups.append(CheckGroup(workflow: nil, checks: other)) }
+        if !other.isEmpty { groups.append(CheckGroup(id: .other, checks: other)) }
         return groups
     }
 
-    /// Failed checks first, then the ones still running, then the rest.
+    /// Sorts failed checks first, then required checks that nothing has reported, then running checks, then the rest.
     /// Checks in the same state keep GitHub's order.
     static func attentionFirst(_ checks: [Check]) -> [Check] {
         checks.enumerated()
@@ -119,7 +140,7 @@ enum CheckList {
     /// A one-line count by state, such as "7 passed, 1 failed".
     static func rollup(_ checks: [Check]) -> String {
         let counts = Dictionary(grouping: checks, by: \.state).mapValues(\.count)
-        let order: [CheckState] = [.passed, .failed, .cancelled, .actionRequired, .running, .queued, .skipped, .neutral]
+        let order: [CheckState] = [.passed, .failed, .expected, .cancelled, .actionRequired, .running, .queued, .skipped, .neutral]
         let parts = order.compactMap { state in counts[state].map { "\($0) \(state.label.lowercased())" } }
         return parts.isEmpty ? "No checks" : parts.joined(separator: ", ")
     }
