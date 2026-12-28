@@ -26,6 +26,11 @@ import Testing
         #expect(numbers(.all) == [1, 2, 3, 5])
     }
 
+    @Test func aMissingRequiredCheckCountsAsFailing() {
+        let missing = pullRequest(6, author: user("alice"), checks: .missing)
+        #expect(InboxFilter.failing.matches(missing, viewer: "bojan", attention: AttentionSignals(), now: .now, showingAllBots: false))
+    }
+
     @Test func needsAttentionLeavesOutQuietBots() {
         // Yours (1) is old, passing, and unreviewed, so it needs nothing.
         #expect(numbers(.needsAttention) == [2])

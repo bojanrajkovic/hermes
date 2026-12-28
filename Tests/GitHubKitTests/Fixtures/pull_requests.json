@@ -25,6 +25,7 @@
           "deletions": 1,
           "changedFiles": 6,
           "mergeable": "MERGEABLE",
+          "mergeStateStatus": "CLEAN",
           "autoMergeRequest": { "mergeMethod": "SQUASH" },
           "reviewRequests": { "nodes": [
             { "requestedReviewer": { "login": "alice" } },
@@ -93,6 +94,7 @@
           "deletions": 1,
           "changedFiles": 8,
           "mergeable": "MERGEABLE",
+          "mergeStateStatus": "CLEAN",
           "repository": {
             "name": "airway",
             "owner": {
@@ -150,6 +152,7 @@
           "deletions": 10,
           "changedFiles": 14,
           "mergeable": "MERGEABLE",
+          "mergeStateStatus": "CLEAN",
           "repository": {
             "name": "airway",
             "owner": {
@@ -207,6 +210,7 @@
           "deletions": 6,
           "changedFiles": 6,
           "mergeable": "MERGEABLE",
+          "mergeStateStatus": "CLEAN",
           "repository": {
             "name": "airway",
             "owner": {
@@ -262,6 +266,7 @@
           "deletions": 1,
           "changedFiles": 1,
           "mergeable": "MERGEABLE",
+          "mergeStateStatus": "CLEAN",
           "repository": {
             "name": "hermes-playground",
             "owner": {

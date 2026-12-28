@@ -42,6 +42,8 @@ What is built and works, and what is known not to work or is unverified.
 - Failed checks that merging does not require show as a yellow warning, not a
   red failure, and do not count as failing in the Failing filter or the
   attention inbox.
+- A pull request whose required check never reported shows "Required check
+  missing", and counts as failing in the Failing filter and the attention inbox.
 - The lists refresh every 15 seconds while Hermes is in front, on a timer in
   the background (30 seconds to 5 minutes, 1 minute by default), when the app
   becomes active, and on ⌘R. The first load shows the viewer's own pull

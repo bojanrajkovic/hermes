@@ -46,6 +46,7 @@ import Testing
     @Test func yourPullRequestNeedsAction() {
         #expect(reason(pullRequest(1, author: user("bojan"), review: .changesRequested)) == .changesRequested)
         #expect(reason(pullRequest(1, author: user("bojan"), checks: .failed)) == .failingChecks)
+        #expect(reason(pullRequest(1, author: user("bojan"), checks: .missing)) == .failingChecks)
         #expect(reason(pullRequest(1, author: user("bojan"), checks: .optionalFailed)) == nil)
         #expect(reason(pullRequest(1, author: user("bojan"), mergeable: .conflicting)) == .conflicts)
     }

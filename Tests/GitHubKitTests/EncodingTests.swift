@@ -22,7 +22,7 @@ import Testing
             repository: RepositoryRef(owner: "a", name: "b"), author: user, isDraft: true, createdAt: .now,
             updatedAt: .now, headRefName: "head", baseRefName: "main", headOID: "abc", reviewDecision: .approved,
             additions: 1, deletions: 2, changedFileCount: 3, mergeable: .conflicting,
-            labels: [GitHubLabel(name: "bug", color: "ff0000")], checkState: .optionalFailed,
+            labels: [GitHubLabel(name: "bug", color: "ff0000")], checkState: .missing,
             stack: StackEntry(stackID: "S_1", stackNumber: 4, size: 2, baseRefName: "main", position: 2),
             closingIssueNumbers: [7], autoMergeMethod: .squash,
             requestedReviewers: [.user(login: "ann"), .team(organization: "acme", slug: "core")],

@@ -8,7 +8,7 @@ enum AttentionReason: Int, Comparable, Hashable, Sendable {
     case reviewRequested
     /// The viewer's pull request has a review asking for changes.
     case changesRequested
-    /// The viewer's pull request has a failing check.
+    /// The viewer's pull request has a required check that failed or never reported.
     case failingChecks
     /// The viewer's pull request has merge conflicts.
     case conflicts
@@ -70,7 +70,7 @@ func attentionReason(for pullRequest: PullRequest, viewer: String, signals: Atte
     if signals.mentions.contains(pullRequest.id) { reasons.append(.mentioned) }
 
     if isMine {
-        let failing = pullRequest.checkState == .failed
+        let failing = pullRequest.checkState?.isFailing == true
         if pullRequest.reviewDecision == .changesRequested { reasons.append(.changesRequested) }
         if failing { reasons.append(.failingChecks) }
         if pullRequest.mergeable == .conflicting { reasons.append(.conflicts) }
@@ -78,7 +78,7 @@ func attentionReason(for pullRequest: PullRequest, viewer: String, signals: Atte
             reasons.append(.needsRebase)
         }
         // Checks that merging does not require do not hold it back.
-        let checksPass = pullRequest.checkState != .failed && pullRequest.checkState != .pending
+        let checksPass = !failing && pullRequest.checkState != .pending
         if pullRequest.reviewDecision == .approved, checksPass, pullRequest.mergeable == .mergeable, !pullRequest.isDraft {
             reasons.append(.readyToMerge)
         }

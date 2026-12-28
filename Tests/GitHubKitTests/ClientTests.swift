@@ -180,7 +180,7 @@ actor TokenCounter {
         let client = client { request in
             guard request.body.contains("isRequired(pullRequestId: $p0)") else { return .init(body: #"{"data": {"nodes": [\#(node)]}}"#) }
             return .init(body: """
-                {"data": {"p0": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
+                {"data": {"p0": {"repository": {"ref": null}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
                   {"__typename": "CheckRun", "databaseId": 1, "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS",
                    "checkSuite": {"app": null}, "isRequired": true},
                   {"__typename": "StatusContext", "context": "coverage", "state": "FAILURE", "isRequired": false}
@@ -192,6 +192,65 @@ actor TokenCounter {
 
         #expect(pullRequests.map(\.checkState) == [.optionalFailed])
         #expect(StubProtocol.requests.withLock { $0.last?.body.contains(#""p0":"\#(id)""#) } == true)
+    }
+
+    /// Returns a stub that responds with one pull request whose checks passed, and then with the
+    /// checks that its branch requires.
+    private func passedPullRequest(
+        mergeState: String, hasMoreChecks: Bool = false
+    ) throws -> @Sendable (StubProtocol.Recorded) -> StubProtocol.Response {
+        let json = try JSONSerialization.jsonObject(with: fixture("pull_requests")) as? [String: [String: [String: Any]]]
+        var passed = try #require((json?["data"]?["search"]?["nodes"] as? [[String: Any]])?.first)
+        passed["id"] = "PR_1"
+        passed["__typename"] = "PullRequest"
+        passed["mergeStateStatus"] = mergeState
+        passed["commits"] = ["nodes": [["commit": ["statusCheckRollup": ["state": "SUCCESS"]]]]]
+        let node = String(decoding: try JSONSerialization.data(withJSONObject: passed), as: UTF8.self)
+        return { request in
+            if request.body.contains("issueOrPullRequest") {
+                return .init(body: #"{"data": {"repository": {"issueOrPullRequest": \#(node)}}}"#)
+            }
+            guard request.body.contains("isRequired(pullRequestId: $p0)") else { return .init(body: #"{"data": {"nodes": [\#(node)]}}"#) }
+            return .init(body: """
+                {"data": {"p0": {
+                  "repository": {"ref": {"refUpdateRule": null, "rules": {"nodes": [
+                    {"parameters": {"requiredStatusChecks": [{"context": "test"}, {"context": "title"}]}}
+                  ]}}},
+                  "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {
+                    "pageInfo": {"hasNextPage": \(hasMoreChecks), "endCursor": "c1"},
+                    "nodes": [{"__typename": "StatusContext", "context": "test", "state": "SUCCESS", "isRequired": true}]
+                  }}}}]}
+                }}}
+                """)
+        }
+    }
+
+    // GitHub returns UNKNOWN until it has computed the merge state. DIRTY means conflicts, which
+    // hide a missing check.
+    @Test(arguments: ["BLOCKED", "UNKNOWN", "DIRTY", "A_STATE_GITHUB_ADDS_LATER"])
+    func loadingAPullRequestWithPassedChecksFindsAMissingRequiredCheck(mergeState: String) async throws {
+        let client = client(respond: try passedPullRequest(mergeState: mergeState))
+        #expect(try await client.pullRequests(ids: ["PR_1"]).map(\.checkState) == [.missing])
+        #expect(StubProtocol.requests.withLock { $0.last?.body.contains(#""b0":"refs\/heads\/"#) } == true)
+
+        // Loading the pull request by number, as Hermes does after a webhook, sets the same state.
+        guard case .pullRequest(let one) = try await client.item(ItemKey(repository: repository, number: 1)) else {
+            Issue.record("Expected a pull request")
+            return
+        }
+        #expect(one.checkState == .missing)
+    }
+
+    @Test func aRequiredCheckThatMayBeOnALaterPageDoesNotCountAsMissing() async throws {
+        let client = client(respond: try passedPullRequest(mergeState: "BLOCKED", hasMoreChecks: true))
+        #expect(try await client.pullRequests(ids: ["PR_1"]).map(\.checkState) == [.passed])
+    }
+
+    @Test(arguments: ["CLEAN", "UNSTABLE"])
+    func aPullRequestThatMeetsItsRequirementsLoadsWithOneRequest(mergeState: String) async throws {
+        let client = client(respond: try passedPullRequest(mergeState: mergeState))
+        #expect(try await client.pullRequests(ids: ["PR_1"]).map(\.checkState) == [.passed])
+        #expect(StubProtocol.requests.withLock { $0.count } == 1)
     }
 
     @Test(arguments: [

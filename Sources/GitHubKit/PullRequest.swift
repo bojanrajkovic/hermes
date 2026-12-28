@@ -35,6 +35,8 @@ public enum ChecksRollup: String, Sendable, Hashable, Codable {
     case failed
     /// Checks failed, but none that the base branch requires, and every required check has finished.
     case optionalFailed
+    /// A required check never reported, and no other required check failed or is running.
+    case missing
 
     init(_ state: StatusState) {
         switch state {
@@ -44,9 +46,20 @@ public enum ChecksRollup: String, Sendable, Hashable, Codable {
         }
     }
 
-    /// What a failed rollup amounts to, given the outcomes of the checks the base branch requires.
-    static func settled(required: [Check.Outcome]) -> ChecksRollup {
-        if required.contains(.failed) { .failed } else if required.contains(.pending) { .pending } else { .optionalFailed }
+    /// Whether a required check failed or never reported.
+    public var isFailing: Bool { self == .failed || self == .missing }
+
+    /// Returns a pull request's `checkState`, based on GitHub's rollup and the state of the required checks.
+    ///
+    /// - Parameters:
+    ///   - rollup: GitHub's rollup. Nil when the commit has no checks.
+    ///   - required: The outcomes of the required checks that reported.
+    ///   - isMissingOne: Whether a required check is missing.
+    static func settled(_ rollup: ChecksRollup?, required: [Check.Outcome], isMissingOne: Bool) -> ChecksRollup? {
+        if required.contains(.failed) { return .failed }
+        if required.contains(.pending) { return .pending }
+        if isMissingOne { return .missing }
+        return rollup == .failed ? .optionalFailed : rollup
     }
 }
 
@@ -167,7 +180,7 @@ extension PullRequest: Codable {
         case baseRefName, headRefOid, reviewDecision, additions, deletions, changedFiles, mergeable
         case labels, commits, stack, stackEntry, closingIssuesReferences, autoMergeRequest
         case reviewRequests, viewerLatestReview, state, isCrossRepository
-        /// Not GitHub's: the store's cache writes it, because GitHub's rollup can't say `optionalFailed`.
+        /// The store's cache writes this key, because GitHub's rollup has no value for `optionalFailed` or `missing`.
         case checkState
     }
 

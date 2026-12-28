@@ -133,7 +133,7 @@ enum InboxFilter: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .needsAttention: return attentionReason(for: pullRequest, viewer: viewer, signals: attention, now: now) != nil
         case .yours: return pullRequest.author?.login == viewer
-        case .failing: return pullRequest.checkState == .failed
+        case .failing: return pullRequest.checkState?.isFailing == true
         case .drafts: return pullRequest.isDraft
         case .bots, .all: return true
         }
@@ -194,6 +194,7 @@ extension StatusKind {
         case .failed: self = .failed
         case .optionalFailed: self = .warning
         case .pending: self = .pending
+        case .missing: self = .missing
         case nil: self = .none
         }
     }
