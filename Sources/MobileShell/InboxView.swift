@@ -10,7 +10,8 @@ struct InboxView: View {
     let store: GitHubStore
     /// The owner whose pull requests the tab lists.
     let owner: String
-    /// The signed-in user, whose attention the filters are about.
+    /// The signed-in user. The filters use this login to find the user's own pull requests and
+    /// those that need the user's attention.
     let viewer: String
     @Binding var open: ItemKey?
     @State private var filter = InboxFilter.needsAttention
@@ -22,9 +23,9 @@ struct InboxView: View {
         let list = filter.list(pullRequests, viewer: viewer, attention: attention, now: now, showingAllBots: false)
 
         List {
-            // The chips are the list's pinned header, not a bar above the list. A scroll view in
-            // a bar insets its content by the navigation bar's safe area, which pushes the chips
-            // out of the bar.
+            // The chips are the list's pinned section header. If they were in a bar above the
+            // list, the bar's scroll view would inset its content by the navigation bar's safe
+            // area and draw the chips below the bar.
             Section {
                 RefreshError(store: store, login: owner)
                 PullRequestRows(groups: list.groups, open: $open, reasons: list.reasons, showsRepository: true)
@@ -69,7 +70,7 @@ private struct FilterChips: View {
                     if filter == selection {
                         chip.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
                     } else {
-                        // A list header dims `.primary`, so the label color is named outright.
+                        // A list header dims `.primary`, so the chip's label uses `Color(.label)`.
                         chip.buttonStyle(.bordered).foregroundStyle(Color(.label))
                     }
                 }
@@ -79,9 +80,9 @@ private struct FilterChips: View {
             .padding(.vertical, Theme.rowGlyphSpacing)
         }
         .scrollIndicators(.hidden)
-        .font(.body)
+        .font(Theme.Fonts.body)
         .textCase(nil)
-        // Rows scroll under the pinned header, so its background hides them.
+        // Rows scroll under the pinned header, so the header needs an opaque background to hide them.
         .background(Color(.systemBackground))
         .listRowInsets(EdgeInsets())
     }

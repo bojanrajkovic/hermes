@@ -84,10 +84,10 @@ extension Demo {
 }
 
 extension Demo {
-    /// Creates the app's `AccountsModel` as the launch switches say:
+    /// Creates the app's `AccountsModel`. The launch switches configure it:
     /// - `HERMES_DEMO=1` signs in two invented users.
-    /// - `HERMES_TOKEN` signs in the user that the token belongs to, in memory, so the
-    ///   Keychain isn't read or written.
+    /// - `HERMES_TOKEN` signs in the user that the token belongs to, and stores the sign-in in
+    ///   memory instead of the Keychain.
     /// - `HERMES_SCREEN=sign-in` starts a sign-in at launch.
     @MainActor
     static func accounts() -> AccountsModel {
@@ -97,7 +97,9 @@ extension Demo {
             accounts = AccountsModel(storage: MemoryStorage(demoUsers), defaults: UserDefaults(suiteName: "hermes-demo")!)
         } else if let token = environment["HERMES_TOKEN"], !token.isEmpty {
             let storage = MemoryStorage([])
-            accounts = AccountsModel(storage: storage)
+            // This launch saves its current user in the demo's defaults, so the standard defaults
+            // still contain the user that a normal launch saved.
+            accounts = AccountsModel(storage: storage, defaults: UserDefaults(suiteName: "hermes-demo")!)
             Task {
                 // A token from `gh` has no refresh token and doesn't expire.
                 let pair = UserToken(
@@ -109,7 +111,7 @@ extension Demo {
                     accounts.show(signIn.login)
                 } catch {
                     Logger(subsystem: "com.coderinserepeat.hermes", category: "sign-in")
-                        .error("HERMES_TOKEN didn't sign in: \(error, privacy: .public)")
+                        .error("couldn't sign in with HERMES_TOKEN: \(error, privacy: .public)")
                 }
             }
         } else {
@@ -119,7 +121,7 @@ extension Demo {
         return accounts
     }
 
-    /// The invented users of `HERMES_DEMO=1`. Their tokens are not real, so GitHub rejects
+    /// The invented users that `HERMES_DEMO=1` signs in. Their tokens are not real, so GitHub rejects
     /// every request made with them.
     private static var demoUsers: [SignIn] {
         ["monalisa", "octocat"].map { login in
@@ -133,7 +135,7 @@ extension Demo {
     }
 }
 
-/// Sign-ins kept in memory, for the launch switches that sign in without the Keychain.
+/// Keeps sign-ins in memory, for the launch switches that sign in without the Keychain.
 private final class MemoryStorage: SignInStorage, @unchecked Sendable {
     private let lock = NSLock()
     private var signIns: [SignIn]

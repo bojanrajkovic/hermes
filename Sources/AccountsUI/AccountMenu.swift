@@ -3,9 +3,9 @@ import GitHubKit
 import HermesUI
 import SwiftUI
 
-/// The current user's avatar as a toolbar button. Its menu picks the owner whose lists
-/// the app shows: the user, or one of the user's organizations. It also lists the signed-in
-/// users, switches between them, adds a user, and signs the current user out.
+/// The current user's avatar as a toolbar button. Its menu has a picker for the owner whose
+/// lists the app shows: the user, or one of the user's organizations. The menu also lists the
+/// signed-in users, switches between them, adds a user, and signs the current user out.
 public struct AccountMenu: View {
     private let model: AccountsModel
     private let owners: [Account]

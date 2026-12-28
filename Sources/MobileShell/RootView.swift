@@ -5,7 +5,7 @@ import SwiftUI
 /// The iPhone and iPad app's window. It shows the signed-out screen while nobody is
 /// signed in, and the app for the current user otherwise.
 public struct RootView: View {
-    @State private var model = AppModel()
+    private let model = AppModel.shared
     @Environment(\.scenePhase) private var phase
 
     public init() {}

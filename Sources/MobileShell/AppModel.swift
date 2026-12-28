@@ -8,14 +8,18 @@ import StateKit
 private let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "store")
 
 /// The iOS app's state that outlives a view: who is signed in, and the current user's GitHub
-/// state. It is the iOS counterpart of the Mac's `AppStore`.
+/// state. It's the iOS counterpart of the Mac's `AppStore`.
 @Observable @MainActor
 final class AppModel {
+    /// The app's only instance. Every scene reads it, and it stays the same instance when
+    /// SwiftUI creates `RootView` again.
+    static let shared = AppModel()
+
     let accounts: AccountsModel
     /// The current user's state. Nil while nobody is signed in.
     private(set) var user: UserModel?
 
-    init() {
+    private init() {
         #if DEBUG
         accounts = Demo.accounts()
         #else
@@ -24,10 +28,13 @@ final class AppModel {
         userChanged()
     }
 
-    /// Makes `user` the accounts model's current user. Call it when that user changes. Each
-    /// user gets a new `UserModel`, so one user's lists never show for another user.
+    /// Updates `user` to match the accounts model's current user. Call it when that user
+    /// changes. It creates a new `UserModel` for each user, so one user's lists never show for
+    /// another user.
     func userChanged() {
         guard accounts.currentLogin != user?.login else { return }
+        // The cache contains the previous user's lists, so delete it when that user signs out or the app shows another user.
+        if user != nil, !Demo.isOn { try? FileManager.default.removeItem(at: StoreSnapshot.url) }
         if let login = accounts.currentLogin, let client = accounts.client {
             let user = UserModel(login: login, client: client)
             self.user = user
@@ -38,10 +45,10 @@ final class AppModel {
     }
 
     /// Saves the current user's store for the next launch. Call it when the app goes to the
-    /// background, which is the last moment an iOS app is sure to run.
+    /// background, because iOS can end a background app without notifying it.
     func saveSnapshot() {
         guard !Demo.isOn, let snapshot = user?.github.snapshot() else { return }
-        // The write is atomic, so the last snapshot stays if iOS suspends the app before the write ends.
+        // The write is atomic, so the file still contains the previous snapshot if iOS suspends the app before the write finishes.
         Task.detached(priority: .utility) {
             do {
                 try snapshot.write(to: StoreSnapshot.url)
@@ -62,7 +69,8 @@ final class UserModel {
     /// The user's profile with their organizations. Nil until it loads.
     private(set) var viewer: ViewerProfile?
     /// The login of the owner whose lists show: the user, or one of the user's organizations.
-    /// It is saved for the next launch. Picking another owner closes the open pull requests.
+    /// Setting a different owner saves the login for the next launch and closes the pull request
+    /// that each tab has open.
     var owner: String {
         didSet {
             guard owner != oldValue else { return }
@@ -75,6 +83,7 @@ final class UserModel {
 
     private let client: GitHubClient
     private let defaults: UserDefaults
+    @ObservationIgnored private var isLoadingOwners = false
     private var ownerKey: String { "selectedOwner.\(login)" }
 
     /// The owners the user can pick: the user, then their organizations. Empty until the
@@ -91,7 +100,7 @@ final class UserModel {
         github = GitHubStore(client: client)
         owner = defaults.string(forKey: "selectedOwner.\(login)") ?? login
 
-        // Another user's snapshot is dropped by `signedIn(as:)`.
+        // `signedIn(as:)` clears a restored snapshot that belongs to another user.
         if !Demo.isOn { github.restore(from: StoreSnapshot.url) }
         github.signedIn(as: login)
         github.watched = { [weak self] owner in self?.watched(in: owner) ?? [] }
@@ -104,23 +113,27 @@ final class UserModel {
         #endif
     }
 
-    /// Loads the user's organizations for the owner picker, unless they have loaded. A failed
-    /// load leaves the picker out, and the next call tries again.
+    /// Loads the user's organizations for the owner picker, unless they're already loaded. If
+    /// the load fails, the account menu omits the picker, and the next call tries again.
     func loadOwners() async {
         // GitHub rejects the demo users' tokens.
-        guard viewer == nil, !Demo.isOn else { return }
+        guard viewer == nil, !isLoadingOwners, !Demo.isOn else { return }
+        isLoadingOwners = true
+        defer { isLoadingOwners = false }
         do {
             let viewer = try await client.viewer()
             self.viewer = viewer
-            // The user may have left the saved organization.
-            if viewer.account(owner) == nil { owner = login }
+            // The user may have left the saved organization, so fall back to the user's own login.
+            // Otherwise use GitHub's capitalization of the login, because the picker and the store
+            // compare logins case-sensitively.
+            owner = viewer.account(owner)?.login ?? login
         } catch {
             log.error("couldn't load the organizations of \(self.login, privacy: .public): \(error, privacy: .public)")
         }
     }
 
-    /// The pull requests that the lists show, most important first: the open ones, then the
-    /// attention inbox. Each refresh of `owner` loads them again by ID.
+    /// Returns the pull requests that the store reloads by ID on each refresh of `owner`, most
+    /// important first: the pull requests that the tabs have open, then the attention list.
     private func watched(in owner: String) -> [ItemKey] {
         guard owner == self.owner else { return [] }
         let attention = github.attention(of: owner)

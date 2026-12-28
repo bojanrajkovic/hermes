@@ -92,8 +92,8 @@ The iOS app has two parts. Almost all of it is package code:
 - **`MobileShell`** is the package target where features meet on iOS, as the
   `Hermes` target is on the Mac. `RootView` is the app's window. It shows the
   signed-out screen or the signed-in app. `AppModel` holds the state that
-  outlives a view, as `AppStore` does on the Mac: the `AccountsModel`, and a
-  `UserModel` for the current user.
+  outlives a view: the `AccountsModel`, and a `UserModel` for the current
+  user. It's the iOS counterpart of the Mac's `AppStore`.
 - **`Mobile/`** contains the Xcode app target, `HermesMobile`. `Mobile/App` has
   the asset catalog with the app icon, the privacy manifest, and the `@main`
   type, which shows `RootView`. Keep code out of it: `make ios-check` and
@@ -159,7 +159,7 @@ starts with `SIMCTL_CHILD_`.
 | Variable | Effect |
 |----------|--------|
 | `HERMES_DEMO=1` | Signs in two invented users, kept in memory, and fills the lists with invented pull requests. The users' tokens aren't real, so the app doesn't load from GitHub. |
-| `HERMES_TOKEN=<token>` | Signs in the user that the GitHub token belongs to and loads the lists from GitHub. The sign-in is kept in memory, so the app doesn't read or write the Keychain. |
+| `HERMES_TOKEN=<token>` | Signs in the user that the GitHub token belongs to and loads the lists from GitHub. The app keeps the sign-in in memory instead of the Keychain. |
 | `HERMES_SCREEN=sign-in` | Starts a sign-in at launch, so the screen shows a code from GitHub. |
 | `HERMES_SCREEN=repositories` | Starts on the Repositories tab. |
 | `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
@@ -170,7 +170,8 @@ To load the lists with the token that `gh` has, without printing the token:
 SIMCTL_CHILD_HERMES_TOKEN="$(gh auth token)" xcrun simctl launch booted com.coderinserepeat.hermes
 ```
 
-The app only reads from GitHub in this mode, as it does after a sign-in.
+A build launched this way sends only read requests to GitHub, like a build
+after a normal sign-in.
 
 ### Versions
 
@@ -319,8 +320,8 @@ creates that user's `GitHubClient`.
   sign-in fails, the sheet shows the reason and a Try Again button. The Cancel
   button cancels the sign-in.
 - **Somebody is signed in.** An avatar button in the Inbox's navigation bar
-  opens the account menu. The menu picks the owner whose lists show, switches
-  between users, adds a user, and signs the current user out. After a sign-out, the app shows the next signed-in user,
+  opens the account menu. The menu has a picker for the owner whose lists show.
+  It also switches between users, adds a user, and signs the current user out. After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
   expire, because revoking a token needs the client secret.
@@ -351,24 +352,26 @@ The lists show one owner at a time: the signed-in user, or one of the user's
 organizations. The Mac shows one account per window in the same way. When the
 user belongs to an organization, the account menu has a picker of owners, and
 `ViewerProfile.accounts` in `GitHubKit` supplies its rows. The Inbox and
-Repositories titles show the owner's login as a subtitle.
+Repositories screens show the owner's login as a subtitle under the title.
 
 `UserModel` stores the selected owner's login in `UserDefaults`, under a key
-for each user. At launch it shows the saved owner. If the user has left that
-organization, it shows the user's own account. Picking another owner closes
-the open pull requests and returns each tab to its first screen.
+for each user. At launch the app shows the saved owner, or the user's own
+account if the user has left that organization. Picking another owner closes
+the pull request that each tab has open and returns each tab to its first
+screen.
 
 ### The store
 
 `AppModel` creates a `UserModel` for the current user, and a new one when the
 current user changes. A `UserModel` owns that user's `GitHubStore`, and every
 list reads its rows from the store, as on the Mac. The store reloads its
-`watched` pull requests by ID on each refresh. On iOS they are the open pull
-requests and the selected owner's attention list.
+`watched` pull requests by ID on each refresh. On iOS, these are the pull
+request that each tab has open and the selected owner's attention list.
 
 The store's cache works as [store.md](store.md#cache-between-launches)
-describes. A `UserModel` restores the cache when it is created, and `RootView`
-saves it when the app goes to the background.
+describes. A `UserModel` restores the cache in its initializer, and `RootView`
+saves the cache when the app goes to the background. `AppModel` deletes the cache
+when the user signs out or the app shows another user.
 
 ### Rows
 
@@ -392,7 +395,8 @@ The iOS lists differ from the Mac's:
 
 ### Keeping the lists fresh
 
-The store polls GitHub for the selected owner while the tabs are on screen,
+The store polls GitHub for the selected owner's lists while the tabs are on
+screen,
 because `MainView` applies `.showing(.account(owner), in: store)`. The owner's
 lists reload when the user pulls a list down, or taps the Try Again button
 that shows when the first load fails. When the app comes to the front, the
@@ -401,8 +405,8 @@ error, and the pull requests from the last load stay listed.
 
 ### Opening a pull request
 
-A tap on a row opens the pull request. `MainView` stores the open pull request
-of each tab, and the screen's width decides where it shows:
+A tap on a row opens the pull request. `UserModel` stores the open pull request
+of each tab, and the screen's width decides where `MainView` shows it:
 
 ```mermaid
 graph LR

@@ -42,7 +42,7 @@ struct MainView: View {
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.isListPane, isWide)
                 .refreshing(user.owner, in: store)
-                // Another owner's lists start over: the Inbox's filter, and each tab's navigation stack.
+                // A change of owner creates the tabs again, so the Inbox's filter and each tab's navigation stack reset.
                 .id(user.owner)
             if isWide {
                 Divider().ignoresSafeArea()
