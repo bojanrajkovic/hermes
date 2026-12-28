@@ -107,7 +107,7 @@ let package = Package(
         // The sign-in screens, the account menu, and the model of the users signed in through device sign-in.
         .target(name: "AccountsUI", dependencies: ["HermesUI", "GitHubKit"], swiftSettings: swift6),
         // The iPhone and iPad app's shell. It wires the features together, as `Hermes` does on the Mac.
-        .target(name: "MobileShell", dependencies: ["AccountsUI", "GitHubKit"], swiftSettings: swift6),
+        .target(name: "MobileShell", dependencies: ["AccountsUI", "HermesUI", "StateKit", "GitHubKit"], swiftSettings: swift6),
 
         .executableTarget(
             name: "Hermes",

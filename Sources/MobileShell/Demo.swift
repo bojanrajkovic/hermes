@@ -1,0 +1,84 @@
+#if os(iOS)
+import Foundation
+import GitHubKit
+import StateKit
+
+/// A debug build launched with `HERMES_DEMO=1` shows invented users and pull requests, so a
+/// script can take screenshots without a sign-in.
+enum Demo {
+    #if DEBUG
+    static let isOn = ProcessInfo.processInfo.environment["HERMES_DEMO"] == "1"
+    #else
+    static let isOn = false
+    #endif
+}
+
+#if DEBUG
+extension Demo {
+    /// Fills `viewer`'s lists with invented pull requests in two repositories. Every Inbox
+    /// filter lists at least one, and one stack has three.
+    @MainActor
+    static func fill(_ store: GitHubStore, viewer: String) {
+        let now = Date.now
+        let relay = { StackEntry(stackID: "S_relay", stackNumber: 4, size: 3, baseRefName: "main", position: $0) }
+
+        func user(_ login: String, bot: Bool = false) -> User {
+            User(login: login, avatarURL: URL(string: "https://github.com/\(login).png")!, isBot: bot)
+        }
+        func pullRequest(
+            _ number: Int, _ title: String, in name: String = "hermes", by author: String, hoursAgo: Double,
+            lines: (added: Int, deleted: Int), checks: ChecksRollup = .passed, draft: Bool = false,
+            review: ReviewDecision? = nil, stack: StackEntry? = nil, requested: [Reviewer] = [], reviewed: String? = nil
+        ) -> PullRequest {
+            let repository = RepositoryRef(owner: viewer, name: name)
+            let updated = now.addingTimeInterval(-hoursAgo * 3600)
+            return PullRequest(
+                id: "PR_\(name)_\(number)", number: number, title: title,
+                url: URL(string: "https://github.com/\(repository)/pull/\(number)")!, repository: repository,
+                author: user(author, bot: author == "renovate"), isDraft: draft,
+                createdAt: updated.addingTimeInterval(-2 * 86400), updatedAt: updated, headRefName: "branch-\(number)",
+                baseRefName: "main", headOID: "head-\(number)", reviewDecision: review, additions: lines.added,
+                deletions: lines.deleted, changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: checks,
+                stack: stack, closingIssueNumbers: [], requestedReviewers: requested, viewerReviewedCommit: reviewed
+            )
+        }
+
+        let mentioned = pullRequest(
+            58, "Add HCL to go to definition", in: "hermes-playground", by: "hubot", hoursAgo: 26, lines: (32, 4)
+        )
+        let pullRequests = [
+            pullRequest(
+                236, "Reload review threads when a delivery names them", by: "octocat", hoursAgo: 0.2, lines: (214, 38),
+                requested: [.user(login: viewer)]
+            ),
+            pullRequest(
+                229, "Keep the stack switcher's place after a rebase", by: viewer, hoursAgo: 1, lines: (61, 17),
+                review: .changesRequested
+            ),
+            pullRequest(233, "Show optional check failures as warnings", by: viewer, hoursAgo: 3, lines: (90, 12), checks: .failed),
+            pullRequest(239, "Update dependency pnpm to v12.31.0", by: "renovate", hoursAgo: 4, lines: (2, 2)),
+            pullRequest(
+                225, "Relay: close sockets when access changes", by: "octocat", hoursAgo: 5, lines: (148, 40),
+                checks: .pending, stack: relay(2), reviewed: "an-earlier-head"
+            ),
+            pullRequest(224, "Relay: sign each delivery", by: "octocat", hoursAgo: 6, lines: (96, 8), stack: relay(1)),
+            pullRequest(226, "Relay: reconnect after a server restart", by: "octocat", hoursAgo: 7, lines: (57, 21), stack: relay(3)),
+            pullRequest(
+                238, "Update dependency tree-sitter-c-sharp to 0.25.1", by: "renovate", hoursAgo: 9, lines: (4, 4),
+                checks: .failed
+            ),
+            mentioned,
+            pullRequest(
+                218, "Cache issue lists between launches", by: viewer, hoursAgo: 49, lines: (77, 9), review: .approved
+            ),
+            pullRequest(240, "Lay out the pull request page for iPad", by: viewer, hoursAgo: 70, lines: (12, 3), draft: true),
+        ]
+        let repositories = ["hermes", "hermes-playground"].map { name in
+            let repository = RepositoryRef(owner: viewer, name: name)
+            return Repository(ref: repository, url: URL(string: "https://github.com/\(repository)")!, isPrivate: false, openIssueCount: 0)
+        }
+        store.fill(account: viewer, pullRequests: pullRequests, repositories: repositories, mentions: [mentioned.id])
+    }
+}
+#endif
+#endif

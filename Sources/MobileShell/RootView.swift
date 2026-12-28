@@ -13,19 +13,11 @@ public struct RootView: View {
 
     public var body: some View {
         Group {
-            if accounts.current == nil {
-                SignedOutView(model: accounts)
+            if let login = accounts.currentLogin, let client = accounts.client {
+                // Each user gets a new `MainView`, so one user's lists never show for another.
+                MainView(accounts: accounts, login: login, client: client).id(login)
             } else {
-                NavigationStack {
-                    ContentUnavailableView(
-                        "Signed In", systemImage: "checkmark.circle",
-                        description: Text("This build signs in to GitHub. It doesn't show pull requests yet.")
-                    )
-                    .navigationTitle("Hermes")
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) { AccountMenu(model: accounts) }
-                    }
-                }
+                SignedOutView(model: accounts)
             }
         }
         .signInSheet(accounts)
