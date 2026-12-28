@@ -68,6 +68,16 @@ struct StackTests {
         #expect(store.stackMembers(of: top).map(\.number) == [10, 11, 12])
     }
 
+    @Test func aMergeIncludesTheOpenMembersThatTheAccountsListLacks() {
+        let top = member(13, position: 4, listed: false)
+        let unlisted = member(12, position: 3, listed: false)
+        let closed = member(11, position: 2, listed: false, state: .closed)
+        let merged = member(10, position: 1, listed: false, state: .merged)
+        store.stacks["S_1"] = [merged.key, closed.key, unlisted.key, top.key]
+
+        #expect(store.mergeSet(of: top).map(\.number) == [12, 13])
+    }
+
     @Test func aPullRequestOutsideAStackHasNoMembers() {
         _ = member(12, position: 3)
         #expect(store.stackMembers(of: pullRequest(20)).isEmpty)

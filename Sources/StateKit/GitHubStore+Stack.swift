@@ -12,8 +12,17 @@ extension GitHubStore {
         return stacks[stackID]?.compactMap { pullRequests[$0] } ?? stack(of: pullRequest)
     }
 
-    /// Loads the members of `pullRequest`'s stack from GitHub, for the iOS app's stack page and
-    /// its merge confirmation.
+    /// Returns the pull requests that merge when `pullRequest` merges, bottom first. For a stacked
+    /// pull request, they are the open stack members below it and then the pull request itself.
+    ///
+    /// Call `loadStack(of:)` first to get every member. Until the stack is loaded, the result
+    /// includes only the members in the account's open list.
+    public func mergeSet(of pullRequest: PullRequest) -> [PullRequest] {
+        pullRequest.mergeSet(among: stackMembers(of: pullRequest).filter { $0.state == .open })
+    }
+
+    /// Loads the members of `pullRequest`'s stack from GitHub, for the merge confirmations in
+    /// both apps and for the iOS app's stack page.
     ///
     /// The account's refresh already reloads the members that are in its open list. `loadStack`
     /// sends one request for each of the remaining members, all at the same time. The remaining

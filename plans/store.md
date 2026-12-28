@@ -39,7 +39,7 @@ graph TD
 | `revisions[key]` | A pull request's head commit, update time, and viewed files. | The pull request's poll, the diff's own load, and viewed marks. |
 | `checks[commit]` | A commit's checks, keyed by repository and commit SHA, so a pull request's checks are its head commit's. The checks tab and the conversation's summary read the same list. | The commit's poll, webhook changes, retries, and reruns. |
 | `issueDetails[key]` | An issue's description and first 100 comments. The comment count is in the issue's record, which the detail load also writes, so the row and the detail show the same number. | The issue view, when it opens and when the issue's update time moves, and a sent comment, which also raises the count. |
-| `stacks[stackID]` | The members of a stack as GitHub lists them, bottom first, merged and closed ones included. The iOS stack page reads it. | The stack page, when it opens and when the user pulls it down. |
+| `stacks[stackID]` | The members of a stack as GitHub lists them, bottom first, merged and closed ones included. The merge confirmation and the iOS stack page read it. | The Merge menu, before it asks for confirmation. The stack page, when it opens and when the user pulls it down. |
 | `viewer` | The signed-in user's login. | Sign-in. |
 
 Records stay until the app quits. A screen that shows one again makes the

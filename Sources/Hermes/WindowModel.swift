@@ -235,15 +235,9 @@ final class WindowModel {
 
     func issue(_ key: ItemKey) -> Issue? { github.issue(key) }
 
-    /// The pull requests a merge of `pullRequest` lands: itself, and for a
-    /// stacked one every member below it, bottom first.
-    func mergeSet(of pullRequest: PullRequest) -> [PullRequest] {
-        pullRequest.mergeSet(among: pullRequests)
-    }
-
     /// Merges a pull request, and for a stacked one the members below it, then reloads them.
     func merge(_ pullRequest: PullRequest, method: MergeMethod) async throws {
-        let merged = mergeSet(of: pullRequest)
+        let merged = github.mergeSet(of: pullRequest)
         try await client.merge(pullRequest, method: method)
         for member in merged { await refetch(member.key) }
         await refresh()

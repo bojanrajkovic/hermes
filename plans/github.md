@@ -228,7 +228,10 @@ The Merge button in a pull request's header is enabled when
 unstable (a check that is not required fails or still runs), the pull request
 is not a draft, the repository allows a method, and the viewer can push. The
 button uses the viewer's default method and its menu lists the other allowed
-ones. A confirmation names what will merge.
+ones. A confirmation lists the pull requests that will merge. For a stacked
+pull request, Hermes loads the stack with `GitHubStore.loadStack(of:)` before
+it shows the confirmation, because the account's open list may not include
+every member.
 
 GitHub refuses to merge a draft, or a stack that has a draft below the pull
 request being merged. While the pull request, or a

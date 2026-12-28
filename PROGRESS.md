@@ -295,6 +295,8 @@ What is built and works, and what is known not to work or is unverified.
 
   Nobody has:
   - merged a stack from the Merge menu of the Mac app or of the iOS app
+  - checked that the Mac app's merge confirmation lists a stack member that
+    isn't in the account's open list
   - merged a stack with a token from the iOS app's sign-in
   - merged a stack into a branch that has a merge queue
 - **Approving a fork's workflow run.** Hermes reads waiting runs correctly from
