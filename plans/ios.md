@@ -874,7 +874,11 @@ comments aren't on a line of the diff:
 - Replies to threads that are no longer on a line of the diff. The review
   sends them.
 - Outdated drafts, whose lines are no longer in the diff. The review leaves
-  them out.
+  them out. "Move to a Line…" closes the sheet, and opens the files when the
+  sheet is on the pull request's page. A bar above the diff then says to touch
+  and hold a line, and the next long press gives the draft that line. The
+  bar's Cancel button leaves the draft as it is. `ReviewModel` moves the draft,
+  as on the Mac.
 
 Submit sends the summary, the verdict, and the pending comments as one review.
 The sheet is the confirmation step, so Submit sends the review without asking

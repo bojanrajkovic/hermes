@@ -60,6 +60,14 @@ struct ReviewAndMerge: View {
                     Text(choices.help).font(Theme.Fonts.pageMeta).foregroundStyle(.secondary)
                 }
             }
+            // A sheet inherits its parent's text style, so this is outside the stack that has the buttons' style.
+            .sheet(isPresented: $isFinishingReview) {
+                if let review = files?.open {
+                    FinishReviewSheet(files: review) { files?.show(pullRequest) }
+                        // The review needs the diff to find each pending comment's line, and `MainView` loads the diff only while the files are on screen.
+                        .task { if files?.shown == nil { await review.run() } }
+                }
+            }
             .confirmationDialog(
                 pending.map(confirmation(of:))?.title ?? "", isPresented: Binding { pending != nil } set: { if !$0 { pending = nil } },
                 titleVisibility: .visible, presenting: pending
@@ -84,11 +92,6 @@ struct ReviewAndMerge: View {
             Text(review.pendingCount == 0 ? "Review" : "Review · \(review.pendingCount) pending").frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .sheet(isPresented: $isFinishingReview) {
-            FinishReviewSheet(files: review)
-                // The review needs the diff to find each pending comment's line, and `MainView` loads the diff only while the files are on screen.
-                .task { if files?.shown == nil { await review.run() } }
-        }
     }
 
     @ViewBuilder

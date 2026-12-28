@@ -256,7 +256,8 @@ What is built and works, and what is known not to work or is unverified.
   comments. A long press on a line starts a comment, and a drag extends it
   over a range of lines. The user can reply to a thread, and edit or delete a
   pending comment. Pending comments and unfinished text are saved on the
-  device. The Review button submits the pending comments as one review with a
+  device. A pending comment whose line a push removed can be moved to another
+  line. The Review button submits the pending comments as one review with a
   summary and a verdict: comment, approve, or request changes. See
   [plans/ios.md](plans/ios.md#comments).
 - A tap on an identifier in a diff opens a sheet with its definition, and the

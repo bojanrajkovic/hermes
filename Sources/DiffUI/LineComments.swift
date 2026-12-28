@@ -138,7 +138,8 @@ private struct LineCommentsSheet: View {
                 // The button needs the line as the diff has it, because GitHub accepts a comment only on a line of the diff.
                 let file = files.model.files.first { $0.id == line.file }
                 if let diffLine = file?.diff.hunks.lazy.flatMap(\.lines).first(where: { $0.numbers == line.line }) {
-                    Button("Add Comment", systemImage: "plus.bubble") {
+                    // While the user moves an outdated draft, `startComment` gives it this line.
+                    Button(review.reanchoring == nil ? "Add Comment" : "Move Comment Here", systemImage: "plus.bubble") {
                         review.startComment(file: line.file, from: diffLine, to: diffLine)
                     }
                     .buttonStyle(.bordered)
