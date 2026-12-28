@@ -21,6 +21,8 @@ let package = Package(
                 "AccountsUI", "MobileShell",
             ]
         ),
+        // The share extension links this product for the code that turns a github.com link into a `hermes://` link.
+        .library(name: "HermesLinks", targets: ["GitHubKit"]),
     ],
     dependencies: [
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.25.0"),

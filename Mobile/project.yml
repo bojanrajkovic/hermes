@@ -5,6 +5,14 @@ options:
   bundleIdPrefix: com.coderinserepeat
 packages:
   Hermes: { path: .. }
+# Both targets have these settings.
+settings:
+  SWIFT_VERSION: "6.0"
+  TARGETED_DEVICE_FAMILY: "1,2"
+  MARKETING_VERSION: ${VERSION}
+  # `make ios-archive` replaces this number with the time of the build.
+  CURRENT_PROJECT_VERSION: "1"
+  DEVELOPMENT_TEAM: FP2BC7CW97
 targets:
   HermesMobile:
     type: application
@@ -15,6 +23,8 @@ targets:
       - App
     dependencies:
       - { package: Hermes, product: HermesShared }
+      # Xcode copies the extension into the app.
+      - { target: HermesShare }
     info:
       path: build/Info.plist
       properties:
@@ -40,13 +50,35 @@ targets:
       # has only one app with this ID.
       PRODUCT_BUNDLE_IDENTIFIER: com.coderinserepeat.hermes
       PRODUCT_NAME: Hermes
-      SWIFT_VERSION: "6.0"
-      TARGETED_DEVICE_FAMILY: "1,2"
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-      MARKETING_VERSION: ${VERSION}
-      # `make ios-archive` replaces this number with the time of the build.
-      CURRENT_PROJECT_VERSION: "1"
-      DEVELOPMENT_TEAM: FP2BC7CW97
+  # "Open in Hermes" in the share sheet. The extension turns a github.com link into a `hermes://`
+  # link and opens the new link. It reads only the shared link, so it runs without an App Group
+  # or Keychain access.
+  HermesShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - ShareExtension
+    dependencies:
+      - { package: Hermes, product: HermesLinks }
+    info:
+      path: build/ShareExtension-Info.plist
+      properties:
+        CFBundleDisplayName: Open in Hermes
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            # The share sheet offers the action when the user shares exactly one web link. The
+            # extension itself rejects a link that isn't on github.com, because this activation
+            # rule can't test the link's host.
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.coderinserepeat.hermes.share
 schemes:
   HermesMobile:
     build: { targets: { HermesMobile: all } }
