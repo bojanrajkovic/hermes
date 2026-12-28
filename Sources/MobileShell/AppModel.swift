@@ -66,7 +66,7 @@ final class AppModel {
 }
 
 /// One signed-in user's state: their GitHub store, the owners they can pick, the owner whose
-/// lists show, and the pull request that each tab has open.
+/// lists show, and the pull request or issue that each tab has open.
 @Observable @MainActor
 final class UserModel {
     let login: String
@@ -75,8 +75,8 @@ final class UserModel {
     /// The user's profile with their organizations. Nil until it loads.
     private(set) var viewer: ViewerProfile?
     /// The login of the owner whose lists show: the user, or one of the user's organizations.
-    /// Setting a different owner saves the login for the next launch and closes the pull request
-    /// that each tab has open.
+    /// Setting a different owner saves the login for the next launch and closes the item that
+    /// each tab has open.
     var owner: String {
         didSet {
             guard owner != oldValue else { return }
@@ -84,8 +84,8 @@ final class UserModel {
             open = [:]
         }
     }
-    /// The pull request that each tab has open. When a tab opens another pull request or closes
-    /// its pull request, the tab's changed files close too.
+    /// The pull request or issue that each tab has open. When a tab opens another item or closes
+    /// its item, the tab's changed files close too.
     var open: [AppTab: ItemKey] = [:] {
         didSet {
             for (tab, shown) in files where open[tab] != shown.pullRequest { files[tab] = nil }
@@ -136,6 +136,8 @@ final class UserModel {
             showFiles(of: pullRequest, in: .inbox)
             if Demo.screen != "files" { files[.inbox]?.selection = Demo.file }
         }
+        if Demo.screen == "stack" { open[.inbox] = github.openPullRequests(of: owner).first { $0.stack != nil }?.key }
+        if Demo.screen == "issue" { open[.repositories] = github.issueLists.values.first?.keys.first }
         #endif
     }
 

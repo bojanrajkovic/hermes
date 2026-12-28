@@ -91,8 +91,9 @@ private struct Byline: View {
 }
 
 /// A card for a description, a comment, or a review. It shows the author and the date above the
-/// rendered Markdown.
-private struct CommentCard: View {
+/// rendered Markdown. The issue page also draws its description and
+/// comments with this card.
+struct CommentCard: View {
     let author: User?
     let verb: String
     let date: Date?

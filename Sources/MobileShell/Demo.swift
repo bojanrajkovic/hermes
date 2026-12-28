@@ -30,14 +30,15 @@ enum Demo {
 
 #if DEBUG
 extension Demo {
-    /// Fills `viewer`'s lists with invented pull requests in two repositories. Every Inbox
-    /// filter lists at least one of the pull requests, and three of them form a stack. Each
-    /// pull request's page has a description, comments, a review, two review threads,
-    /// commits, and checks. The threads and the viewed files use paths from `Demo.diff`.
+    /// Fills `viewer`'s lists with invented pull requests in two repositories, and every Inbox
+    /// filter lists at least one of them. Three form a stack with a fourth pull request, which
+    /// is merged. Each pull request's page has a description, comments, a review, two review
+    /// threads, commits, and checks. The threads and the viewed files use paths from
+    /// `Demo.diff`. One repository also has open issues, each with a description and comments.
     @MainActor
     static func fill(_ store: GitHubStore, viewer: String) {
         let now = Date.now
-        let relay = { StackEntry(stackID: "S_relay", stackNumber: 4, size: 3, baseRefName: "main", position: $0) }
+        let relay = { StackEntry(stackID: "S_relay", stackNumber: 4, size: 4, baseRefName: "main", position: $0) }
 
         func user(_ login: String, bot: Bool = false) -> User {
             User(login: login, avatarURL: URL(string: "https://github.com/\(login).png")!, isBot: bot)
@@ -45,7 +46,8 @@ extension Demo {
         func pullRequest(
             _ number: Int, _ title: String, in name: String = "hermes", by author: String, hoursAgo: Double,
             lines: (added: Int, deleted: Int), checks: ChecksRollup = .passed, draft: Bool = false,
-            review: ReviewDecision? = nil, stack: StackEntry? = nil, requested: [Reviewer] = [], reviewed: String? = nil
+            review: ReviewDecision? = nil, stack: StackEntry? = nil, requested: [Reviewer] = [], reviewed: String? = nil,
+            state: LinkedPullRequest.State = .open
         ) -> PullRequest {
             let repository = RepositoryRef(owner: viewer, name: name)
             let updated = now.addingTimeInterval(-hoursAgo * 3600)
@@ -56,7 +58,8 @@ extension Demo {
                 createdAt: updated.addingTimeInterval(-2 * 86400), updatedAt: updated, headRefName: "branch-\(number)",
                 baseRefName: "main", headOID: "head-\(number)", reviewDecision: review, additions: lines.added,
                 deletions: lines.deleted, changedFileCount: 8, mergeable: .mergeable, labels: [], checkState: checks,
-                stack: stack, closingIssueNumbers: [], requestedReviewers: requested, viewerReviewedCommit: reviewed
+                stack: stack, closingIssueNumbers: [], requestedReviewers: requested, viewerReviewedCommit: reviewed,
+                state: state
             )
         }
 
@@ -76,10 +79,10 @@ extension Demo {
             pullRequest(239, "Update dependency pnpm to v12.31.0", by: "renovate", hoursAgo: 4, lines: (2, 2)),
             pullRequest(
                 225, "Relay: close sockets when access changes", by: "octocat", hoursAgo: 5, lines: (148, 40),
-                checks: .pending, stack: relay(2), reviewed: "an-earlier-head"
+                checks: .pending, stack: relay(3), reviewed: "an-earlier-head"
             ),
-            pullRequest(224, "Relay: sign each delivery", by: "octocat", hoursAgo: 6, lines: (96, 8), stack: relay(1)),
-            pullRequest(226, "Relay: reconnect after a server restart", by: "octocat", hoursAgo: 7, lines: (57, 21), stack: relay(3)),
+            pullRequest(224, "Relay: sign each delivery", by: "octocat", hoursAgo: 6, lines: (96, 8), stack: relay(2)),
+            pullRequest(226, "Relay: reconnect after a server restart", by: "octocat", hoursAgo: 7, lines: (57, 21), stack: relay(4)),
             pullRequest(
                 238, "Update dependency tree-sitter-c-sharp to 0.25.1", by: "renovate", hoursAgo: 9, lines: (4, 4),
                 checks: .failed
@@ -90,12 +93,19 @@ extension Demo {
             ),
             pullRequest(240, "Lay out the pull request page for iPad", by: viewer, hoursAgo: 70, lines: (12, 3), draft: true),
         ]
-        let repositories = ["hermes", "hermes-playground"].map { name in
-            let repository = RepositoryRef(owner: viewer, name: name)
-            return Repository(ref: repository, url: URL(string: "https://github.com/\(repository)")!, isPrivate: false, openIssueCount: 0)
+        let hermes = RepositoryRef(owner: viewer, name: "hermes")
+        let issues = demoIssues(in: hermes, now: now, author: user("hubot"), assignee: user(viewer))
+        let repositories = [(hermes, issues.count), (RepositoryRef(owner: viewer, name: "hermes-playground"), 0)].map { repository, count in
+            Repository(ref: repository, url: URL(string: "https://github.com/\(repository)")!, isPrivate: false, openIssueCount: count)
         }
         store.fill(account: viewer, pullRequests: pullRequests, repositories: repositories, mentions: [mentioned.id])
-        for pullRequest in pullRequests {
+        store.fill(issues: issues, of: hermes)
+        // The stack's bottom pull request has merged, so only the stack's page lists it.
+        let merged = pullRequest(
+            223, "Relay: record each delivery", by: "octocat", hoursAgo: 30, lines: (120, 6), stack: relay(1), state: .merged
+        )
+        store.fill(stack: "S_relay", members: [merged] + pullRequests.filter { $0.stack != nil }.sorted { $0.number < $1.number })
+        for pullRequest in pullRequests + [merged] {
             store.fill(
                 pullRequest, detail: detail(of: pullRequest, viewer: user(viewer), reviewer: user("hubot")),
                 checks: checks(of: pullRequest), viewedPaths: ["PROGRESS.md", "Sources/StateKit/GitHubStore+Loading.swift"]
@@ -158,6 +168,75 @@ extension Demo {
                 ]),
             ]
         )
+    }
+
+    /// Returns five invented open issues of `repository`, most recently updated first, each with
+    /// its description and comments. The first issue has labels, an assignee, and a linked
+    /// pull request.
+    private static func demoIssues(
+        in repository: RepositoryRef, now: Date, author: User, assignee: User
+    ) -> [(issue: Issue, detail: IssueDetail)] {
+        func label(_ name: String) -> GitHubLabel {
+            let colors = ["bug": "d73a4a", "enhancement": "a2eeef", "documentation": "0075ca", "ios": "5319e7"]
+            return GitHubLabel(name: name, color: colors[name] ?? "7057ff")
+        }
+        func issue(
+            _ number: Int, _ title: String, labels: [String], hoursAgo: Double, body: String, comments: [String] = [],
+            assignees: [User] = [], linked: [LinkedPullRequest] = []
+        ) -> (issue: Issue, detail: IssueDetail) {
+            let updated = now.addingTimeInterval(-hoursAgo * 3600)
+            let opened = updated.addingTimeInterval(-5 * 86400)
+            let issue = Issue(
+                id: "I_\(number)", number: number, title: title, url: URL(string: "https://github.com/\(repository)/issues/\(number)")!,
+                state: .open, author: author, labels: labels.map(label), commentCount: comments.count, createdAt: opened,
+                updatedAt: updated, assignees: assignees, linkedPullRequests: linked
+            )
+            let detail = IssueDetail(body: body, comments: comments.enumerated().map { index, text in
+                Comment(
+                    id: "I_\(number)_c\(index)", databaseID: number * 100 + index, author: index.isMultiple(of: 2) ? assignee : author,
+                    body: text, createdAt: opened.addingTimeInterval(Double(index + 1) * 7200)
+                )
+            })
+            return (issue, detail)
+        }
+
+        return [
+            issue(
+                231, "Review threads reload late after a relay delivery", labels: ["bug"], hoursAgo: 2,
+                body: """
+                    A reply on github.com shows in Hermes only after the next refresh.
+
+                    1. Open a pull request that has a review thread.
+                    2. Reply to the thread on github.com.
+                    3. Hermes shows the reply up to a minute later.
+                    """,
+                comments: [
+                    "The delivery names the thread, so the app can reload that thread alone.",
+                    "That would fix it. Does it also cover a thread that someone resolves?",
+                ],
+                assignees: [assignee],
+                linked: [
+                    LinkedPullRequest(
+                        number: 236, title: "Reload review threads when a delivery names them", state: .open, headRefName: "branch-236"
+                    ),
+                ]
+            ),
+            issue(
+                228, "List a stack's merged pull requests on the stack page", labels: ["enhancement", "ios"], hoursAgo: 8,
+                body: "The stack page lists only the open pull requests. A merged one should stay listed.",
+                comments: ["GitHub returns every member of a stack, so the page can list them all."]
+            ),
+            issue(
+                221, "Go to definition for HCL", labels: ["enhancement"], hoursAgo: 27,
+                body: "Go to definition finds nothing in a `.tf` file."
+            ),
+            issue(
+                215, "Search in a check's log misses folded groups", labels: ["bug", "good first issue"], hoursAgo: 52,
+                body: "A search finds no match inside a group that is folded.",
+                comments: ["I can reproduce this.", "The search reads only the visible lines.", "A fix should unfold the group that has the match."]
+            ),
+            issue(209, "Document what the relay can read", labels: ["documentation"], hoursAgo: 120, body: ""),
+        ]
     }
 
     /// Returns eight invented checks in three workflows. Their states match the rollup that
