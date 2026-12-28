@@ -216,7 +216,7 @@ struct PullRequestRows: View {
                     }
                 }
                 if isExpanded.wrappedValue {
-                    ForEach(stack.pullRequests) { row($0).padding(.leading, 18) }
+                    ForEach(stack.pullRequests) { row($0).padding(.leading, Theme.stackIndent) }
                 }
             }
         }

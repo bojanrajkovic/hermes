@@ -4,24 +4,36 @@ import SwiftUI
 
 /// A pull request in a list: CI state, title and age on the first line;
 /// author, number, state and size on the second.
+///
+/// A phone's list is narrower than the Mac's, so on iOS the title gets two lines and the
+/// author's login is left out. The reason there takes the color of its urgency.
 public struct PullRequestRow: View {
     private let pullRequest: PullRequest
     private let closedState: LinkedPullRequest.State?
     private let reason: AttentionReason?
     private let showsRepository: Bool
+    private let showsLineCounts: Bool
+
+    #if os(iOS)
+    private static let titleLineLimit = 2
+    #else
+    private static let titleLineLimit = 1
+    #endif
 
     /// - Parameters:
     ///   - closedState: Merged or closed once Hermes knows it. Such a pull request stays listed until GitHub's search catches up.
     ///   - reason: Why it is in the attention inbox.
     ///   - showsRepository: Names the repository beside the number, for a list with no repository headers.
+    ///   - showsLineCounts: Pass `false` to leave out the added and deleted line counts, for a narrow list.
     public init(
         pullRequest: PullRequest, closedState: LinkedPullRequest.State? = nil, reason: AttentionReason? = nil,
-        showsRepository: Bool = false
+        showsRepository: Bool = false, showsLineCounts: Bool = true
     ) {
         self.pullRequest = pullRequest
         self.closedState = closedState
         self.reason = reason
         self.showsRepository = showsRepository
+        self.showsLineCounts = showsLineCounts
     }
 
     public var body: some View {
@@ -33,20 +45,16 @@ public struct PullRequestRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.rowMetaSpacing) {
                     Text(pullRequest.title)
                         .font(Theme.Fonts.rowTitle)
-                        .lineLimit(1)
+                        .lineLimit(Self.titleLineLimit)
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
                     RelativeTime(pullRequest.updatedAt)
                         .font(Theme.Fonts.rowMeta)
                         .foregroundStyle(.secondary)
                 }
-                // A narrow sidebar drops the author's name before it cuts anything else.
-                ViewThatFits(in: .horizontal) {
-                    meta(showingLogin: true)
-                    meta(showingLogin: false)
-                }
-                .font(Theme.Fonts.rowMeta)
-                .foregroundStyle(.secondary)
+                metaLine
+                    .font(Theme.Fonts.rowMeta)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, Theme.rowVerticalPadding)
@@ -67,6 +75,19 @@ public struct PullRequestRow: View {
         }
     }
 
+    @ViewBuilder
+    private var metaLine: some View {
+        #if os(iOS)
+        meta(showingLogin: false)
+        #else
+        // A narrow sidebar drops the author's name before it cuts anything else.
+        ViewThatFits(in: .horizontal) {
+            meta(showingLogin: true)
+            meta(showingLogin: false)
+        }
+        #endif
+    }
+
     private func meta(showingLogin: Bool) -> some View {
         HStack(spacing: Theme.rowMetaSpacing) {
             AvatarView(url: pullRequest.author?.avatarURL, size: 14)
@@ -80,12 +101,18 @@ public struct PullRequestRow: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            if let reason { Badge(reason.label) }
+            if let reason {
+                #if os(iOS)
+                Badge(reason.label, tint: reason.tint)
+                #else
+                Badge(reason.label)
+                #endif
+            }
             if pullRequest.isDraft { Badge("Draft", systemImage: "pencil.line") }
             if let decision = pullRequest.reviewDecision { ReviewDecisionGlyph(decision: decision) }
             if pullRequest.mergeable == .conflicting { ConflictGlyph() }
             Spacer(minLength: 4)
-            DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions)
+            if showsLineCounts { DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions) }
         }
     }
 
@@ -98,6 +125,19 @@ public struct PullRequestRow: View {
         if pullRequest.mergeable == .conflicting { parts.append("merge conflicts") }
         if let closedState, closedState != .open { parts.append(closedState.label) } else { parts.append(StatusKind(pullRequest.checkState).label) }
         return parts.joined(separator: ", ")
+    }
+}
+
+extension AttentionReason {
+    /// The color of the reason's badge: red when the pull request is blocked, blue when someone
+    /// waits for the viewer's review, and green when it can merge.
+    public var tint: Color {
+        switch self {
+        case .reviewRequested, .teamReviewRequested: .blue
+        case .changesRequested, .failingChecks, .conflicts, .needsRebase: .red
+        case .readyToMerge: .green
+        case .newCommits, .mentioned, .openedRecently: .secondary
+        }
     }
 }
 
