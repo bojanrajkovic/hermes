@@ -211,7 +211,7 @@ struct MergeButton: View {
 
     /// The drafts among the pull requests a merge would include, bottom first. GitHub refuses
     /// to merge a draft, or a stack that has a draft below the pull request being merged.
-    private var drafts: [PullRequest] { model.mergeSet(of: pullRequest).filter(\.isDraft) }
+    private var drafts: [PullRequest] { model.github.mergeSet(of: pullRequest).filter(\.isDraft) }
 
     private var canMarkReady: Bool { !drafts.isEmpty && readiness?.viewerCanPush == true }
 
@@ -227,7 +227,9 @@ struct MergeButton: View {
     private var menu: some View {
         let label = Label(isBusy ? "Merging…" : "Merge", systemImage: "arrow.triangle.merge")
         if choices.canMerge {
-            Menu { items } label: { label } primaryAction: { pending = choices.defaultMethod.map { PendingMerge(method: $0, bypassing: false) } }
+            Menu { items } label: { label } primaryAction: {
+                if let method = choices.defaultMethod { confirm(PendingMerge(method: method, bypassing: false)) }
+            }
         } else {
             Menu { items } label: { label }
         }
@@ -238,11 +240,11 @@ struct MergeButton: View {
         let choices = choices
         if choices.canMerge {
             ForEach(choices.methods, id: \.self) { method in
-                Button(method.title) { pending = PendingMerge(method: method, bypassing: false) }
+                Button(method.title) { confirm(PendingMerge(method: method, bypassing: false)) }
             }
         } else if choices.canBypass {
             Section(choices.blocker ?? "") {
-                choice("Merge Without Requirements", from: choices.methods) { pending = PendingMerge(method: $0, bypassing: true) }
+                choice("Merge Without Requirements", from: choices.methods) { confirm(PendingMerge(method: $0, bypassing: true)) }
             }
         }
         // Auto-merge can be turned off before it fires, so neither entry asks first.
@@ -276,8 +278,18 @@ struct MergeButton: View {
         return choices.help
     }
 
+    /// Asks the user to confirm a merge. For a stacked pull request, it first loads the stack
+    /// from GitHub. The confirmation lists every pull request that will merge, and the
+    /// account's open list may not include them all.
+    private func confirm(_ merge: PendingMerge) {
+        Task {
+            await model.github.loadStack(of: pullRequest)
+            pending = merge
+        }
+    }
+
     private func confirmation(of pending: PendingMerge) -> MergeChoices.Confirmation {
-        choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: model.mergeSet(of: pullRequest))
+        choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: model.github.mergeSet(of: pullRequest))
     }
 
     // Skips a confirmation, because a pull request can be converted back to draft on GitHub.

@@ -38,11 +38,6 @@ struct ReviewAndMerge: View {
     /// The store loads the readiness while the pull request's page is on screen.
     private var readiness: MergeReadiness? { store.readiness[key] }
     private var choices: MergeChoices { MergeChoices(readiness: readiness, pullRequest: pullRequest) }
-    /// The pull requests that a merge includes, bottom first. For a stacked pull request, they
-    /// are the open stack members below it and then the pull request itself.
-    private var mergeSet: [PullRequest] {
-        pullRequest.mergeSet(among: store.stackMembers(of: pullRequest).filter { $0.state == .open })
-    }
     private var canMarkReady: Bool { pullRequest.isDraft && readiness?.viewerCanPush == true }
 
     var body: some View {
@@ -158,7 +153,7 @@ struct ReviewAndMerge: View {
     }
 
     private func confirmation(of pending: PendingMerge) -> MergeChoices.Confirmation {
-        choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: mergeSet)
+        choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: store.mergeSet(of: pullRequest))
     }
 
     // MARK: Writing to GitHub
@@ -167,7 +162,7 @@ struct ReviewAndMerge: View {
     /// the merged pull requests and the owner's lists again. When the merge fails, an alert
     /// shows GitHub's reason.
     private func merge(_ method: MergeMethod) {
-        let merged = mergeSet
+        let merged = store.mergeSet(of: pullRequest)
         run(failureTitle: "Could Not Merge") {
             try await store.client.merge(pullRequest, method: method)
             for member in merged { await store.refetch(member.key) }
