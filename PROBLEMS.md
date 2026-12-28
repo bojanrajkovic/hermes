@@ -22,6 +22,22 @@ Renovate's updates, `scripts/renovate/swift-packages.sh` does the same
 without running Swift. CI's `Compile and test` job fails if `make packages`
 then changes the script's output.
 
+## swift-tree-sitter's version has no tag upstream
+
+`Package.resolved` pins `swift-tree-sitter` 0.25.0 to a commit, and
+`Package.swift` requires 0.25.0 or newer. The package's repository has no
+`0.25.0` tag, so SwiftPM can build from the pin but can't resolve the package
+from scratch.
+
+SwiftPM resolves from scratch when the hash of `Package.swift` differs from
+the `originHash` in `Package.resolved`. So after any edit to `Package.swift`,
+`swift build` and `make packages` fail with "no versions of
+'swift-tree-sitter' match the requirement".
+
+After editing `Package.swift` by hand, run
+`mise x -- scripts/renovate/swift-packages.sh`. It writes the new hash into
+`Package.resolved` and leaves the pins unchanged.
+
 ## tree-sitter-swift is pinned to a tag with generated files
 
 The plain release tags of `alex-pinkus/tree-sitter-swift`, such as `0.7.4`,
@@ -60,6 +76,17 @@ packages' bundles, so it cannot use `Bundle.module`. `QueryStore` in
 `Sources/SyntaxKit/Grammar.swift` searches the app's resources, the
 executable's directory, and the directories above the binary that contains
 `SyntaxKit`, and checks both layouts.
+
+## A resource folder named `Resources` can't be signed on iOS
+
+An iOS bundle stores its files at its root. `codesign` treats a bundle with a
+folder named `Resources` at its root as a macOS bundle, and fails with "bundle
+format unrecognized, invalid, or unsuitable".
+
+So a target that builds for iOS must not copy a folder with that name.
+`MarkdownUI` copies a folder named `Page` for that reason. `make ios-check`
+signs every resource bundle, so it fails when a bundle contains a folder named
+`Resources`.
 
 ## SwiftPM stamps the wrong SDK version
 

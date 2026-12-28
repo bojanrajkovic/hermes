@@ -76,6 +76,9 @@ jobs:
           git diff --exit-code -- Package.resolved Sources/TreeSitterScanners
       - run: make check
       - run: make test
+      # Compiles the targets that build for iOS, with the iOS simulator SDK. The SDK comes from the
+      # Xcode that the earlier steps use.
+      - run: make ios-check
 
   relay:
     name: Lint, test, and bundle

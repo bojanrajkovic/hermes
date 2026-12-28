@@ -43,7 +43,7 @@ edges are left out of the diagram.
 | Target       | Owns |
 |--------------|------|
 | `GitHubKit`  | Token from `gh auth token`, REST and GraphQL calls, domain models, the bot filter. |
-| `StateKit`   | `GitHubStore`: the one copy of every pull request, issue, and repository Hermes has loaded, each account's lists, and the polling that keeps them fresh. See [store.md](store.md). |
+| `StateKit`   | `GitHubStore`: the one copy of every pull request, issue, and repository Hermes has loaded, each account's lists, and the polling that keeps them fresh. See [store.md](store.md). The attention ranking and the Inbox filters are here too. |
 | `RepoKit`    | Running `git`. A cache of bare clones for reading files at a PR's head commit. Local checkouts, worktrees, working-tree diffs, and file change watching. |
 | `DiffKit`    | Parsing unified diffs, pairing lines for split view, intraline changes, review comment positions. Pure. |
 | `SyntaxKit`  | Tree-sitter: language detection, highlighting, finding definitions in a source file. Pure. |
@@ -57,6 +57,10 @@ edges are left out of the diagram.
 
 A `*UI` target never imports another feature's `*UI` target, except
 `MarkdownUI` and `HermesUI`. The app target is the only place features meet.
+
+Every target except `SessionsUI` and `Hermes` also compiles for iOS, because
+the iPhone and iPad app will use those targets. Code that runs `gh` or `git`,
+and views built on AppKit, compile on macOS only. See [ios.md](ios.md).
 
 Each part has its own document: [github.md](github.md),
 [diff-viewer.md](diff-viewer.md), [sessions.md](sessions.md), and

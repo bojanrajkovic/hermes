@@ -1,7 +1,8 @@
 // swift-tools-version:6.2
 import PackageDescription
 
-// Hermes: a GitHub pull request reviewer for macOS.
+// This package builds Hermes, a GitHub pull request reviewer for macOS. It
+// also builds the library that the iPhone and iPad app links.
 //
 // Logic lives in small library targets with no UI (the `*Kit` targets), so it
 // is testable without a window. Each feature's views live in their own `*UI`
@@ -10,7 +11,14 @@ let swift6: [SwiftSetting] = [.swiftLanguageMode(.v6)]
 
 let package = Package(
     name: "Hermes",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v26), .iOS("27.1")],
+    products: [
+        // The targets that build for iOS. `TreeSitterScanners` isn't listed because `SyntaxKit` depends on it.
+        .library(
+            name: "HermesShared",
+            targets: ["GitHubKit", "RepoKit", "DiffKit", "SyntaxKit", "StateKit", "HermesUI", "MarkdownUI", "DiffUI", "ChecksUI"]
+        ),
+    ],
     dependencies: [
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.25.0"),
         .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026122402"),
