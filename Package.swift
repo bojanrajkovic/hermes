@@ -84,7 +84,7 @@ let package = Package(
         .target(name: "StateKit", dependencies: ["GitHubKit"], swiftSettings: swift6),
 
         // Shared type scale, metrics, and small reusable views.
-        .target(name: "HermesUI", dependencies: ["StateKit"], swiftSettings: swift6),
+        .target(name: "HermesUI", dependencies: ["StateKit", "GitHubKit"], swiftSettings: swift6),
         // GitHub-flavored Markdown (with Mermaid) and rendered Markdown diffs, in a web view.
         .target(name: "MarkdownUI", resources: [.copy("Page")], swiftSettings: swift6),
         // The diff viewer: review comments, go-to-definition.
@@ -107,7 +107,7 @@ let package = Package(
         // The sign-in screens, the account menu, and the model of the users signed in through device sign-in.
         .target(name: "AccountsUI", dependencies: ["HermesUI", "GitHubKit"], swiftSettings: swift6),
         // The iPhone and iPad app's shell. It wires the features together, as `Hermes` does on the Mac.
-        .target(name: "MobileShell", dependencies: ["AccountsUI", "GitHubKit"], swiftSettings: swift6),
+        .target(name: "MobileShell", dependencies: ["AccountsUI", "HermesUI", "StateKit", "GitHubKit"], swiftSettings: swift6),
 
         .executableTarget(
             name: "Hermes",

@@ -1,7 +1,8 @@
 # iOS
 
 Hermes for iPhone and iPad shares this package with the Mac app. The app signs
-in to GitHub and shows who is signed in. It doesn't show pull requests yet.
+in to GitHub and lists the signed-in user's open pull requests. It doesn't
+open a pull request yet.
 
 ## What builds for iOS
 
@@ -14,6 +15,8 @@ sessions, the terminal, and the Mac app's windows exist only on the Mac.
 graph TD
     subgraph shared["HermesShared: macOS and iOS"]
         MobileShell --> AccountsUI
+        MobileShell --> HermesUI
+        MobileShell --> StateKit
         AccountsUI --> HermesUI
         AccountsUI --> GitHubKit
         DiffUI --> DiffKit
@@ -88,14 +91,17 @@ The iOS app has two parts. Almost all of it is package code:
 
 - **`MobileShell`** is the package target where features meet on iOS, as the
   `Hermes` target is on the Mac. `RootView` is the app's window. It shows the
-  signed-out screen or the signed-in app, and it owns the `AccountsModel`.
+  signed-out screen or the signed-in app. `AppModel` holds the state that
+  outlives a view: the `AccountsModel`, and a `UserModel` for the current
+  user. It's the iOS counterpart of the Mac's `AppStore`.
 - **`Mobile/`** contains the Xcode app target, `HermesMobile`. `Mobile/App` has
   the asset catalog with the app icon, the privacy manifest, and the `@main`
   type, which shows `RootView`. Keep code out of it: `make ios-check` and
   the tests don't cover it.
 
 Each feature's views and model go in a `*UI` target, as on the Mac.
-`AccountsUI` is the first one made for iOS.
+`AccountsUI` is the first one made for iOS. The tabs and lists are in
+`MobileShell`, as the Mac's lists are in `Hermes`. See [Lists](#lists).
 
 An iOS app needs an Xcode project.
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) writes
@@ -145,14 +151,27 @@ xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Herme
 xcrun simctl launch booted com.coderinserepeat.hermes
 ```
 
-A debug build reads two environment variables, for taking screenshots without
-tapping. `simctl launch` passes a variable to the app when its name starts
-with `SIMCTL_CHILD_`.
+A debug build reads these environment variables, for taking screenshots
+without tapping and for loading from GitHub without a sign-in. A release build
+ignores them. `simctl launch` passes a variable to the app when its name
+starts with `SIMCTL_CHILD_`.
 
 | Variable | Effect |
 |----------|--------|
-| `HERMES_DEMO=1` | Signs in two invented users, kept in memory. Their tokens aren't real. |
+| `HERMES_DEMO=1` | Signs in two invented users, kept in memory, and fills the lists with invented pull requests. The users' tokens aren't real, so the app doesn't load from GitHub. |
+| `HERMES_TOKEN=<token>` | Signs in the user that the GitHub token belongs to and loads the lists from GitHub. The app keeps the sign-in in memory instead of the Keychain. |
 | `HERMES_SCREEN=sign-in` | Starts a sign-in at launch, so the screen shows a code from GitHub. |
+| `HERMES_SCREEN=repositories` | Starts on the Repositories tab. |
+| `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
+
+To load the lists with the token that `gh` has, without printing the token:
+
+```sh
+SIMCTL_CHILD_HERMES_TOKEN="$(gh auth token)" xcrun simctl launch booted com.coderinserepeat.hermes
+```
+
+A build launched this way sends only read requests to GitHub, like a build
+after a normal sign-in.
 
 ### Versions
 
@@ -300,9 +319,9 @@ creates that user's `GitHubClient`.
   the code and opens GitHub, and the time when the code expires. When the
   sign-in fails, the sheet shows the reason and a Try Again button. The Cancel
   button cancels the sign-in.
-- **Somebody is signed in.** An avatar button in the navigation bar opens the
-  account menu. The menu switches between users, adds a user, and signs the
-  current user out. After a sign-out, the app shows the next signed-in user,
+- **Somebody is signed in.** An avatar button in the Inbox's navigation bar
+  opens the account menu. The menu has a picker for the owner whose lists show.
+  It also switches between users, adds a user, and signs the current user out. After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
   expire, because revoking a token needs the client secret.
@@ -316,3 +335,95 @@ signed-out screen before a request fails.
 To watch sign-ins and refreshes, run
 `log stream --predicate 'subsystem == "com.coderinserepeat.hermes" AND category == "sign-in"'`.
 The log never contains a token.
+
+## Lists
+
+After sign-in, `RootView` shows `MainView`, which has these tabs:
+
+| Tab | What it shows |
+|-----|---------------|
+| Inbox | The owner's open pull requests under one Inbox filter. The user picks the filter from a row of chips, and each chip shows its filter's count. Needs You, the attention list, is selected at launch. |
+| Repositories | The owner's repositories that have an open pull request. A tap on a repository lists its pull requests. |
+| Search | A placeholder. |
+
+### Owners
+
+The lists show one owner at a time: the signed-in user, or one of the user's
+organizations. The Mac shows one account per window in the same way. When the
+user belongs to an organization, the account menu has a picker of owners, and
+`ViewerProfile.accounts` in `GitHubKit` supplies its rows. The Inbox and
+Repositories screens show the owner's login as a subtitle under the title.
+
+`UserModel` stores the selected owner's login in `UserDefaults`, under a key
+for each user. At launch the app shows the saved owner, or the user's own
+account if the user has left that organization. Picking another owner closes
+the pull request that each tab has open and returns each tab to its first
+screen.
+
+### The store
+
+`AppModel` creates a `UserModel` for the current user, and a new one when the
+current user changes. A `UserModel` owns that user's `GitHubStore`, and every
+list reads its rows from the store, as on the Mac. The store reloads its
+`watched` pull requests by ID on each refresh. On iOS, these are the pull
+request that each tab has open and the selected owner's attention list.
+
+The store's cache works as [store.md](store.md#cache-between-launches)
+describes. A `UserModel` restores the cache in its initializer, and `RootView`
+saves the cache when the app goes to the background. `AppModel` deletes the cache
+when the user signs out or the app shows another user.
+
+### Rows
+
+The lists come from the code that builds the Mac's lists:
+
+- `InboxFilter.list` in `StateKit` returns a filter's rows, grouped into
+  stacks, with each row's attention reason.
+- `repositorySections` in `StateKit` returns the repositories and each one's
+  pull requests.
+- `PullRequestRow` and `StackRow` in `HermesUI` draw the rows. On iOS a title
+  wraps to two lines, and the attention reason's badge is colored by reason.
+
+The iOS lists differ from the Mac's:
+
+- They hide a bot's pull request outside the Bots filter, unless it has a
+  failed check or conflicts. The app has no setting that shows every bot's
+  pull requests.
+- They list repositories that the Mac ignores, because the Mac keeps its
+  ignore list in its own settings.
+- A stack always shows its pull requests.
+
+### Keeping the lists fresh
+
+The store polls GitHub for the selected owner's lists while the tabs are on
+screen,
+because `MainView` applies `.showing(.account(owner), in: store)`. The owner's
+lists reload when the user pulls a list down, or taps the Try Again button
+that shows when the first load fails. When the app comes to the front, the
+store reloads the lists if they are stale. If a reload fails, a row above the pull requests shows the
+error, and the pull requests from the last load stay listed.
+
+### Opening a pull request
+
+A tap on a row opens the pull request. `UserModel` stores the open pull request
+of each tab, and the screen's width decides where `MainView` shows it:
+
+```mermaid
+graph LR
+    subgraph narrow["Compact width: folded phone"]
+        L1[Tab's list] -->|push| P1[Pull request]
+    end
+    subgraph wide["Regular width: unfolded phone, iPad"]
+        L2["Tabs in a 320 pt pane"] --- P2["Pull request fills the rest"]
+    end
+```
+
+- **Compact width.** The tab's navigation stack pushes the pull request above
+  the list that was tapped. Each list of pull requests declares the push with
+  `.pushing(_:in:)`.
+- **Regular width.** The tabs sit in a pane `Theme.listPaneWidth` wide, with
+  the tab bar under the list, and the open pull request fills the rest of the
+  screen. The open pull request's row is highlighted. The pane's rows leave
+  out the line counts.
+
+The pull request page is a placeholder that shows the title and number.

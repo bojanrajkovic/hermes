@@ -1,0 +1,148 @@
+#if os(iOS)
+import AccountsUI
+import Foundation
+import GitHubKit
+import os
+import StateKit
+
+private let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "store")
+
+/// The iOS app's state that outlives a view: who is signed in, and the current user's GitHub
+/// state. It's the iOS counterpart of the Mac's `AppStore`.
+@Observable @MainActor
+final class AppModel {
+    /// The app's only instance. Every scene reads it, and it stays the same instance when
+    /// SwiftUI creates `RootView` again.
+    static let shared = AppModel()
+
+    let accounts: AccountsModel
+    /// The current user's state. Nil while nobody is signed in.
+    private(set) var user: UserModel?
+
+    private init() {
+        #if DEBUG
+        accounts = Demo.accounts()
+        #else
+        accounts = AccountsModel()
+        #endif
+        userChanged()
+    }
+
+    /// Updates `user` to match the accounts model's current user. Call it when that user
+    /// changes. It creates a new `UserModel` for each user, so one user's lists never show for
+    /// another user.
+    func userChanged() {
+        guard accounts.currentLogin != user?.login else { return }
+        // The cache contains the previous user's lists, so delete it when that user signs out or the app shows another user.
+        if user != nil, !Demo.isOn { try? FileManager.default.removeItem(at: StoreSnapshot.url) }
+        if let login = accounts.currentLogin, let client = accounts.client {
+            let user = UserModel(login: login, client: client)
+            self.user = user
+            Task { await user.loadOwners() }
+        } else {
+            user = nil
+        }
+    }
+
+    /// Saves the current user's store for the next launch. Call it when the app goes to the
+    /// background, because iOS can end a background app without notifying it.
+    func saveSnapshot() {
+        guard !Demo.isOn, let snapshot = user?.github.snapshot() else { return }
+        // The write is atomic, so the file still contains the previous snapshot if iOS suspends the app before the write finishes.
+        Task.detached(priority: .utility) {
+            do {
+                try snapshot.write(to: StoreSnapshot.url)
+            } catch {
+                log.error("snapshot not saved: \(error, privacy: .public)")
+            }
+        }
+    }
+}
+
+/// One signed-in user's state: their GitHub store, the owners they can pick, the owner whose
+/// lists show, and the pull request that each tab has open.
+@Observable @MainActor
+final class UserModel {
+    let login: String
+    /// Everything the app has loaded from GitHub as this user.
+    let github: GitHubStore
+    /// The user's profile with their organizations. Nil until it loads.
+    private(set) var viewer: ViewerProfile?
+    /// The login of the owner whose lists show: the user, or one of the user's organizations.
+    /// Setting a different owner saves the login for the next launch and closes the pull request
+    /// that each tab has open.
+    var owner: String {
+        didSet {
+            guard owner != oldValue else { return }
+            defaults.set(owner, forKey: ownerKey)
+            open = [:]
+        }
+    }
+    /// The pull request that each tab has open.
+    var open: [AppTab: ItemKey] = [:]
+
+    private let client: GitHubClient
+    private let defaults: UserDefaults
+    @ObservationIgnored private var isLoadingOwners = false
+    private var ownerKey: String { "selectedOwner.\(login)" }
+
+    /// The owners the user can pick: the user, then their organizations. Empty until the
+    /// user's profile loads.
+    var owners: [Account] { viewer?.accounts ?? [] }
+
+    /// - Parameters:
+    ///   - client: Sends requests as `login`.
+    ///   - defaults: Stores the selected owner.
+    init(login: String, client: GitHubClient, defaults: UserDefaults = .standard) {
+        self.login = login
+        self.client = client
+        self.defaults = defaults
+        github = GitHubStore(client: client)
+        owner = defaults.string(forKey: "selectedOwner.\(login)") ?? login
+
+        // `signedIn(as:)` clears a restored snapshot that belongs to another user.
+        if !Demo.isOn { github.restore(from: StoreSnapshot.url) }
+        github.signedIn(as: login)
+        github.watched = { [weak self] owner in self?.watched(in: owner) ?? [] }
+
+        #if DEBUG
+        if Demo.isOn { Demo.fill(github, viewer: login) }
+        if ProcessInfo.processInfo.environment["HERMES_SCREEN"] == "pull-request" {
+            open[.inbox] = github.lists(of: owner).openPullRequests.first
+        }
+        #endif
+    }
+
+    /// Loads the user's organizations for the owner picker, unless they're already loaded. If
+    /// the load fails, the account menu omits the picker, and the next call tries again.
+    func loadOwners() async {
+        // GitHub rejects the demo users' tokens.
+        guard viewer == nil, !isLoadingOwners, !Demo.isOn else { return }
+        isLoadingOwners = true
+        defer { isLoadingOwners = false }
+        do {
+            let viewer = try await client.viewer()
+            self.viewer = viewer
+            // The user may have left the saved organization, so fall back to the user's own login.
+            // Otherwise use GitHub's capitalization of the login, because the picker and the store
+            // compare logins case-sensitively.
+            owner = viewer.account(owner)?.login ?? login
+        } catch {
+            log.error("couldn't load the organizations of \(self.login, privacy: .public): \(error, privacy: .public)")
+        }
+    }
+
+    /// Returns the pull requests that the store reloads by ID on each refresh of `owner`, most
+    /// important first: the pull requests that the tabs have open, then the attention list.
+    private func watched(in owner: String) -> [ItemKey] {
+        guard owner == self.owner else { return [] }
+        let attention = github.attention(of: owner)
+        let now = Date.now
+        let needingViewer = github.openPullRequests(of: owner).filter {
+            InboxFilter.needsAttention.matches($0, viewer: login, attention: attention, now: now, showingAllBots: false)
+        }
+        return Array(open.values)
+            + attentionList(needingViewer, viewer: login, signals: attention, now: now).map(\.pullRequest.key)
+    }
+}
+#endif

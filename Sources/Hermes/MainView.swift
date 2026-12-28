@@ -86,16 +86,11 @@ struct FilterList: View {
 
     var body: some View {
         let sections = model.sections(for: filter)
-        let attention = filter == .needsAttention ? model.attentionItems : []
+        let attention = filter == .needsAttention ? model.attentionRows : nil
         List(selection: model.selection) {
-            if filter == .needsAttention {
+            if let attention {
                 // One ranked list: why each pull request is here matters more than its repository.
-                // A stack sits at the rank of its most urgent member.
-                // The whole stack shows, so a member that needs nothing keeps its place without a reason.
-                PullRequestRows(
-                    groups: PullRequest.grouped(withStacks(attention.map(\.pullRequest))),
-                    reasons: Dictionary(attention.map { ($0.pullRequest.id, $0.reason) }, uniquingKeysWith: { first, _ in first })
-                )
+                PullRequestRows(groups: attention.groups, reasons: attention.reasons)
             } else {
                 // Header rows, not `Section`s: a disclosure group under a section
                 // header in an inset list draws rows on top of each other.
@@ -130,28 +125,11 @@ struct FilterList: View {
         .navigationSubtitle(model.account?.login ?? "")
         .overlay {
             // Nothing is known yet while the account's first load runs; the sidebar shows the spinner.
-            if (filter == .needsAttention ? attention.isEmpty : sections.isEmpty), model.hasLoaded {
+            if attention?.groups.isEmpty ?? sections.isEmpty, model.hasLoaded {
                 ContentUnavailableView(
-                    "No Pull Requests", systemImage: filter.symbol, description: Text(emptyDescription)
+                    "No Pull Requests", systemImage: filter.symbol, description: Text(filter.emptyDescription)
                 )
             }
-        }
-    }
-
-    /// The ranked pull requests, each followed by the rest of its stack, without repeats.
-    private func withStacks(_ ranked: [PullRequest]) -> [PullRequest] {
-        var seen: Set<String> = []
-        return ranked.flatMap { [$0] + model.stack(of: $0) }.filter { seen.insert($0.id).inserted }
-    }
-
-    private var emptyDescription: String {
-        switch filter {
-        case .needsAttention: "Nothing in this account needs you right now."
-        case .yours: "You have no open pull requests in this account."
-        case .failing: "No open pull request has failing checks."
-        case .drafts: "There are no draft pull requests."
-        case .bots: "No bot has an open pull request."
-        case .all: "This account has no open pull requests."
         }
     }
 }

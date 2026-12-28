@@ -176,29 +176,3 @@ struct LinkedPullRequestRow: View {
         .help(model.pullRequest(key) != nil ? "Open this pull request's diff" : "Open on GitHub")
     }
 }
-
-extension LinkedPullRequest.State {
-    var label: String {
-        switch self {
-        case .open: "Open"
-        case .closed: "Closed"
-        case .merged: "Merged"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .open: "arrow.triangle.pull"
-        case .closed: "xmark.circle"
-        case .merged: "arrow.triangle.merge"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .open: .green
-        case .closed: .red
-        case .merged: .purple
-        }
-    }
-}

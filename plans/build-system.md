@@ -272,7 +272,8 @@ Other tests run only when an environment variable is set:
 | `HERMES_SNAPSHOT_COMMIT=owner/name@sha[#check-id]` | With `HERMES_SNAPSHOT_DIR`, a snapshot of the checks screen for that commit, with check run `check-id` selected. `HERMES_SNAPSHOT_SETTLE=<seconds>` sets how long the app waits before the snapshot, 6 seconds by default. Reads only. |
 | `DIFFUI_RENDER=<dir>` | `RenderTests` in `DiffUITests`: renders of the diff viewer written as PNGs, a scroll timing, and a check that the list keeps its scroll position through a reload. The table below lists its inputs. |
 | `HERMES_SHOW_IGNORED=1` | Run the app with the ignore list in Settings switched off, so ignored repositories such as `hermes-playground` show again. The saved list is untouched. |
-| `HERMES_DEMO=1`, `HERMES_SCREEN=sign-in` | Read by a debug build of the iPhone and iPad app. See [ios.md](ios.md#building-for-ios). |
+| `HERMES_DEMO=1`, `HERMES_SCREEN=<screen>` | Read by a debug build of the iPhone and iPad app. See [ios.md](ios.md#building-for-ios). |
+| `HERMES_TOKEN=<token>` | A debug build of the iPhone and iPad app signs in with this GitHub token, keeps the sign-in in memory instead of the Keychain, and loads its lists from GitHub. The app only reads from GitHub. See [ios.md](ios.md#building-for-ios). |
 | `HERMES_SCROLL_BENCH=<file>` | Run the app's executable with this set to `$TMPDIR/bench.txt`, open a diff, and run `scripts/scroll-bench.sh <name>`. The diff scrolls down and up for six seconds; step times go to the file and a time profile to `$TMPDIR/<name>.trace`. `scripts/profile-hot.py <xml>` totals the profile by function. |
 | `MARKDOWNUI_SNAPSHOT_DIR=<dir>` | Renders every `*.md` file in the directory in light and dark. |
 | `DIFFUI_SUBMIT=<number>` | Submits a real review to that pull request in `bojanrajkovic/hermes-playground`. |

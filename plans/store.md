@@ -68,6 +68,13 @@ sequenceDiagram
     D->>F: snapshot().write(to:) in applicationWillTerminate
 ```
 
+The iPhone and iPad app keeps the same file in its own caches directory, and
+reads the file when it creates the signed-in user's store. The app saves the
+file each time it goes to the background. That save replaces the Mac's timer
+and its save at quit, because iOS can end a background app without notifying
+it. The app deletes the file when the user signs out or when it shows another
+user.
+
 What it keeps:
 
 | Kept | Left out |

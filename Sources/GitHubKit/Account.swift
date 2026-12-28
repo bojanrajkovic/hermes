@@ -81,6 +81,14 @@ public struct ViewerProfile: Sendable, Hashable {
         return [personal] + organizations.sorted { $0.login.localizedStandardCompare($1.login) == .orderedAscending }
     }
 
+    /// Returns the viewer's account with this login, ignoring case. Callers use it to check a
+    /// saved login, because the viewer can leave an organization between launches.
+    ///
+    /// - Returns: Nil when `login` is nil or the viewer has no such account.
+    public func account(_ login: String?) -> Account? {
+        accounts.first { $0.login.caseInsensitiveCompare(login ?? "") == .orderedSame }
+    }
+
     public init(
         login: String, name: String?, avatarURL: URL, bio: String?, company: String?, location: String?,
         email: String?, profileURL: URL, organizations: [Account]

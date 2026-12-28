@@ -36,6 +36,8 @@ public enum Theme {
     public static let listColumnMinWidth: CGFloat = 400
     public static let listColumnIdealWidth: CGFloat = 420
     public static let listColumnMaxWidth: CGFloat = 560
+    /// The width of the iOS app's list pane, which is beside the open pull request on an unfolded phone or an iPad.
+    public static let listPaneWidth: CGFloat = 320
 
     // MARK: Rows
     public static let avatarSize: CGFloat = 16
@@ -45,6 +47,8 @@ public enum Theme {
     public static let rowGlyphSpacing: CGFloat = 8
     /// Gap between items on a row's metadata line.
     public static let rowMetaSpacing: CGFloat = 6
+    /// How far a stack's pull requests sit to the right of the stack's own row.
+    public static let stackIndent: CGFloat = 18
 
     // MARK: Detail panes
     public static let detailInset: CGFloat = 20

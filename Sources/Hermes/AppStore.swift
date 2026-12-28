@@ -440,9 +440,7 @@ final class AppStore {
     @ObservationIgnored private var hasLookedForRelays = false
 
     /// The account with this login, when the viewer has it.
-    func account(_ login: String?) -> Account? {
-        viewer?.accounts.first { $0.login.caseInsensitiveCompare(login ?? "") == .orderedSame }
-    }
+    func account(_ login: String?) -> Account? { viewer?.account(login) }
 
     /// The pull requests an account's windows show, most important first: the open ones,
     /// those with a session, the attention inbox, then the lists on screen.

@@ -204,8 +204,19 @@ What is built and works, and what is known not to work or is unverified.
   between users, adds a user, and signs the current user out.
 - The app refreshes a user's access token before it expires, and signs the
   user out when GitHub rejects the refresh token.
-- After sign-in the app shows a placeholder. The Inbox, lists, and pull
-  request screens aren't built yet.
+- After sign-in the app shows the Inbox, Repositories, and Search tabs. The
+  Inbox lists an owner's open pull requests under the Mac's Inbox filters, and
+  Needs You is selected at launch. The Repositories tab lists the repositories
+  that have open pull requests, and a tap on a repository lists its pull
+  requests. Search is a placeholder.
+- The account menu has a picker for the owner whose lists show: the user, or
+  one of the user's organizations. The app saves the selection for the next launch.
+- The app saves the lists when it goes to the background, and shows them at
+  the next launch before GitHub responds.
+- A tap on a pull request opens a placeholder with its title and number. On
+  an unfolded phone or an iPad, the lists are in a pane beside the placeholder.
+- The lists poll GitHub while they're on screen, and reload when the user
+  pulls a list down.
 
 ## Known limits
 
@@ -235,8 +246,8 @@ What is built and works, and what is known not to work or is unverified.
   with mise was tested against the v0.5.0 zip, not one the workflow built.
 
 - **The shared targets on iOS.** They compile for iOS. The iOS app calls
-  only the sign-in code so far and the tests run on macOS, so the rest of the
-  code has never run on iOS. One untested path is how `SyntaxKit` finds its
+  only the sign-in code and the code that loads and builds the lists, and the
+  tests run on macOS, so the rest of the code has never run on iOS. One untested path is how `SyntaxKit` finds its
   query files in an iOS app's bundle.
 - **A whole sign-in on iOS, and a token refresh.** In the simulator, the app
   gets a code from GitHub and polls for approval. Nobody has approved a code,
@@ -244,6 +255,10 @@ What is built and works, and what is known not to work or is unverified.
   against GitHub. The tests run against a stub of GitHub. GitHub's
   documentation says that a device-flow token refreshes without a client
   secret, and the first real refresh will test that claim.
+- **The iOS lists on a device.** The lists, the owner picker, and the taps in
+  them were checked in the simulator, with invented pull requests and with
+  lists that a debug build loaded from GitHub using `HERMES_TOKEN`. Nobody has
+  used them on a phone or an iPad.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
   the device from the command line. The screens were checked on its folded
   display and on an iPad.
