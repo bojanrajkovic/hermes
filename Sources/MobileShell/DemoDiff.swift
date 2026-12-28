@@ -304,15 +304,15 @@ index 8fecc7f..0000000
 -import GitHubKit
 -@testable import Hermes
 -
--let airway = RepositoryRef(owner: "bojan", name: "airway")
--let repairScripts = RepositoryRef(owner: "bojan", name: "repair-scripts")
+-let widgets = RepositoryRef(owner: "octocat", name: "widgets")
+-let tools = RepositoryRef(owner: "octocat", name: "tools")
 -
 -func user(_ login: String, bot: Bool = false) -> User {
 -    User(login: login, avatarURL: URL(string: "https://example.com/\(login).png")!, isBot: bot)
 -}
 -
 -func pullRequest(
--    _ number: Int, in repository: RepositoryRef = airway, title: String = "A pull request", author: User? = user("bojan"),
+-    _ number: Int, in repository: RepositoryRef = widgets, title: String = "A pull request", author: User? = user("octocat"),
 -    draft: Bool = false, checks: ChecksRollup? = .passed, stack: StackEntry? = nil, created: Date = .distantPast,
 -    review: ReviewDecision? = nil, mergeable: MergeableState = .mergeable, head: String = "abc", base: String = "main",
 -    requested: [Reviewer] = [], reviewed: String? = nil
@@ -329,8 +329,8 @@ index 8fecc7f..0000000
 -
 -func issue(_ number: Int, title: String) -> Issue {
 -    Issue(
--        id: "I_\(number)", number: number, title: title, url: URL(string: "https://github.com/bojan/airway/issues/\(number)")!,
--        state: .open, author: user("bojan"), labels: [], commentCount: 0, createdAt: .distantPast, updatedAt: .distantPast,
+-        id: "I_\(number)", number: number, title: title, url: URL(string: "https://github.com/octocat/widgets/issues/\(number)")!,
+-        state: .open, author: user("octocat"), labels: [], commentCount: 0, createdAt: .distantPast, updatedAt: .distantPast,
 -        assignees: [], linkedPullRequests: []
 -    )
 -}
