@@ -1,8 +1,10 @@
 # iOS
 
 Hermes for iPhone and iPad shares this package with the Mac app. The app signs
-in to GitHub and lists the signed-in user's open pull requests. It doesn't
-open a pull request yet.
+in to GitHub, lists the signed-in user's open pull requests, and shows a pull
+request's overview: its state, description, timeline, and checks. It opens
+`hermes://` links, and its share extension opens github.com links. It doesn't
+show a diff yet.
 
 ## What builds for iOS
 
@@ -15,6 +17,8 @@ sessions, the terminal, and the Mac app's windows exist only on the Mac.
 graph TD
     subgraph shared["HermesShared: macOS and iOS"]
         MobileShell --> AccountsUI
+        MobileShell --> ChecksUI
+        MobileShell --> MarkdownUI
         MobileShell --> HermesUI
         MobileShell --> StateKit
         AccountsUI --> HermesUI
@@ -47,17 +51,22 @@ macOS:
 | `GitHubKit` | Everything except the code that runs `gh`: reading the token, forwarding webhooks, and merging a whole stack. |
 | `RepoKit` | The `SourceTree` protocol and the types it uses. The rest runs `git`. |
 | `HermesUI` | Everything except the code built on AppKit. |
-| `MarkdownUI` | The bundled page and its scripts, as resources. The views host the page in an AppKit web view, so they are Mac-only. |
+| `MarkdownUI` | `MarkdownView`, the web view that hosts the bundled page, and the page itself. The image viewer and the Markdown diff are Mac-only. |
 | `DiffUI` | The models. The views are Mac-only, and so are the working-tree and local-branch sources. |
-| `ChecksUI` | The check list's model and the log parser. The views and the log viewer are Mac-only. The check detail model is Mac-only too, because it stores the log viewer's model. |
+| `ChecksUI` | The check list's model, the views that draw one check, the log parser, and `ChecksList`, which builds only for iOS. The Mac's check list and the log viewer are Mac-only. The check detail model is Mac-only too, because it stores the log viewer's model. |
 | `AccountsUI` | Everything. Its model also compiles on macOS, where the tests run. Its views are iOS-only. |
-| `MobileShell` | Everything. The target is empty on macOS. |
+| `MobileShell` | Everything. On macOS only `LinkRoute` compiles, because it has tests. |
 
 On iOS, shared code works differently in these places:
 
 - **`GitHubClient` requests its token from the `TokenStore`.** The initializer
   without a `token` argument reads the token from `gh`, so it exists on macOS
   only. The iOS app uses `init(login:tokens:)`. See [Tokens](#tokens).
+- **`MarkdownView` opens an image's URL and ignores links to anchors.** A tap
+  on an image opens the image's URL through `openURL`, because the image
+  viewer is an AppKit window. A tap on a link to an anchor in the same comment
+  doesn't scroll to the anchor, because the screen scrolls the page and the
+  web view doesn't.
 - **`DiffModel` reads only the diff from GitHub.** `RepoCache` is an empty
   type on iOS, because an iOS app can't run `git`. With an empty `RepoCache`,
   the model can't read files at the head commit, so hidden context, rendered
@@ -106,9 +115,11 @@ Each feature's views and model go in a `*UI` target, as on the Mac.
 An iOS app needs an Xcode project.
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) writes
 `Mobile/HermesMobile.xcodeproj` from `Mobile/project.yml`, and git ignores the
-result. `project.yml` sets the bundle ID, the Info.plist keys, and the team. It
-declares one dependency: the `HermesShared` product of the package in the
-parent directory. `mise.toml` pins XcodeGen.
+result. `project.yml` sets the bundle IDs, the Info.plist keys, and the team.
+It declares two targets. The app links the `HermesShared` product of the
+package in the parent directory and contains the share extension. The
+extension links the package's `HermesLinks` product. See
+[The share extension](#the-share-extension). `mise.toml` pins XcodeGen.
 
 The app has the same bundle ID as the Mac app, `com.coderinserepeat.hermes`.
 The app doesn't use an iOS capability, so it doesn't need an entitlements file.
@@ -163,6 +174,11 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=sign-in` | Starts a sign-in at launch, so the screen shows a code from GitHub. |
 | `HERMES_SCREEN=repositories` | Starts on the Repositories tab. |
 | `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
+| `HERMES_SCREEN=timeline` | Opens the first pull request in the Inbox, scrolled to the end of its timeline. |
+| `HERMES_SCREEN=checks` | Opens the checks of the first pull request in the Inbox. |
+
+The invented pull requests each have a description, comments, review threads,
+commits, and checks.
 
 To load the lists with the token that `gh` has, without printing the token:
 
@@ -426,4 +442,116 @@ graph LR
   screen. The open pull request's row is highlighted. The pane's rows leave
   out the line counts.
 
-The pull request page is a placeholder that shows the title and number.
+## The pull request page
+
+`PullRequestPage` in `MobileShell` is one scrolling page. It reads the pull
+request, its detail, and its checks from the store.
+
+```mermaid
+graph TD
+    Page["PullRequestPage<br/>title, author, badges"] --> Rows
+    subgraph Rows["Rows"]
+        Files["Files changed"]
+        Checks["Checks"]
+        Stack["Stack, for a stacked pull request"]
+    end
+    Page --> Timeline["PullRequestTimeline<br/>description, review requests, activity, commits"]
+    Files -->|push| FilesChangedPage["FilesChangedPage (placeholder)"]
+    Checks -->|push| ChecksList["ChecksList in ChecksUI"]
+    Stack -->|push| StackPage["StackPage (placeholder)"]
+```
+
+- **The header** shows the title and number, the repository, the author, and
+  when the pull request last changed. Under them, `PullRequestBadges` in
+  `HermesUI` draws the badges that the Mac's header draws: the state, the
+  branches, the review decision, and whether the pull request can merge. A
+  badge for the checks follows. `FlowLayout` moves the badges that don't fit
+  onto a new row.
+- **The rows** each show a summary and push a page. Files changed shows how
+  many files the user has marked as viewed and the line counts. Checks shows
+  how many checks passed, failed, or are still running. Stack shows the pull
+  request's position in its stack, and only a stacked pull request has it.
+  `PullRequestRoute` lists the three pages. `FilesChangedPage` and `StackPage`
+  are placeholders.
+- **The timeline** is `PullRequestTimeline`. It shows, in the order of the
+  Mac's Conversation tab, the description, the requested reviewers, the
+  activity, and the commits. `activity(of:)` in `GitHubKit` returns the
+  activity, which is the comments, the reviews, and the review threads, sorted
+  by date. A thread is sorted by the date of its first comment, and a resolved
+  thread starts collapsed. The timeline is read-only.
+- **The Open on GitHub button** opens the pull request in the browser. It is
+  in the navigation bar on a narrow screen. Beside the lists the page hides
+  the navigation bar, and the button is next to the title.
+
+The store polls GitHub for the pull request while the page is on screen,
+because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull
+request, its detail, and its checks. When the detail fails to load, the
+timeline shows the error with a Try Again button.
+
+### Markdown
+
+`MarkdownView` in `MarkdownUI` draws a description or a comment. It hosts the
+bundled page in a `WKWebView`, as on the Mac. The web view is as tall as the
+Markdown, so the screen scrolls and the web view doesn't. A link opens
+through SwiftUI's `openURL` action, which `MainView` sets. See [Links](#links).
+
+### Checks
+
+`ChecksList` in `ChecksUI` lists the checks of the head commit, grouped by
+workflow, with each check's state and duration. `CheckList.grouped` groups
+them, as on the Mac. A tap on a check opens its page on github.com. The list
+polls while it is on screen, and a pull down reloads it. `ChecksCount` draws
+the Checks row's summary.
+
+## Links
+
+The app opens `hermes://` links: its Info.plist registers the scheme.
+[deep-links.md](deep-links.md) lists the links. `RootView` receives a link in
+`onOpenURL` and passes it to `MainView`. A link that arrives while nobody is
+signed in waits until a user signs in. `MainView` also handles a link that the
+user taps in a comment, because it sets the `openURL` action.
+
+`LinkRoute` in `MobileShell` decides what a link does:
+
+| Link | What the app does |
+|------|-------------------|
+| A pull request or an issue | Shows the pull request's page in the current tab, or in the Inbox when the current tab isn't showing a list of pull requests. The app ignores the link's comment, file, or line. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub, and opens an issue in the browser. |
+| A github.com link to the pull request on screen | Opens in the browser, because it points to something the page doesn't show, such as a comment or a commit. |
+| A stack | Shows the stack's bottom pull request. |
+| `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. The app follows the link after the lists have loaded. |
+| A github.com repository page, or any other web page | Opens in the browser. The app can't tell a repository from a page such as `/settings/tokens`, because both paths have two parts. |
+| Any other `hermes://` link | Shows an alert. |
+
+### The share extension
+
+"Open in Hermes" is a share extension, `HermesShare`, with the bundle ID
+`com.coderinserepeat.hermes.share`. The share sheet offers it when the
+user shares exactly one web link, and shows it in the row of apps under the
+name Hermes.
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant S as Share sheet
+    participant E as HermesShare
+    participant A as Hermes
+    U->>S: shares a github.com link
+    S->>E: the link
+    E->>E: DeepLink.appURL(forGitHub:) makes a hermes:// link
+    E->>A: opens the hermes:// link
+    A->>A: LinkRoute shows the page
+```
+
+`Mobile/ShareExtension` contains the extension's one view controller. The
+extension links the package's `HermesLinks` product, which is `GitHubKit`
+alone, for `DeepLink.appURL(forGitHub:)`. It shows an alert when the link
+isn't a pull request, issue, stack, or repository on github.com, and when it
+can't open the app. It reads only the shared link, so it runs without an App
+Group or Keychain access.
+
+iOS has no supported way for a share extension to open its app.
+`NSExtensionContext.open(_:)` returns false in a share extension. The
+extension's `openInHermes(_:)` instead walks up the responder chain to the
+`UIApplication` that hosts the extension and calls `open(_:)` on it. Apple
+doesn't document this, so check that it still works on each new version of
+iOS.
