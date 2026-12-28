@@ -1,7 +1,8 @@
 import Foundation
 
 /// Everything `GitHubKit` throws, apart from `URLError` (no network, timeout)
-/// and `CancellationError`, which pass through unchanged.
+/// and `CancellationError`, which pass through unchanged. Device sign-in also
+/// throws `DeviceSignInError`, and the Keychain storage throws `KeychainError`.
 public enum GitHubError: Error, Sendable, Equatable {
     /// The `gh` command line tool was not found in the usual install
     /// locations or on the login shell's `PATH`.
@@ -28,6 +29,9 @@ public enum GitHubError: Error, Sendable, Equatable {
     case logsUnavailable
     /// A `gh` command Hermes ran exited with an error. `message` is what it printed.
     case commandFailed(message: String)
+    /// The user isn't signed in on this device: they never signed in, they signed out, or
+    /// their refresh token stopped working.
+    case signedOut
 }
 
 /// One entry of a GraphQL response's `errors` array.

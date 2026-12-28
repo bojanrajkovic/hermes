@@ -111,7 +111,7 @@ let package = Package(
             swiftSettings: swift6
         ),
 
-        .testTarget(name: "GitHubKitTests", dependencies: ["GitHubKit"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "GitHubKitTests", dependencies: ["GitHubKit", "TestSupport"], resources: [.copy("Fixtures")]),
         .testTarget(name: "RepoKitTests", dependencies: ["RepoKit"]),
         .testTarget(name: "DiffKitTests", dependencies: ["DiffKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SyntaxKitTests", dependencies: ["SyntaxKit"]),
