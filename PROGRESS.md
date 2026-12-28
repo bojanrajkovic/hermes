@@ -59,7 +59,8 @@ What is built and works, and what is known not to work or is unverified.
 
 - A pull request has four tabs: Conversation, Files, Checks, and Sessions.
 - Conversation shows the description, comments, review summaries, commits,
-  linked issues, and a checks summary, with Markdown rendered as on github.com.
+  linked issues, including ones in other repositories, and a checks summary,
+  with Markdown rendered as on github.com.
 - A comment box at the end of a pull request's or an issue's conversation
   sends a comment outside any review. Unsent text is saved beside the item's
   review drafts, so it survives switching items and quitting.
@@ -123,7 +124,8 @@ What is built and works, and what is known not to work or is unverified.
 - A line with comments shows a badge. The line's threads, drafts, and composer
   open in a popover over it, so the diff has no rows of its own for comments.
 - Drafts are saved on disk per pull request and survive quitting.
-- Finishing a review sends every draft as one review.
+- Finishing a review sends every draft as one review, on the pull request's
+  current head commit.
 - Outdated drafts are listed, and each can be moved to a new line or deleted.
 
 **Checks**

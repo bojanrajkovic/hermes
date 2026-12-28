@@ -595,7 +595,7 @@ struct ReviewModelTests {
     @Test func aReviewWithLineCommentsFailsUntilTheNewDiffLoadsButAnApprovalWithoutCommentsIsSent() async {
         defer { try? FileManager.default.removeItem(at: root) }
         let model = await makeModelBeforeAPush(drafted: [(lines[3], "waiting d7b9")])
-        // The test leaves `reloadDiff` empty, because GitHub serves the previous diff for a few seconds after a push.
+        // `reloadDiff` stays empty to simulate the first few seconds after a push, when GitHub still serves the previous diff.
         model.summary = "summary d7b9"
         #expect(await model.submit(.approve) == false)
         guard case .failed = model.submission else {

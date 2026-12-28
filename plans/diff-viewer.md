@@ -275,8 +275,9 @@ and the one comment being written.
   Changes are disabled on the viewer's own pull request.
 - Before Hermes sends the review, it asks GitHub for the pull request's head
   commit. If someone has pushed since the diff loaded, Hermes reloads the diff
-  and sends the review on the new commit. The review omits any draft that the
-  push outdated. If the review is then empty, Hermes doesn't send it.
+  and sends the review on the new commit. The review omits any draft whose
+  lines are gone from the new diff. If the review is then empty, Hermes doesn't
+  send it.
 - GitHub serves the previous diff for a few seconds after a push. During that
   time, a review with line comments fails with a message to try again. A review
   without line comments goes to the new commit.

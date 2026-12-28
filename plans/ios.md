@@ -794,7 +794,8 @@ the pull request's files. A new comment has a "New" badge in the sheet. The
 badge of the comment's line and the comment count of its file each have a red
 dot. Once the diff has loaded, `UserModel` saves the time of the visit in
 `UserDefaults`, in one dictionary for each signed-in user. On a first visit,
-no comment is new.
+no comment is new. When the store loads a pull request that is merged or
+closed, `UserModel` deletes its time.
 
 ### Finishing a review
 
@@ -821,7 +822,9 @@ request runs, the sheet can't be closed. When GitHub accepts the review, the
 sheet closes, the app removes the sent comments from the pending review, and
 the store loads the pull request again. When GitHub refuses it, the sheet
 stays open and shows GitHub's reason, and the summary and every pending
-comment stay. Closing the sheet clears the reason.
+comment stay. Closing the sheet clears the reason. If someone pushes while the
+sheet is open, the review goes to the new head commit, as
+[diff-viewer.md](diff-viewer.md#review-comments) describes.
 
 The review sends only the pending comments whose lines are in the diff, so the
 sheet needs the diff loaded. On the pull request's page the sheet runs
