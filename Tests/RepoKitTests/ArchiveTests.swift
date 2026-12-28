@@ -107,6 +107,32 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     #expect(cache.tree(repo: repository, oid: "bbb") == newer)
 }
 
+@Test(.timeLimit(.minutes(1))) func aCommitAskedForDuringAnotherCommitsDownloadReplacesIt() async throws {
+    let scratch = try Scratch()
+    let downloads = Downloads()
+    let (started, start) = AsyncStream.makeStream(of: Void.self)
+    let (released, release) = AsyncStream.makeStream(of: Void.self)
+    let cache = ArchiveCache(root: scratch("archives")) { _, commit in
+        if commit == "aaa" {
+            start.yield()
+            for await _ in released { break }
+        }
+        return try await downloads.archive(in: scratch, commit: commit)
+    }
+
+    async let older = cache.ensureCommit(repo: repository, oid: "aaa")
+    for await _ in started { break }
+    async let newer = cache.ensureCommit(repo: repository, oid: "bbb")
+    // Time for the second call to start waiting for the first one.
+    try await Task.sleep(for: .milliseconds(100))
+    release.yield()
+
+    _ = try await older
+    #expect(try await newer.readFile("src/main.swift") == "let commit = \"bbb\"\n")
+    #expect(cache.tree(repo: repository, oid: "aaa") == nil)
+    #expect(await downloads.count == 2)
+}
+
 @Test func aFailedDownloadLeavesNoCommitAndTheNextCallTriesAgain() async throws {
     let scratch = try Scratch()
     let downloads = Downloads()

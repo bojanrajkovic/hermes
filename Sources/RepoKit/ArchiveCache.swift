@@ -57,6 +57,9 @@ public actor ArchiveCache {
             if current.oid == oid { return try await current.task.value }
             // Unpacking a commit deletes the repository's other commits, so wait for it to finish.
             _ = try? await current.task.value
+            // This call can resume before the one that started the task and removes it. Waiting for
+            // a finished task doesn't suspend, so without this the call would never let that one run.
+            if running[repo.key]?.task == current.task { running[repo.key] = nil }
             return try await ensureCommit(repo: repo, oid: oid)
         }
 
@@ -68,7 +71,8 @@ public actor ArchiveCache {
             return DirectoryTree(directory: directory)
         }
         running[repo.key] = (oid, task)
-        defer { running[repo.key] = nil }
+        // A call that waited for this task may have removed it and started the next one.
+        defer { if running[repo.key]?.task == task { running[repo.key] = nil } }
         return try await task.value
     }
 
