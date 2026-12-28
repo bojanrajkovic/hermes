@@ -40,3 +40,60 @@ import Testing
         #expect(numbers(.bots, showingAllBots: true) == [4, 5])
     }
 }
+
+@Suite struct InboxListTests {
+    private func stacked(_ number: Int, position: Int, requested: Bool = false) -> PullRequest {
+        pullRequest(
+            number, author: user("alice"),
+            stack: StackEntry(stackID: "S", stackNumber: 1, size: 3, baseRefName: "main", position: position),
+            requested: requested ? [.user(login: "bojan")] : []
+        )
+    }
+
+    private func list(_ filter: InboxFilter, _ pullRequests: [PullRequest]) -> InboxList {
+        filter.list(pullRequests, viewer: "bojan", attention: AttentionSignals(), now: .now, showingAllBots: false)
+    }
+
+    /// The numbers of each group's pull requests, in list order.
+    private func numbers(_ list: InboxList) -> [[Int]] {
+        list.groups.map { group in
+            switch group {
+            case .single(let pullRequest): [pullRequest.number]
+            case .stack(let stack): stack.pullRequests.map(\.number)
+            }
+        }
+    }
+
+    @Test func needsAttentionRanksByReasonAndGivesEachReason() {
+        let failing = pullRequest(1, author: user("bojan"), checks: .failed)
+        let requested = pullRequest(2, author: user("alice"), requested: [.user(login: "bojan")])
+        let quiet = pullRequest(3, author: user("alice"))
+
+        let list = list(.needsAttention, [failing, quiet, requested])
+        #expect(numbers(list) == [[2], [1]])
+        #expect(list.reasons == [requested.id: .reviewRequested, failing.id: .failingChecks])
+    }
+
+    @Test func needsAttentionListsTheWholeStackOfAMemberThatNeedsTheViewer() {
+        let top = stacked(12, position: 3)
+        let middle = stacked(11, position: 2, requested: true)
+        let bottom = stacked(10, position: 1)
+        let failing = pullRequest(1, author: user("bojan"), checks: .failed)
+
+        let list = list(.needsAttention, [top, failing, middle, bottom])
+        #expect(numbers(list) == [[10, 11, 12], [1]])
+        #expect(list.reasons == [middle.id: .reviewRequested, failing.id: .failingChecks])
+    }
+
+    @Test func otherFiltersKeepTheOrderAndListOnlyTheMembersThatMatch() {
+        let draft = pullRequest(
+            11, author: user("alice"), draft: true,
+            stack: StackEntry(stackID: "S", stackNumber: 1, size: 3, baseRefName: "main", position: 2)
+        )
+        let all = [pullRequest(2, author: user("alice")), stacked(12, position: 3), draft, pullRequest(1, author: user("alice"))]
+
+        #expect(numbers(list(.all, all)) == [[2], [11, 12], [1]])
+        #expect(numbers(list(.drafts, all)) == [[11]])
+        #expect(list(.all, all).reasons.isEmpty)
+    }
+}

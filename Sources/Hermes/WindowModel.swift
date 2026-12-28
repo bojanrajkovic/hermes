@@ -201,6 +201,14 @@ final class WindowModel {
         )
     }
 
+    /// The attention inbox's rows: the ranked pull requests with their stacks, and each one's reason.
+    var attentionRows: InboxList {
+        InboxFilter.needsAttention.list(
+            pullRequests, viewer: viewer?.login ?? "", attention: github.attention(of: login), now: .now,
+            showingAllBots: showingAllBots
+        )
+    }
+
     /// The open pull request, when one is.
     var openPullRequest: ItemKey? {
         if case .pullRequest(let key) = destination { key } else { nil }
