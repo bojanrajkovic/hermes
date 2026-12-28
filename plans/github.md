@@ -115,7 +115,8 @@ sequenceDiagram
 | `enableAutoMerge(pullRequestID:method:expectedHeadOID:)` | GraphQL mutation | GitHub merges with the method once every requirement passes. |
 | `disableAutoMerge(pullRequestID:)` | GraphQL mutation | Turns auto-merge off. |
 | `markReadyForReview(pullRequestID:)` | GraphQL mutation | Takes a pull request out of draft. |
-| `mergeStack(repository:upTo:method:)` | `gh stack merge` | Merges a stack from the bottom up to one pull request, all or nothing. |
+| `mergeStack(repository:upTo:method:expectedHeadOID:)` | REST | Merges a stack from the bottom up to one pull request, all or nothing, and waits for the result. See [Merging a stack](#merging-a-stack). |
+| `merge(_:method:)` | GraphQL mutation or REST | Calls `mergeStack` for a stacked pull request and `mergePullRequest` for any other. |
 
 The pull request fields load 10 per request because the query costs GitHub
 about 100 ms per pull request, and GitHub answers HTTP 502 when a request
@@ -218,8 +219,9 @@ it to keep showing a pull request after it is merged or closed.
 ## Merging
 
 `MergeChoices` in `GitHubKit` decides what a Merge menu offers and writes its
-confirmation, for the Mac and for the iOS app. The iOS app doesn't merge a
-stacked pull request. The rest of this section describes the Mac.
+confirmation, for the Mac and for the iOS app. Both apps merge with
+`GitHubClient.merge(_:method:)`. The rest of this section describes the Mac's
+Merge button, and [ios.md](ios.md#merging) describes the iOS menu.
 
 The Merge button in a pull request's header is enabled when
 `MergeReadiness.blocker` is nil: GitHub's merge state is clean, has hooks, or
@@ -228,8 +230,8 @@ is not a draft, the repository allows a method, and the viewer can push. The
 button uses the viewer's default method and its menu lists the other allowed
 ones. A confirmation names what will merge.
 
-GitHub refuses to merge a draft, and `gh stack merge` refuses a stack that has
-a draft below the pull request being merged. While the pull request, or a
+GitHub refuses to merge a draft, or a stack that has a draft below the pull
+request being merged. While the pull request, or a
 member below it in its stack, is a draft, a viewer who can push sees a Ready
 for Review button in place of the Merge menu. The button marks each draft
 ready for review, bottom first. It skips a confirmation, because a pull
@@ -238,10 +240,79 @@ requests and the merge readiness of the open pull request. Marking a pull
 request ready can start checks and request reviewers, so the Merge menu often
 stays disabled until the checks finish and the reviews arrive.
 
-GitHub refuses the ordinary merge call for a stacked pull request, so a
-stacked one is merged with the `gh stack` extension, which also merges every
-member below it. `GH_REPO` tells the extension the repository, because it
-otherwise reads it from the working directory.
+When a missing review or check blocks the merge, or the branch is behind its
+base, and GitHub's `viewerCanMergeAsAdmin` is true, the Merge menu offers
+"Merge Without Requirements" with each method. It is the same merge call:
+GitHub lets a viewer who may bypass the rules merge past them. The
+confirmation is destructive and names what is unmet. The menu never offers the
+bypass for conflicts, a draft, or a stacked pull request. For a stack, GitHub
+bypasses rules only when the merge includes just the bottom pull request.
+
+The Merge menu offers "Enable Auto-Merge" with each allowed method when the
+repository allows auto-merge, GitHub's `viewerCanEnableAutoMerge` is true, and
+something blocks the merge. GitHub can set that flag on a pull request that
+can already merge, then reject `enablePullRequestAutoMerge` with "Pull request
+is in clean status". That's why Hermes also checks the merge state. The entry
+has no confirmation, because it can
+be turned off before it fires. While it is on, the header shows an
+"Auto-merge" badge with the method, and the menu offers "Disable Auto-Merge".
+The menu doesn't offer auto-merge for a stacked pull request, because GitHub
+can't auto-merge a stack.
+
+When the repository allows only one merge method, "Merge Without
+Requirements" and "Enable Auto-Merge" are plain buttons that use it, not
+submenus with one entry.
+
+### Merging a stack
+
+GitHub refuses the `mergePullRequest` mutation for a stacked pull request.
+Hermes merges a stacked pull request with GitHub's asynchronous merge call,
+which also merges every open stack member below that pull request. GitHub
+merges all of those pull requests or none of them.
+
+GitHub merges in the background, so `mergeStack` sends the request and then
+polls for the result:
+
+```mermaid
+sequenceDiagram
+    participant C as GitHubClient
+    participant G as GitHub
+    C->>G: PUT /repos/{owner}/{repo}/pulls/{number}/merge-async with merge_method and sha
+    G-->>C: 202, status pending, details.uuid
+    loop once a second while the status is pending
+        C->>G: GET .../merge-async/{uuid}
+        G-->>C: 200, status pending, merged, enqueued, or failed
+    end
+```
+
+`sha` is the pull request's head commit as the user saw it. GitHub refuses the
+request when the branch's head is now a different commit.
+
+`StackMergeState` decodes GitHub's answer to the request and to each poll. The
+table lists what `mergeStack` does with each answer:
+
+| GitHub's answer | What `mergeStack` does |
+|-----------------|------------------------|
+| `pending` | Polls with `details.uuid`. After ten minutes, it stops and throws `GitHubError.stackMergeFailed`. GitHub's `gh stack` extension uses the same interval and the same limit. |
+| `merged` | Returns. |
+| `enqueued` | Returns. The base branch has a merge queue, which merges the stack later. |
+| `failed` | Throws `GitHubError.stackMergeFailed` with `details.message`, for example "Required status check "build" is expected." Every pull request in the stack stays open. |
+| HTTP 400 | Throws `GitHubError.http`. GitHub refuses the request at once when the pull request is a draft, is closed, or has a head commit other than `sha`. |
+| HTTP 409 | Throws `GitHubError.http`. A merge of this pull request is already running. |
+
+GitHub checks for an unmet branch rule, a conflict, and a draft below the pull
+request while the merge runs, not when it accepts the request. A poll then
+returns `failed` for any of them.
+
+GitHub keeps merging when a poll can't reach it. When a poll fails with a
+`URLError`, `mergeStack` polls again a second later. So when a phone loses its
+network or iOS suspends the app in the middle of a merge, `mergeStack` still
+returns the result.
+
+GitHub usually returns an error's reason in a top-level `message`. An HTTP 400
+or 409 from this call has the same body as a poll's answer, with the reason in
+`details.message`. `GitHubClient.error(for:body:now:)` reads the
+reason from either field.
 
 ## Workflow runs waiting for approval
 
@@ -273,28 +344,6 @@ sequenceDiagram
     S->>G: checks
     G-->>S: CI's jobs, queued
 ```
-
-When a missing review or check blocks the merge, or the branch is behind its
-base, and GitHub's `viewerCanMergeAsAdmin` is true, the Merge menu offers
-"Merge Without Requirements" with each method. It is the same merge call:
-GitHub lets a viewer who may bypass the rules merge past them. The
-confirmation is destructive and names what is unmet. It is never offered for
-conflicts, a draft, or a stacked pull request, because `gh stack merge`
-cannot bypass.
-
-The Merge menu offers "Enable Auto-Merge" with each allowed method when the
-repository allows auto-merge, GitHub's `viewerCanEnableAutoMerge` is true, and
-something blocks the merge. GitHub can set that flag on a pull request that
-can already merge, then reject `enablePullRequestAutoMerge` with "Pull request
-is in clean status". That's why Hermes also checks the merge state. The entry
-has no confirmation, because it can
-be turned off before it fires. While it is on, the header shows an
-"Auto-merge" badge with the method, and the menu offers "Disable Auto-Merge".
-Stacked pull requests do not get it, because they merge through `gh stack`.
-
-When the repository allows only one merge method, "Merge Without
-Requirements" and "Enable Auto-Merge" are plain buttons that use it, not
-submenus with one entry.
 
 ## Workflow runs that failed to start
 
@@ -332,7 +381,8 @@ merge, or a file marked viewed. GitHub Actions writes, such as approving a run
 or running jobs again, are REST `POST`s. Publishing a relay tenant commits a
 file to the account's `.github-private` repository with a REST `PUT`. See
 [Finding a tenant without a link](relay-client.md#finding-a-tenant-without-a-link).
-A stack merges through `gh stack merge`, described in [Merging](#merging).
+A stack merges with a REST `PUT`, described in
+[Merging a stack](#merging-a-stack).
 
 A write that `GitHubClient` sends waits out a rate-limit pause like any
 request, but never retries. See [The client](#the-client).

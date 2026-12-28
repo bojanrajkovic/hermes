@@ -291,9 +291,13 @@ public actor GitHubClient {
             return .rateLimited(resetAt: rateLimitReset(response, now: now))
         }
 
+        // GitHub returns an error's reason in a top-level `message`, except for a stack merge
+        // request, where the reason is in `details.message`.
         struct Message: Decodable { let message: String }
-        let message = (try? JSONDecoder().decode(Message.self, from: body))?.message ?? ""
-        return .http(status: status, message: message)
+        struct Detailed: Decodable { let details: Message }
+        let message = (try? JSONDecoder().decode(Message.self, from: body))?.message
+            ?? (try? JSONDecoder().decode(Detailed.self, from: body))?.details.message
+        return .http(status: status, message: message ?? "")
     }
 
     /// When requests succeed again: `retry-after` for a secondary limit,

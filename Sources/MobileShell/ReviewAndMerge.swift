@@ -16,6 +16,7 @@ struct ReviewAndMerge: View {
     let pullRequest: PullRequest
     let store: GitHubStore
     @Environment(\.tabFiles) private var files
+    @Environment(\.isDemo) private var isDemo
     @State private var isFinishingReview = Demo.screen == "review"
     /// The merge that the user is asked to confirm.
     @State private var pending: PendingMerge?
@@ -36,8 +37,12 @@ struct ReviewAndMerge: View {
     private var key: ItemKey { pullRequest.key }
     /// The store loads the readiness while the pull request's page is on screen.
     private var readiness: MergeReadiness? { store.readiness[key] }
-    /// The iOS app can't run `gh stack merge`, so it doesn't merge a stacked pull request.
-    private var choices: MergeChoices { MergeChoices(readiness: readiness, pullRequest: pullRequest, mergesStacks: false) }
+    private var choices: MergeChoices { MergeChoices(readiness: readiness, pullRequest: pullRequest) }
+    /// The pull requests that a merge includes, bottom first. For a stacked pull request, they
+    /// are the open stack members below it and then the pull request itself.
+    private var mergeSet: [PullRequest] {
+        pullRequest.mergeSet(among: store.stackMembers(of: pullRequest).filter { $0.state == .open })
+    }
     private var canMarkReady: Bool { pullRequest.isDraft && readiness?.viewerCanPush == true }
 
     var body: some View {
@@ -103,7 +108,7 @@ struct ReviewAndMerge: View {
             Menu {
                 if choices.canMerge {
                     ForEach(choices.methods, id: \.self) { method in
-                        Button(method.title) { pending = PendingMerge(method: method, bypassing: false) }
+                        Button(method.title) { confirm(PendingMerge(method: method, bypassing: false)) }
                     }
                 } else if choices.canBypass {
                     choice("Merge Without Requirements", from: choices.methods) { pending = PendingMerge(method: $0, bypassing: true) }
@@ -141,18 +146,31 @@ struct ReviewAndMerge: View {
         }
     }
 
+    /// Asks the user to confirm a merge. For a stacked pull request it first loads the stack
+    /// from GitHub, because the confirmation lists every pull request that merges and the
+    /// owner's open list may not have them all.
+    private func confirm(_ merge: PendingMerge) {
+        Task {
+            // The demo's tokens aren't real, so the demo skips this request.
+            if !isDemo { await store.loadStack(of: pullRequest) }
+            pending = merge
+        }
+    }
+
     private func confirmation(of pending: PendingMerge) -> MergeChoices.Confirmation {
-        choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: [pullRequest])
+        choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: mergeSet)
     }
 
     // MARK: Writing to GitHub
 
-    /// Merges the pull request, then loads it and the owner's lists again. When the merge fails,
-    /// an alert shows GitHub's reason.
+    /// Merges the pull request and, when it's stacked, the stack members below it, then loads
+    /// the merged pull requests and the owner's lists again. When the merge fails, an alert
+    /// shows GitHub's reason.
     private func merge(_ method: MergeMethod) {
+        let merged = mergeSet
         run(failureTitle: "Could Not Merge") {
-            try await store.client.mergePullRequest(pullRequestID: pullRequest.id, method: method, expectedHeadOID: pullRequest.headOID)
-            await store.refetch(key)
+            try await store.client.merge(pullRequest, method: method)
+            for member in merged { await store.refetch(member.key) }
             if let owner = files?.user.owner { await store.refresh(owner) }
         }
     }

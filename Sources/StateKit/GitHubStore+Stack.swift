@@ -12,7 +12,8 @@ extension GitHubStore {
         return stacks[stackID]?.compactMap { pullRequests[$0] } ?? stack(of: pullRequest)
     }
 
-    /// Loads the members of `pullRequest`'s stack from GitHub, for the iOS app's stack page.
+    /// Loads the members of `pullRequest`'s stack from GitHub, for the iOS app's stack page and
+    /// its merge confirmation.
     ///
     /// The account's refresh keeps the members in its open list current. `loadStack` sends one
     /// request for each other member, all at the same time. The other members are:

@@ -210,7 +210,7 @@ struct MergeButton: View {
     }
 
     /// The drafts among the pull requests a merge would include, bottom first. GitHub refuses
-    /// to merge a draft, and `gh stack merge` refuses a stack that has a draft below the pull request.
+    /// to merge a draft, or a stack that has a draft below the pull request being merged.
     private var drafts: [PullRequest] { model.mergeSet(of: pullRequest).filter(\.isDraft) }
 
     private var canMarkReady: Bool { !drafts.isEmpty && readiness?.viewerCanPush == true }
@@ -219,8 +219,7 @@ struct MergeButton: View {
     /// or a finished check could change it.
     private var readiness: MergeReadiness? { model.github.readiness[pullRequest.key] }
 
-    /// What the menu offers. The Mac merges a stacked pull request with `gh stack merge`.
-    private var choices: MergeChoices { MergeChoices(readiness: readiness, pullRequest: pullRequest, mergesStacks: true) }
+    private var choices: MergeChoices { MergeChoices(readiness: readiness, pullRequest: pullRequest) }
 
     /// A button that merges with the default method when it can, and a menu of methods.
     /// Blocked, it is only a menu, so the bypass takes a choice from it.

@@ -35,17 +35,6 @@ struct WindowState: Codable, Hashable {
         expansion = try container.decodeIfPresent([String: Bool].self, forKey: .expansion) ?? [:]
     }
 }
-extension PullRequest {
-    /// The pull requests that merge when this one does: itself, and for a
-    /// stacked one the open members of its stack below it, bottom first.
-    func mergeSet(among pullRequests: [PullRequest]) -> [PullRequest] {
-        guard let entry = stack else { return [self] }
-        let below = pullRequests
-            .filter { $0.stack?.stackID == entry.stackID && ($0.stack?.position ?? 0) < entry.position }
-            .sorted { ($0.stack?.position ?? 0) < ($1.stack?.position ?? 0) }
-        return below + [self]
-    }
-}
 
 /// What the detail pane shows.
 enum Destination: Hashable, Sendable {

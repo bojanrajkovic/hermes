@@ -29,6 +29,11 @@ public enum GitHubError: Error, Sendable, Equatable {
     case logsUnavailable
     /// A `gh` command Hermes ran exited with an error. `message` is what it printed.
     case commandFailed(message: String)
+    /// GitHub accepted a request to merge a stack, and then the merge failed or Hermes stopped
+    /// waiting for it. After a failure, `message` is GitHub's reason, such as a merge conflict
+    /// or an unmet branch rule. After a timeout, `message` says that GitHub was still merging
+    /// when Hermes stopped waiting.
+    case stackMergeFailed(message: String)
     /// The user isn't signed in on this device: they never signed in, they signed out, or
     /// their refresh token stopped working.
     case signedOut

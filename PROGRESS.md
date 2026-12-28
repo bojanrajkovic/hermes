@@ -226,8 +226,9 @@ What is built and works, and what is known not to work or is unverified.
 - An open pull request's page has a Review button and a Merge menu. The menu
   offers the merge methods that the repository allows, merging past unmet
   requirements, and auto-merge. The app asks for confirmation before a merge.
-  A draft shows a Ready for Review button in place of the menu. The iOS app
-  doesn't merge a stacked pull request. See [plans/ios.md](plans/ios.md#merging).
+  A draft shows a Ready for Review button in place of the menu. A stacked
+  pull request merges with the ones below it. See
+  [plans/ios.md](plans/ios.md#merging).
 - The Checks row opens the checks, grouped by workflow. A tap on a check opens
   it on github.com. The Stack row opens the stack's pull requests, merged and
   closed ones included, and a tap on one shows its page.
@@ -283,6 +284,18 @@ What is built and works, and what is known not to work or is unverified.
   `GET /user/memberships/orgs/{org}` only when an organization's App reaches
   none of the user's repositories. Its tests stand in for GitHub. Every real
   sign-in so far reached repositories, so no real token has made that call.
+- **Merging a stack from either app.** With the token from `gh`,
+  `GitHubClient.merge` merged a stack of two pull requests in the playground
+  repository. It threw an error with GitHub's reason when:
+  - the pull request was a draft
+  - a pull request below it was a draft
+  - a required check never reported
+  - the head commit had changed
+
+  Nobody has:
+  - merged a stack from the Merge menu of the Mac app or of the iOS app
+  - merged a stack with a token from the iOS app's sign-in
+  - merged a stack into a branch that has a merge queue
 - **Approving a fork's workflow run.** Hermes reads waiting runs correctly from
   a public repository. Nobody has approved one from Hermes, which needs a pull
   request from a first-time contributor's fork.

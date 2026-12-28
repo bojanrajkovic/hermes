@@ -226,6 +226,21 @@ extension GitHubClient {
         )
     }
 
+    /// Merges a pull request. For a stacked pull request, GitHub also merges every open stack
+    /// member below it.
+    ///
+    /// - Throws: The errors that `mergeStack` throws for a stacked pull request, and the errors
+    ///   that `mergePullRequest` throws for any other.
+    public func merge(_ pullRequest: PullRequest, method: MergeMethod) async throws {
+        if pullRequest.stack != nil {
+            try await mergeStack(
+                repository: pullRequest.repository, upTo: pullRequest.number, method: method, expectedHeadOID: pullRequest.headOID
+            )
+        } else {
+            try await mergePullRequest(pullRequestID: pullRequest.id, method: method, expectedHeadOID: pullRequest.headOID)
+        }
+    }
+
     /// Merges one pull request that is not part of a stack. When the viewer can
     /// bypass the repository's rules, GitHub merges past unmet requirements.
     ///
@@ -286,27 +301,74 @@ extension GitHubClient {
         _ = try await graphQL(query, variables: ["input": .object(["pullRequestId": .string(pullRequestID)])], as: Ignored.self)
     }
 
-    #if os(macOS)
-    /// Merges a stack from its bottom up to and including one pull request,
-    /// all or nothing, with the `gh stack` extension. GitHub refuses the
-    /// ordinary merge call for a stacked pull request.
+    /// Merges a stack from its bottom up to and including one pull request, all or nothing.
+    /// GitHub refuses the ordinary merge call for a stacked pull request.
     ///
-    /// - Throws: `GitHubError.ghNotInstalled` when `gh` is missing, or
-    ///   `GitHubError.commandFailed` with what `gh stack merge` printed when it fails.
-    public nonisolated func mergeStack(repository: RepositoryRef, upTo number: Int, method: MergeMethod) async throws {
-        guard let gh = await GitHubAuth.locateGH() else { throw GitHubError.ghNotInstalled }
-        let result = try await GitHubAuth.run(
-            gh, ["stack", "merge", String(number), "--yes", "--merge-method", method.rawValue.lowercased()],
-            // The extension reads the repository from its working directory unless this is set.
-            environment: ["GH_REPO": repository.description],
-            timeout: 180
-        )
-        guard result.status == 0 else {
-            let output = (result.stderr + result.stdout).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw GitHubError.commandFailed(message: output.isEmpty ? "gh stack merge failed." : output)
+    /// GitHub merges in the background, so this method sends the request and then polls once
+    /// a second until GitHub reports the result. The method returns when the stack has merged,
+    /// or when GitHub has added the stack to the base branch's merge queue. When a poll fails
+    /// with a `URLError`, the method polls again a second later, because GitHub keeps merging
+    /// while the device is offline.
+    ///
+    /// - Parameter expectedHeadOID: The head commit of pull request `number` as the user saw
+    ///   it. GitHub refuses the merge when the branch's head is now a different commit.
+    /// - Throws:
+    ///   - `GitHubError.http` with GitHub's reason when GitHub refuses the request, for example
+    ///     because the pull request is a draft or a merge of the stack is already running.
+    ///   - `GitHubError.stackMergeFailed` with GitHub's reason when the merge fails, for example
+    ///     because of a conflict or an unmet branch rule.
+    ///   - `GitHubError.stackMergeFailed` when GitHub is still merging after ten minutes.
+    public func mergeStack(repository: RepositoryRef, upTo number: Int, method: MergeMethod, expectedHeadOID: String) async throws {
+        let path = "/repos/\(repository.owner)/\(repository.name)/pulls/\(number)/merge-async"
+        let body = ["merge_method": method.rawValue.lowercased(), "sha": expectedHeadOID]
+        var state = try Self.decode(StackMergeState.self, from: try await put(path, body: body))
+
+        // GitHub's `gh stack` extension also polls once a second, for up to ten minutes.
+        let deadline = ContinuousClock.now + .seconds(600)
+        while case .pending(let id) = state {
+            guard ContinuousClock.now < deadline else {
+                throw GitHubError.stackMergeFailed(message: "GitHub is still merging after ten minutes. Check the pull request later.")
+            }
+            try await Task.sleep(for: .seconds(1))
+            do {
+                state = try await get("\(path)/\(id)", as: StackMergeState.self)
+            } catch is URLError {
+                // GitHub keeps merging while the device is offline, so the loop polls again.
+            }
+        }
+
+        if case .failed(let reason) = state { throw GitHubError.stackMergeFailed(message: reason) }
+    }
+}
+
+/// The state of a stack's merge. GitHub sends this state in its answer to the merge request
+/// and to every poll.
+enum StackMergeState: Decodable, Equatable, Sendable {
+    /// GitHub is merging in the background. Each poll's path includes `id`, the merge's ID.
+    case pending(id: String)
+    case merged
+    /// The stack is in the base branch's merge queue, which merges it later.
+    case enqueued
+    /// The merge failed, and every pull request in the stack stays open. `reason` is the
+    /// message that GitHub sent with the failure.
+    case failed(reason: String)
+
+    private enum Status: String, Decodable { case pending, merged, enqueued, failed }
+    private enum CodingKeys: String, CodingKey { case status, details }
+    private enum DetailKeys: String, CodingKey { case message, uuid }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func detail(_ key: DetailKeys) throws -> String {
+            try container.nestedContainer(keyedBy: DetailKeys.self, forKey: .details).decode(String.self, forKey: key)
+        }
+        switch try container.decode(Status.self, forKey: .status) {
+        case .pending: self = .pending(id: try detail(.uuid))
+        case .merged: self = .merged
+        case .enqueued: self = .enqueued
+        case .failed: self = .failed(reason: try detail(.message))
         }
     }
-    #endif
 }
 
 /// A mutation's answer when only its success matters.

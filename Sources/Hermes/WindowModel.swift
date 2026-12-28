@@ -244,11 +244,7 @@ final class WindowModel {
     /// Merges a pull request, and for a stacked one the members below it, then reloads them.
     func merge(_ pullRequest: PullRequest, method: MergeMethod) async throws {
         let merged = mergeSet(of: pullRequest)
-        if pullRequest.stack != nil {
-            try await client.mergeStack(repository: pullRequest.repository, upTo: pullRequest.number, method: method)
-        } else {
-            try await client.mergePullRequest(pullRequestID: pullRequest.id, method: method, expectedHeadOID: pullRequest.headOID)
-        }
+        try await client.merge(pullRequest, method: method)
         for member in merged { await refetch(member.key) }
         await refresh()
     }

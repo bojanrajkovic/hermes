@@ -550,6 +550,30 @@ actor TokenCounter {
         #expect(StubProtocol.requests.withLock { $0.map(\.path) } == ["/repos/\(repository.owner)/\(repository.name)/stacks/97"])
     }
 
+    @Test func mergingAStackPollsUntilGitHubReportsTheResult() async throws {
+        let client = client { request in
+            request.method == "PUT"
+                ? .init(status: 202, body: #"{"status":"pending","details":{"message":"Merge request enqueued.","uuid":"u-1"}}"#)
+                : .init(body: #"{"status":"failed","details":{"message":"Required status check \"build\" is expected."}}"#)
+        }
+
+        await #expect(throws: GitHubError.stackMergeFailed(message: #"Required status check "build" is expected."#)) {
+            try await client.mergeStack(repository: repository, upTo: 8, method: .squash, expectedHeadOID: "abc")
+        }
+        let sent = StubProtocol.requests.withLock { $0 }
+        let path = "/repos/\(repository.owner)/\(repository.name)/pulls/8/merge-async"
+        #expect(sent.map { "\($0.method) \($0.path)" } == ["PUT \(path)", "GET \(path)/u-1"])
+        let body = try JSONDecoder().decode([String: String].self, from: Data(try #require(sent.first).body.utf8))
+        #expect(body == ["merge_method": "squash", "sha": "abc"])
+    }
+
+    @Test func mergingAStackReturnsWithoutPollingWhenGitHubMergesAtOnce() async throws {
+        let client = client { _ in .init(body: #"{"status":"merged","details":{"message":"Pull request was merged.","sha":"abc"}}"#) }
+
+        try await client.mergeStack(repository: repository, upTo: 8, method: .merge, expectedHeadOID: "abc")
+        #expect(StubProtocol.requests.withLock { $0.count } == 1)
+    }
+
     @Test func rerunsPostToTheJobAndTheRun() async throws {
         let client = client { _ in .init(status: 201) }
 
