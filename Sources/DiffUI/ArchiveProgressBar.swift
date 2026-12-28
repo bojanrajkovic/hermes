@@ -1,7 +1,7 @@
 import Foundation
 import RepoKit
 
-/// The text that shows beside a download's progress: "Downloading 12 of 65 MB", "Downloading
+/// Returns the label for a download's progress: "Downloading 12 of 65 MB", or "Downloading
 /// 12 MB" when GitHub doesn't send the archive's size, and then "Unpacking".
 func archiveProgressLabel(_ progress: ArchiveProgress) -> String {
     switch progress {
@@ -12,8 +12,8 @@ func archiveProgressLabel(_ progress: ArchiveProgress) -> String {
     }
 }
 
-/// The part of a download or an unpack that is done, from 0 to 1. Nil when GitHub doesn't send
-/// the archive's size, so nobody knows how much of the download is left.
+/// Returns the fraction of a download or an unpack that is done, from 0 to 1. Returns nil for a
+/// download when GitHub doesn't send the archive's size.
 func archiveProgressFraction(_ progress: ArchiveProgress) -> Double? {
     switch progress {
     case .downloading(let bytes, let total?): min(Double(bytes) / Double(max(total, 1)), 1)
@@ -22,8 +22,9 @@ func archiveProgressFraction(_ progress: ArchiveProgress) -> Double? {
     }
 }
 
-/// Formats a byte count in megabytes. It keeps one decimal when `largest`, the largest count
-/// shown beside it, is under 10 MB, so a small archive doesn't read "0 of 3 MB".
+/// Formats a byte count in megabytes. `largest` is the largest count in the same label. When
+/// `largest` is under 10 MB, the result has one decimal place, because whole megabytes would
+/// show a small archive as "0 of 3 MB".
 private func megabytes(_ bytes: Int64, of largest: Int64) -> String {
     (Double(bytes) / 1_000_000).formatted(.number.precision(.fractionLength(largest < 10_000_000 ? 1 : 0)))
 }
@@ -32,13 +33,13 @@ private func megabytes(_ bytes: Int64, of largest: Int64) -> String {
 import HermesUI
 import SwiftUI
 
-/// A thin bar under the title of the file list and of the diff, which shows the progress of
-/// the repository's download. Until the download finishes, Go to Definition searches only the
-/// lines that the diff shows.
+/// A thin bar that shows the progress of the repository's download, under the title of the
+/// file list and of the diff. Until the download finishes, Go to Definition searches only the
+/// pull request's changed files.
 ///
-/// The bar shows while the archive downloads and unpacks. After a failure it shows one line
-/// of text and no bar. It shows nothing when the app has the archive, and nothing while the
-/// app waits for a network that allows the download.
+/// The view shows the bar while the archive downloads and unpacks. After a failure it shows one
+/// line of text in place of the bar. The view is empty when the app has the archive, and while
+/// the app waits for a network that allows the download.
 private struct ArchiveProgressBar: View {
     let files: ChangedFiles
 
@@ -48,7 +49,7 @@ private struct ArchiveProgressBar: View {
             strip(ArchiveProgressLine(progress: progress))
         case .failed:
             strip(
-                Text("The repository didn't download. Go to Definition searches only this pull request's diff.")
+                Text("The repository didn't download. Go to Definition searches only this pull request's changed files.")
                     .font(Theme.Fonts.pageMeta)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,8 +70,8 @@ private struct ArchiveProgressBar: View {
 extension View {
     /// Shows the progress bar of the repository's download above this view, under the title.
     ///
-    /// The bar is stacked above the view instead of added with `safeAreaInset`, because the
-    /// diff's collection view doesn't inset its rows for a SwiftUI safe area inset.
+    /// The modifier stacks the bar above the view instead of adding it with `safeAreaInset`,
+    /// because the diff's collection view doesn't inset its rows for a SwiftUI safe area inset.
     public func archiveProgress(of files: ChangedFiles) -> some View {
         VStack(spacing: 0) {
             ArchiveProgressBar(files: files)

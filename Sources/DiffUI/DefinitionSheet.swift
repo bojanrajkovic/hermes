@@ -88,8 +88,9 @@ public struct DefinitionSheet: View {
     private func content(_ page: DefinitionModel.Page, _ definitions: DefinitionModel) -> some View {
         switch page.phase {
         case .searching(let status):
-            // A search of the whole repository waits for the download. Any other search reads
-            // the changed files, so it shows its own status during a download.
+            // A search of the whole repository waits for the download, so the sheet shows the
+            // download's progress. Any other search reads the changed files, and the sheet shows
+            // that search's status even during a download.
             if files.wantsWholeRepository, case .inProgress(let progress) = files.archive {
                 ArchiveProgressLine(progress: progress).padding()
             } else {

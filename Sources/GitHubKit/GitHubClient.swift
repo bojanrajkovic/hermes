@@ -155,8 +155,9 @@ public actor GitHubClient {
 
     /// Sends a request and saves the response body to a file, for a body too large to hold in memory.
     ///
-    /// - Parameter progress: Called as the body arrives, with the bytes received so far and the
-    ///   body's size, which is nil when the server doesn't send it.
+    /// - Parameter progress: A closure that the client calls as the body arrives. Its arguments
+    ///   are the number of bytes received so far and the body's size, which is nil when the
+    ///   server doesn't send it.
     /// - Returns: The file's URL in the temporary directory. The caller deletes the file.
     /// - Throws: As `get(_:accept:)`.
     func download(_ original: URLRequest, progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws -> URL {
@@ -374,7 +375,7 @@ struct TotalCount: Codable {
 /// call a delegate's download methods, so this observes the task's byte counts instead.
 private final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let report: @Sendable (Int64, Int64?) -> Void
-    /// Written once, when the session creates the task, which is before the task starts.
+    /// `urlSession(_:didCreateTask:)` sets this once, before the task starts.
     private var observation: NSKeyValueObservation?
 
     init(report: @escaping @Sendable (Int64, Int64?) -> Void) {

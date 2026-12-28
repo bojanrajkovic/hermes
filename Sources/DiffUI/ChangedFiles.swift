@@ -132,7 +132,7 @@ public final class ChangedFiles {
     /// Files that stand in for the repository's archive, by path. `inventedDiff` must be set
     /// too. When this is nil, a lookup searches only the invented diff's lines.
     @ObservationIgnored public var inventedFiles: [String: String]?
-    /// Progress of a download to show, as if the archive were downloading. `inventedDiff` must be set too.
+    /// Progress that the model shows as if the archive were downloading or unpacking. `inventedDiff` must be set too.
     @ObservationIgnored public var inventedProgress: ArchiveProgress?
     /// An identifier of the open file's diff to look up once the invented diff shows, and
     /// whether to list its references instead of its definition.
@@ -421,8 +421,8 @@ public final class ChangedFiles {
             return tree
         }
         archive = .inProgress(archives.progress(repo: repository, oid: head) ?? .downloading(bytes: 0, total: nil))
-        // The cache can be running this download for an earlier call, so the status reads the
-        // cache's progress instead of taking reports from this call.
+        // The cache may already be running this download for an earlier call, so this task polls
+        // the cache for the download's progress.
         let progress = Task {
             while (try? await Task.sleep(for: .milliseconds(200))) != nil {
                 if head == self.head, let progress = archives.progress(repo: repository, oid: head) { archive = .inProgress(progress) }

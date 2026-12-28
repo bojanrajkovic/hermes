@@ -6,8 +6,9 @@ extension GitHubClient {
     ///
     /// - Parameters:
     ///   - commit: The commit's full object ID.
-    ///   - progress: Called as the archive arrives, with the bytes received so far and the
-    ///     archive's size, which is nil when GitHub doesn't send it.
+    ///   - progress: A closure that the client calls as the archive arrives. Its arguments are the
+    ///     number of bytes received so far and the archive's size, which is nil when GitHub
+    ///     doesn't send it.
     /// - Returns: The archive's URL in the temporary directory. The caller deletes the file.
     /// - Throws: `GitHubError.http` with status 404 when the user can't read the repository
     ///   or it doesn't have the commit.

@@ -69,7 +69,7 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
     #expect(try String(contentsOf: files.appending(path: "src/deep/main.swift"), encoding: .utf8) == "main()\n")
     #expect(!FileManager.default.fileExists(atPath: files.appending(path: "link").path))
     #expect(try String(contentsOf: directory.appending(path: "paths"), encoding: .utf8) == "README.md\0src/deep/main.swift")
-    // The archive's directory entry and its symbolic link aren't files, so the total leaves them out.
+    // The total counts only files, so it excludes the archive's directory entry and its symbolic link.
     #expect(progress == [[0, 2], [1, 2]])
     #expect(try FileManager.default.contentsOfDirectory(atPath: scratch("octo/demo").path) == ["abc123"])
 }
@@ -220,8 +220,9 @@ func anArchiveEntryThatPointsOutsideTheDirectoryIsRejected(path: String) {
 
 @Test func aDirectoryTreeSearchesManyFilesInPathOrderUpToTheMatchLimit() async throws {
     let scratch = try Scratch()
-    // Three matching lines in each of 300 files: more files than the tree searches as one group,
-    // and more matches than the limit, which is reached in the middle of a file.
+    // Each of 300 files has three matching lines. The 300 files are more than the tree searches
+    // as one group. The 900 matches are more than the limit, so the search reaches the limit in
+    // the middle of a file.
     let paths = (0..<300).map { String(format: "src/%03d.txt", $0) }
     for path in paths { try write("total\nother\ntotal()\n  total\n", to: scratch("tree/\(path)")) }
     let serial = paths.flatMap { path in

@@ -25,10 +25,11 @@ public enum ArchiveProgress: Equatable, Sendable {
 /// Unpacked archives of commits, kept so the iOS app can read and search a pull request's
 /// repository, which it can't clone. It is the iOS counterpart of `RepoCache`.
 ///
-/// Each commit has a directory, `<root>/<owner>/<name>/<commit>`. Its `files` directory has the
-/// commit's files, and its `paths` file lists them, so a search doesn't walk the directory. The
-/// cache keeps one commit per repository: unpacking a commit deletes the repository's other commits. Calls for the same
-/// repository run one at a time, and calls for different repositories run concurrently.
+/// Each commit has a directory, `<root>/<owner>/<name>/<commit>`. Inside it, the `files`
+/// directory has the commit's files and the `paths` file lists their paths. A search reads
+/// `paths` instead of walking `files`. The cache keeps one commit per repository: unpacking a
+/// commit deletes the repository's other commits. Calls for the same repository run one at a
+/// time, and calls for different repositories run concurrently.
 public actor ArchiveCache {
     /// `Library/Caches/Hermes/archives`. iOS can delete it while the app isn't running.
     public static var defaultRoot: URL {
@@ -58,15 +59,16 @@ public actor ArchiveCache {
     /// Returns the files of a commit that the cache has already unpacked, or nil when the cache
     /// doesn't have the commit.
     public nonisolated func tree(repo: RepoID, oid: String) -> DirectoryTree? {
-        // The list of paths is the last thing that an unpack writes and the first thing that a deletion removes.
+        // A commit is whole when its directory has the list of paths, because an unpack writes the
+        // list last and a deletion removes it first.
         let directory = directory(repo: repo, oid: oid)
         var isDirectory: ObjCBool = false
         let hasList = FileManager.default.fileExists(atPath: directory.appending(path: "paths").path, isDirectory: &isDirectory)
         return hasList && !isDirectory.boolValue ? Self.tree(in: directory) : nil
     }
 
-    /// Returns how far the download and the unpacking of a commit have got. Nil when the cache
-    /// isn't working on the commit, or hasn't received any of its archive yet.
+    /// Returns the progress of a commit's download or unpack. Returns nil when the cache isn't
+    /// downloading or unpacking the commit, and before the first bytes of its archive arrive.
     public nonisolated func progress(repo: RepoID, oid: String) -> ArchiveProgress? {
         let directory = directory(repo: repo, oid: oid)
         return progress.withLock { $0[directory] }
@@ -113,20 +115,21 @@ public actor ArchiveCache {
         root.appending(path: "\(repo.key)/\(oid)", directoryHint: .isDirectory)
     }
 
-    /// The tree of a commit's directory: its files, and the list of their paths.
+    /// Returns the tree for a commit's directory. The tree reads the commit's files from `files`
+    /// and the list of their paths from `paths`.
     private static func tree(in directory: URL) -> DirectoryTree {
         DirectoryTree(directory: directory.appending(path: "files", directoryHint: .isDirectory), pathList: directory.appending(path: "paths"))
     }
 
-    /// Unpacks a zip archive's files into `directory` and lists their paths there, then deletes
-    /// everything else in the directory's parent: the repository's other commits, and what a
-    /// failed unpack left.
+    /// Unpacks a zip archive's files into `directory` and writes the list of their paths there.
+    /// It then deletes everything else in the directory's parent: the repository's other commits,
+    /// and what a failed unpack left.
     ///
     /// The files unpack into a temporary directory that is renamed at the end, so `directory`
     /// exists only when it has every file.
     ///
-    /// - Parameter progress: Called before each file unpacks, with the number of files unpacked
-    ///   so far and the number of files in the archive.
+    /// - Parameter progress: A closure that `unpack` calls before it unpacks each file. Its
+    ///   arguments are the number of files unpacked so far and the number of files in the archive.
     static func unpack(_ archive: URL, to directory: URL, progress: (Int, Int) -> Void = { _, _ in }) throws {
         let files = FileManager.default
         let parent = directory.deletingLastPathComponent()
@@ -146,10 +149,10 @@ public actor ArchiveCache {
             let file = unpacked.directory.appending(path: path)
             let parent = file.deletingLastPathComponent()
             if parents.insert(parent).inserted { try files.createDirectory(at: parent, withIntermediateDirectories: true) }
-            // Writing the file here instead of with `extract(_:to:)` leaves out that method's check
-            // for an existing file and its file attributes. A search needs neither, and both slow the unpack.
-            // A file whose path differs from an earlier one only in case replaces it on a file
-            // system that ignores case.
+            // The unpack writes each file itself, because `extract(_:to:)` also checks for an existing
+            // file and sets the file's attributes. A search needs neither step, and both slow the unpack.
+            // Without the check, a file whose path differs from an earlier file's only in case overwrites
+            // the earlier file on a case-insensitive file system.
             let descriptor = open(file.path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
             guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -157,12 +160,13 @@ public actor ArchiveCache {
             paths.append(path)
         }
         try unpacked.savePaths(paths)
-        // A directory can be there without a list of paths, which is how an earlier build unpacked a commit.
+        // `directory` exists without a list of paths when an earlier build unpacked the commit.
         try? files.removeItem(at: directory)
         try files.moveItem(at: partial, to: directory)
 
         for other in try files.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil) where other.lastPathComponent != directory.lastPathComponent {
-            // Without its list of paths a commit doesn't count as unpacked, even when the app stops before the rest is deleted.
+            // Remove the list of paths first. `tree(repo:oid:)` then returns nil for this commit even
+            // if the app stops before the next line deletes the rest of the directory.
             try? files.removeItem(at: other.appending(path: "paths"))
             try? files.removeItem(at: other)
         }

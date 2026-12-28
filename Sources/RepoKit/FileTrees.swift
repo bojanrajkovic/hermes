@@ -5,8 +5,8 @@ import Foundation
 public struct DirectoryTree: SourceTree, Hashable {
     /// The tree's root directory.
     public let directory: URL
-    /// A file that lists the tree's paths, which `savePaths` writes. A tree with a list reads
-    /// it instead of walking the directory, which takes seconds for a large repository.
+    /// The file that `savePaths` writes, which lists the tree's paths. A tree with a path list
+    /// reads the list, because walking a large repository's directory takes seconds.
     let pathList: URL?
 
     public init(directory: URL, pathList: URL? = nil) {
@@ -26,8 +26,8 @@ public struct DirectoryTree: SourceTree, Hashable {
         guard !word.isEmpty else { return [] }
         let word = Array(word.utf8)
         let paths = try files(skipping: SourceTreeLimits.skippedDirectories)
-        // Groups of files are searched at the same time and joined in path order, so the result
-        // is the same as searching the files one after another.
+        // The search scans groups of files at the same time and joins the groups' matches in path
+        // order, so it returns the same matches in the same order as a search of one file after another.
         let groups = stride(from: 0, to: paths.count, by: 64).map { paths[$0..<min($0 + 64, paths.count)] }
 
         let matches = await withTaskGroup(of: (Int, [GrepMatch]).self) { tasks in
@@ -52,7 +52,7 @@ public struct DirectoryTree: SourceTree, Hashable {
             }
             return Array(matches.prefix(SourceTreeLimits.matches))
         }
-        // A cancelled search stops early, so its matches aren't the whole result.
+        // A cancelled search stops early, so its matches are incomplete.
         try Task.checkCancellation()
         return matches
     }

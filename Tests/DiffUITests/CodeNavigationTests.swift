@@ -231,7 +231,7 @@ struct CodeLayoutTests {
 
 @Test func theProgressLabelSaysHowMuchOfTheArchiveHasArrived() {
     #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: 65_000_000)) == "Downloading 12 of 65 MB")
-    // An archive under 10 MB shows one decimal, with the decimal separator of the Mac's region.
+    // The label for an archive under 10 MB has one decimal place, with the decimal separator of the Mac's region.
     #expect(archiveProgressLabel(.downloading(bytes: 1_240_000, total: 2_644_487)) == "Downloading \(1.2.formatted()) of \(2.6.formatted()) MB")
     #expect(archiveProgressLabel(.downloading(bytes: 12_400_000, total: nil)) == "Downloading 12 MB")
     #expect(archiveProgressLabel(.downloading(bytes: 0, total: nil)) == "Downloading")
@@ -248,9 +248,9 @@ struct CodeLayoutTests {
 ///     HERMES_LIVE_ARCHIVE=apple/swift-argument-parser@<commit> HERMES_LIVE_SYMBOL=ParsableCommand \
 ///       swift test --filter DiffUITests.LiveArchiveTests
 ///
-/// `HERMES_LIVE_ZIP=<file>` keeps the downloaded archive in a file, and a later run unpacks
-/// that file instead of downloading. `HERMES_LIVE_ROUNDS=<count>` runs the searches that many
-/// times, which gives a profiler time to sample them.
+/// With `HERMES_LIVE_ZIP=<file>`, the test saves the downloaded archive to the file, and a
+/// later run unpacks the file instead of downloading. With `HERMES_LIVE_ROUNDS=<count>`, the
+/// test runs the searches that many times, so a profiler has time to sample them.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["HERMES_LIVE_ARCHIVE"] != nil))
 struct LiveArchiveTests {
     private let clock = ContinuousClock()
@@ -273,7 +273,7 @@ struct LiveArchiveTests {
         let root = files.temporaryDirectory.appending(path: "hermes-archive-\(UUID().uuidString)")
         defer { try? files.removeItem(at: root) }
 
-        // The cache deletes the archive that it unpacks, so it gets a copy of a saved one.
+        // The cache deletes the archive that it unpacks, so the test unpacks a copy of the saved archive.
         var archive = files.temporaryDirectory.appending(path: "hermes-archive-\(UUID().uuidString).zip")
         var downloaded = "none"
         if let saved, files.fileExists(atPath: saved.path) {
@@ -314,7 +314,7 @@ struct LiveArchiveTests {
                 round \(round): list files \(listed), grep \(grepped), definition search \(searched), \
                 reference search \(referenced) (\(lines) lines), load average \(loadAverage())
                 """)
-            // Compare these between two builds to see that both find the same lines in the same order.
+            // Compare the digests of two builds to check that both find the same lines in the same order.
             let digest = matches.reduce(into: 5381) { $0 = ($0 &* 33 &+ $1.line) &* 33 &+ $1.path.utf8.reduce(0) { $0 &* 31 &+ Int($1) } }
             print("round \(round) results: \(matches.count) matches with digest \(digest), definitions \(found)")
         }
@@ -322,7 +322,8 @@ struct LiveArchiveTests {
         #expect(!locations.isEmpty)
     }
 
-    /// Returns the Mac's one-minute load average, which says how much else was running during a measurement.
+    /// Returns the Mac's one-minute load average. A high average means that other processes were
+    /// running during the measurement.
     private func loadAverage() -> String {
         var loads = [0.0]
         getloadavg(&loads, 1)

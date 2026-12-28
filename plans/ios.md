@@ -891,8 +891,8 @@ iOS app can't run `git`, so the app searches one of two other trees:
 words, in text files, outside the vendored directories that the Mac's search
 skips. It reads the commit's saved list of paths instead of walking the
 directory, and searches groups of files at the same time. It joins the groups'
-matches in path order, so the result is the same as a search of one file after
-another.
+matches in path order, so it returns the same matches as a search of one file
+after another.
 
 Without the archive, a lookup reads each changed file through the diff's
 `RemoteCommitTree`, which requests it from GitHub once. See
@@ -942,8 +942,7 @@ search uses the status to say why the app doesn't have the archive.
 
 ### Download progress
 
-The `inProgress` status carries an `ArchiveProgress`, which is one of two
-steps:
+The `inProgress` status has an `ArchiveProgress`, which is one of two steps:
 
 | Step | What it counts | Label |
 |------|----------------|-------|
@@ -959,18 +958,20 @@ flowchart LR
     files --> sheet["DefinitionSheet"]
 ```
 
-`ArchiveCache` keeps the progress of each commit that it is working on, and
-`ChangedFiles` reads it every 200 ms while it waits for the commit. Reading
-suits the cache because one download serves every caller that asks for the
-commit, and each of them shows the same progress.
+`ArchiveCache` stores the progress of each commit that it is downloading or
+unpacking. `ChangedFiles` reads that progress every 200 ms while it waits for
+the commit. `ChangedFiles` polls because the cache runs one download for all
+the callers that ask for a commit, and each caller shows the same progress.
 
 `ArchiveProgressBar` in `DiffUI` is a thin bar with the label above it. The
 `archiveProgress(of:)` modifier stacks it above the file list and above the
-diff, under each page's title. On a wide screen both panes show it.
+diff, under each page's title. On a wide screen both panes show it. Those are
+the pages where a tap looks up an identifier. The whole-file page has no
+lookups, so it has no bar.
 
 | Status | What the bar shows |
 |--------|--------------------|
-| `inProgress` | The label and the bar. GitHub doesn't send the size of most archives. The bar then stays empty during the download, and a spinner shows beside the label. The bar fills while the files unpack. |
+| `inProgress` | The label and the bar. When GitHub doesn't send the archive's size, which is true of most archives, the bar stays empty during the download and a spinner shows beside the label. The bar fills while the files unpack. |
 | `failed` | One line of text that says the repository didn't download, and no bar |
 | `waiting`, `ready` | Nothing |
 
