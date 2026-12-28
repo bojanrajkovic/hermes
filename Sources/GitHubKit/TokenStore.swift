@@ -126,9 +126,8 @@ public actor TokenStore {
     ///
     /// - Throws: `GitHubError.signedOut` when the user isn't signed in, or when their
     ///   refresh token no longer works. In the second case the store removes the
-    ///   sign-in and reports the login on `signOuts`. When a refresh request fails with
-    ///   `URLError` or `GitHubError.http`, the function rethrows the error and the store
-    ///   keeps the sign-in.
+    ///   sign-in and reports the login on `signOuts`. When a refresh fails for any other
+    ///   reason, the function throws that error and the store keeps the sign-in.
     public func accessToken(for login: String) async throws -> String {
         if let refresh = refreshes[login] { return try await refresh.value }
         guard let signIn = try storage.all().first(where: { $0.login == login }) else { throw GitHubError.signedOut }
@@ -166,8 +165,8 @@ public actor TokenStore {
     private func refresh(_ signIn: SignIn) async throws -> String {
         defer { refreshes[signIn.login] = nil }
 
-        switch try await DeviceSignIn.refresh(signIn.token.refreshToken, session: session, now: now) {
-        case .token(let token):
+        switch DeviceSignIn.step(afterRefresh: try await DeviceSignIn.refresh(signIn.token.refreshToken, session: session, now: now)) {
+        case .save(let token):
             // The user may have signed out while the refresh request was in flight. Saving the new
             // pair would sign them back in.
             guard try storage.all().contains(where: { $0.login == signIn.login }) else { throw GitHubError.signedOut }
@@ -177,11 +176,12 @@ public actor TokenStore {
 
             DeviceSignIn.log.notice("refreshed the tokens of \(signIn.login, privacy: .public)")
             return token.accessToken
-        // GitHub documents `bad_refresh_token`, but any OAuth error means that the refresh token
-        // no longer works.
-        case .error(let code, _, _):
-            try end(signIn, because: "GitHub rejected the refresh token: \(code)")
+        case .signOut:
+            try end(signIn, because: "GitHub rejected the refresh token")
             throw GitHubError.signedOut
+        case .keep(let error):
+            DeviceSignIn.log.error("couldn't refresh the tokens of \(signIn.login, privacy: .public): \(String(describing: error), privacy: .public)")
+            throw error
         }
     }
 

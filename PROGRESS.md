@@ -203,7 +203,10 @@ What is built and works, and what is known not to work or is unverified.
   the Keychain. More than one user can be signed in. An account menu switches
   between users, adds a user, and signs the current user out.
 - The app refreshes a user's access token before it expires, and signs the
-  user out when GitHub rejects the refresh token.
+  user out when GitHub rejects the refresh token. After any other failure, it
+  keeps the tokens and tries again on the next request.
+- If the profile request fails after the user approves a code, Try Again sends
+  only that request.
 - After sign-in the app shows the Inbox, Repositories, and Search tabs. The
   Inbox lists an owner's open pull requests under the Mac's Inbox filters, and
   Needs You is selected at launch. The Repositories tab lists the repositories

@@ -120,7 +120,7 @@ public enum TokenAnswer: Sendable, Equatable {
     }
 }
 
-/// Why a device sign-in ended without a token.
+/// Why a device sign-in or a token refresh ended without a token.
 public enum DeviceSignInError: Error, Sendable, Equatable {
     /// The user didn't enter the code before it expired.
     case codeExpired
@@ -260,6 +260,26 @@ public enum DeviceSignIn {
     ///   refresh token.
     static func refresh(_ refreshToken: String, session: URLSession, now: @Sendable () -> Date) async throws -> TokenAnswer {
         try await requestToken(["refresh_token": refreshToken, "grant_type": "refresh_token"], session: session, now: now)
+    }
+
+    /// What `TokenStore` does after GitHub responds to a refresh.
+    enum RefreshStep: Sendable, Equatable {
+        case save(UserToken)
+        /// The refresh token no longer works, so the user has to sign in again.
+        case signOut
+        /// Keep the stored tokens and throw this error. The next request tries the refresh again.
+        case keep(DeviceSignInError)
+    }
+
+    /// Decides whether the store saves the new tokens, signs the user out, or keeps the old
+    /// tokens. GitHub returns `bad_refresh_token` when the refresh token is invalid or expired.
+    /// After any other error, the refresh token may still work.
+    static func step(afterRefresh answer: TokenAnswer) -> RefreshStep {
+        switch answer {
+        case .token(let token): .save(token)
+        case .error("bad_refresh_token", _, _): .signOut
+        case .error(let code, let description, _): .keep(.rejected(code: code, description: description))
+        }
     }
 
     private static func requestToken(_ form: [String: String], session: URLSession, now: @Sendable () -> Date) async throws -> TokenAnswer {

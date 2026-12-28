@@ -339,8 +339,7 @@ stateDiagram-v2
     Usable --> NeedsRefresh: five minutes before the access token expires
     Usable --> NeedsRefresh: GitHub rejects the access token with HTTP 401
     NeedsRefresh --> Usable: GitHub sends a new pair, and the store saves it
-    NeedsRefresh --> NeedsRefresh: the refresh request fails
-    NeedsRefresh --> SignedOut: GitHub rejects the refresh token
+    NeedsRefresh --> SignedOut: GitHub returns bad_refresh_token
     NeedsRefresh --> SignedOut: the refresh token has expired
     Usable --> SignedOut: the user signs out
     SignedOut --> [*]
@@ -348,12 +347,14 @@ stateDiagram-v2
 
 - **Usable.** The store returns the stored access token.
 - **Needs refresh.** The store exchanges the refresh token for a new pair, saves
+    NeedsRefresh --> NeedsRefresh: the refresh fails for any other reason
   the pair to the Keychain, and then returns the new access token. Callers
   that arrive during a refresh wait for its result, so each user has one
   refresh running at most. GitHub refreshes a token from device sign-in
   without a client secret.
-- **Signed out.** GitHub returned an OAuth error for the refresh, or the
-  refresh token's expiry time passed. The store deletes the Keychain item,
+- **Signed out.** The refresh token's expiry time passed, or GitHub returned
+  `bad_refresh_token` for the refresh. GitHub returns that error when the
+  refresh token is invalid or expired. The store deletes the Keychain item,
   reports the login on its `signOuts` stream, and throws
   `GitHubError.signedOut`.
 
@@ -362,9 +363,12 @@ GitHub's settings. The request fails, and the client has the store refresh
 that user's tokens. GitHub rejects the refresh token of a revoked sign-in too,
 so the store signs the user out.
 
-When a refresh request fails, the store keeps the sign-in and throws the
-network error. If GitHub accepted the refresh token but its response was lost,
-GitHub rejects the next refresh, and the user has to sign in again.
+When a refresh fails with a network error, an HTTP error, or any OAuth error
+other than `bad_refresh_token`, the store keeps the sign-in and throws the
+error. The next request tries the refresh again. If GitHub accepted the refresh
+token but its response was lost, GitHub rejects the next refresh, and the user
+has to sign in again. `DeviceSignIn.step(afterRefresh:)` decides which OAuth
+errors sign the user out.
 
 ### Accounts
 
