@@ -240,6 +240,38 @@ struct AwaitingApprovalRow: View {
     }
 }
 
+/// Shows a workflow run that GitHub could not start, with a button that opens the run's page,
+/// where GitHub shows the reason.
+struct FailedToStartRow: View {
+    let run: CheckRun.Workflow
+    let repository: RepositoryRef
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        HStack(spacing: Metrics.rowSpacing) {
+            StatusGlyph(state: .failed)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Failed to start")
+                    .font(Theme.Fonts.tableCell)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(run.name)
+                    .font(Theme.Fonts.meta)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Metrics.rowSpacing)
+            if let url = URL(string: "https://github.com/\(repository)/actions/runs/\(run.runID)") {
+                Button("Open on GitHub") { openURL(url) }
+                    .controlSize(.small)
+                    .help(url.absoluteString)
+            }
+        }
+    }
+}
+
 /// Why the latest refresh failed, next to checks that may be out of date.
 struct RefreshErrorLabel: View {
     let message: String

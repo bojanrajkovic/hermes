@@ -140,6 +140,8 @@ What is built and works, and what is known not to work or is unverified.
   legacy commit statuses.
 - Workflow runs from a fork that wait for a maintainer show above the checks,
   in the Checks tab and the overview, with an Approve button.
+- Workflow runs that GitHub couldn't start also show above the checks, each with
+  a button that opens the run.
 
 **Sessions**
 

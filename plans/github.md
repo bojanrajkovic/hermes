@@ -100,7 +100,7 @@ sequenceDiagram
 | `pullRequestDetail` | GraphQL | Description, comments, reviews, requested reviewers, commits, review threads. |
 | `pullRequestRevision` | GraphQL | Head commit, update time, and which changed files the viewer marked viewed, 100 files a page. The cheap call for polling. |
 | `pullRequestDiff` | REST | Unified diff text. Throws `diffTooLarge` when GitHub refuses to render it. |
-| `checks(repository:commitOID:)` | GraphQL | Check runs and legacy commit statuses of a commit, and its workflow runs that wait for approval. See [Workflow runs waiting for approval](#workflow-runs-waiting-for-approval). |
+| `checks(repository:commitOID:)` | GraphQL | Check runs and legacy commit statuses of a commit, and its workflow runs that wait for approval or failed to start. See [Workflow runs waiting for approval](#workflow-runs-waiting-for-approval) and [Workflow runs that failed to start](#workflow-runs-that-failed-to-start). |
 | `approveWorkflowRun(repository:runID:)` | REST | Approves a workflow run that waits for a maintainer, so it starts. |
 | `jobLogs(repository:jobID:)` | REST | The log of a GitHub Actions job. |
 | `rerunJob(repository:jobID:)` | REST | Runs a failed GitHub Actions job again, with the jobs that depend on it. |
@@ -287,6 +287,18 @@ Stacked pull requests do not get it, because they merge through `gh stack`.
 When the repository allows only one merge method, "Merge Without
 Requirements" and "Enable Auto-Merge" are plain buttons that use it, not
 submenus with one entry.
+
+## Workflow runs that failed to start
+
+When GitHub can't start a workflow run, for example because the workflow's file is
+invalid, the run's check suite concludes `STARTUP_FAILURE` and has no check runs. GitHub
+leaves the run out of the commit's checks, so any required check that the run would
+report is missing.
+
+Along with the commit's checks, `checks(repository:commitOID:)` returns each workflow
+whose latest run on the commit failed to start. The Checks tab and the overview's checks summary list them above the checks as
+"Failed to start", each with a button that opens the run on GitHub. The row has
+no re-run button, because someone usually has to fix the workflow file first.
 
 ## What a refresh loads again
 

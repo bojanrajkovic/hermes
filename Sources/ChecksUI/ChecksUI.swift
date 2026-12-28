@@ -47,10 +47,10 @@ public struct ChecksScreen: View {
                     rerunFailed: rerunFailed(checks), isRerunning: model.isRerunning, refresh: reload
                 )
             }
-            // Outside the loading view, so it shows when the waiting runs are all the commit has.
+            // This inset is outside the loading view, so the rows show even when the commit has no checks.
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let runs = state?.awaitingApproval, !runs.isEmpty {
-                    AwaitingApprovalRow(runs: runs) { try await approve(runs, on: commit, in: store) }
+                if let state, state.hasRunsWithoutJobs {
+                    RunsWithoutJobs(state: state, commit: commit, store: store)
                         .padding(.horizontal, Metrics.barHorizontalPadding)
                         .padding(.vertical, Metrics.barVerticalPadding)
                         .background(.bar)
@@ -138,9 +138,8 @@ public struct ChecksSummary: View {
         let state = store.checks[commit]
         let checks = state?.shown(requiring: requiredChecks) ?? []
         VStack(alignment: .leading, spacing: 2) {
-            if let runs = state?.awaitingApproval, !runs.isEmpty {
-                AwaitingApprovalRow(runs: runs) { try await approve(runs, on: commit, in: store) }
-                    .padding(.bottom, 2)
+            if let state, state.hasRunsWithoutJobs {
+                RunsWithoutJobs(state: state, commit: commit, store: store).padding(.bottom, 2)
             }
             ChecksLoadingView(
                 state: state, isEmpty: checks.isEmpty, isCompact: true, retry: { Task { await store.loadChecks(commit) } }
@@ -158,7 +157,28 @@ public struct ChecksSummary: View {
     }
 }
 
+/// Lists the commit's workflow runs that have no jobs. Runs that GitHub could not start come
+/// first, then runs that wait for approval.
+private struct RunsWithoutJobs: View {
+    let state: CommitChecks
+    let commit: CommitKey
+    let store: GitHubStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.barVerticalPadding) {
+            ForEach(state.failedToStart, id: \.runID) { FailedToStartRow(run: $0, repository: commit.repository) }
+            if !state.awaitingApproval.isEmpty {
+                AwaitingApprovalRow(runs: state.awaitingApproval) {
+                    try await approve(state.awaitingApproval, on: commit, in: store)
+                }
+            }
+        }
+    }
+}
+
 extension CommitChecks {
+    var hasRunsWithoutJobs: Bool { !awaitingApproval.isEmpty || !failedToStart.isEmpty }
+
     /// Returns the commit's reported checks, then a check for each required name that nothing
     /// reported. Returns an empty list before the first load, because every required check would
     /// look missing.
@@ -229,9 +249,9 @@ private struct ChecksLoadingView<Content: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else if isEmpty {
-            if state?.awaitingApproval.isEmpty == false {
-                // The approval row above says why nothing has reported yet. The full screen
-                // still fills its pane, so the row and footer stay at its edges.
+            if state?.hasRunsWithoutJobs == true {
+                // The rows above show why the list is empty. The full screen
+                // still fills its pane, so the rows and footer stay at its edges.
                 if !isCompact { Color.clear }
             } else if isCompact {
                 Label("No checks ran on this commit", systemImage: "checklist")

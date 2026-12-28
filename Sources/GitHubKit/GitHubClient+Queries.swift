@@ -502,11 +502,11 @@ extension GitHubClient {
 // MARK: Checks
 
 extension GitHubClient {
-    /// Loads every check on a commit, check runs and legacy commit statuses, and the workflow
-    /// runs that wait for approval.
+    /// Loads every check on a commit: its check runs and its legacy commit statuses. Also loads
+    /// the workflow runs that wait for approval or failed to start.
     ///
     /// - Parameter commitOID: The commit's full SHA.
-    /// - Returns: The checks in GitHub's order. Both lists are empty when the commit has
+    /// - Returns: The checks in GitHub's order. Every list is empty when the commit has
     ///   none, or does not exist.
     /// - Throws: `GitHubError.graphQL` with type `NOT_FOUND` when the
     ///   repository does not exist or is not visible.
@@ -539,7 +539,7 @@ extension GitHubClient {
             """
 
         var checks: [Check] = []
-        var awaitingApproval: [CheckRun.Workflow] = []
+        var suites: [ChecksField.Commit.Suite] = []
         var cursor: String?
         repeat {
             let commit = try await graphQL(
@@ -551,12 +551,15 @@ extension GitHubClient {
                 as: RepositoryData<ChecksField>.self
             ).repository.object
             // shortcut: reads the first 100 suites only; page them if a commit ever has more.
-            if cursor == nil { awaitingApproval = commit?.checkSuites?.nodes.compactMap(\.awaitingApproval) ?? [] }
+            if cursor == nil { suites = commit?.checkSuites?.nodes ?? [] }
             let page = commit?.statusCheckRollup?.contexts
             checks += page?.nodes ?? []
             cursor = page?.nextCursor
         } while cursor != nil
-        return CommitCheckList(checks: checks, awaitingApproval: awaitingApproval)
+        return CommitCheckList(
+            checks: checks, awaitingApproval: suites.compactMap(\.awaitingApproval),
+            failedToStart: ChecksField.Commit.Suite.failedToStart(suites)
+        )
     }
 
     /// Approves a workflow run that waits for a maintainer, such as one from a fork, so it runs.
@@ -849,9 +852,18 @@ struct ChecksField: Decodable, Sendable {
 
             /// The workflow run, when it waits for approval. Such a suite has finished with
             /// "action required" and has no check runs until someone approves it.
-            var awaitingApproval: CheckRun.Workflow? {
-                guard conclusion == .actionRequired, let run = workflowRun else { return nil }
-                return CheckRun.Workflow(name: run.workflow.name, runID: run.databaseId)
+            var awaitingApproval: CheckRun.Workflow? { conclusion == .actionRequired ? workflow : nil }
+
+            private var workflow: CheckRun.Workflow? {
+                workflowRun.map { CheckRun.Workflow(name: $0.workflow.name, runID: $0.databaseId) }
+            }
+
+            /// Returns each workflow's latest run, by run ID, if that run failed to start.
+            /// Ignores a failed run when the same workflow has a later one.
+            static func failedToStart(_ suites: [Suite]) -> [CheckRun.Workflow] {
+                let runs = suites.compactMap { suite in suite.workflow.map { (workflow: $0, conclusion: suite.conclusion) } }
+                let latest = Dictionary(grouping: runs, by: \.workflow.name).compactMapValues { $0.max { $0.workflow.runID < $1.workflow.runID } }
+                return latest.values.filter { $0.conclusion == .startupFailure }.map(\.workflow).sorted { $0.name < $1.name }
             }
         }
 
