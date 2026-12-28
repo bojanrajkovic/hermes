@@ -12,7 +12,7 @@ enum Demo {
     static let isOn = ProcessInfo.processInfo.environment["HERMES_DEMO"] == "1"
     /// The screen that the app starts on, from `HERMES_SCREEN`.
     static let screen = ProcessInfo.processInfo.environment["HERMES_SCREEN"]
-    /// The screens that show a pull request's changed files.
+    /// True when `screen` shows a pull request's changed files.
     static let showsFiles = ["files", "diff", "threads"].contains(screen)
     /// The path of the file whose diff the `diff` and `threads` screens show, from `HERMES_FILE`.
     /// The default is the file that the demo's review threads are on.
@@ -28,7 +28,7 @@ extension Demo {
     /// Fills `viewer`'s lists with invented pull requests in two repositories. Every Inbox
     /// filter lists at least one of the pull requests, and three of them form a stack. Each
     /// pull request's page has a description, comments, a review, two review threads,
-    /// commits, and checks. The threads and the viewed files are on paths of `Demo.diff`.
+    /// commits, and checks. The threads and the viewed files use paths from `Demo.diff`.
     @MainActor
     static func fill(_ store: GitHubStore, viewer: String) {
         let now = Date.now

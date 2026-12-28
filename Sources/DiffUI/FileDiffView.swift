@@ -9,7 +9,8 @@ import SwiftUI
 public struct FileDiffView: View {
     private let files: ChangedFiles
     private let showThreads: ([ReviewThread]) -> Void
-    /// The code font follows the system's text size, so a change of the size draws the diff again.
+    /// The code font follows the system's text size. Reading the size here makes SwiftUI rebuild
+    /// the diff when the size changes.
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// - Parameter showThreads: Called with a line's threads when the user taps a line that has any.
@@ -55,9 +56,9 @@ public struct FileDiffView: View {
             content: content, firstRow: files.topRows[file.id], topRowChanged: { [files] in files.topRows[file.id] = $0 },
             loadLargeDiff: { model.showLargeDiff(file) }, showThreads: showThreads
         )
-        // The rows scroll under the navigation bar and the tab bar, and UIKit insets them.
+        // The rows scroll under the navigation bar and the tab bar. UIKit insets the collection view's content for both bars.
         .ignoresSafeArea(.container, edges: .vertical)
-        // Another file gets its own collection view, which starts at that file's last position.
+        // Each file has its own collection view, which starts at the file's last scroll position.
         .id(file.id)
         .navigationTitle(path.name)
         .navigationSubtitle(path.directory.map { "\($0) · \(summary)" } ?? summary)

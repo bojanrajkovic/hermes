@@ -45,8 +45,8 @@ struct LineSide {
 /// The sides of a code-line row `width` wide. Empty for a hunk header or a notice.
 ///
 /// - Parameter trailingInset: The room that the code leaves free at the end of each side. The
-///   iOS diff passes the room for a line's comment badge, because a narrow screen's lines
-///   often wrap at the end of the row, where the badge is.
+///   iOS diff passes the room for a line's comment badge, because on a narrow screen a line
+///   often reaches the end of the row, where the badge is.
 func lineSides(
     of kind: DiffRow.Kind, digits: Int, width: CGFloat, metrics: DiffMetrics, trailingInset: CGFloat = 0
 ) -> [LineSide] {

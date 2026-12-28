@@ -88,7 +88,7 @@ private struct FileRow: View {
                     .truncationMode(.middle)
                 HStack(spacing: Theme.rowMetaSpacing) {
                     Text(verbatim: path.directory ?? "Repository root").lineLimit(1).truncationMode(.head)
-                    // The narrow pane has no room for the counts beside the name.
+                    // In the narrow pane, the counts go on the second line, because they don't fit beside the name.
                     if isInListPane {
                         Text(verbatim: "·")
                         counts

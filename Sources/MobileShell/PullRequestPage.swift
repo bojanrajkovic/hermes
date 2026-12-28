@@ -51,11 +51,11 @@ struct PullRequestPage: View {
         }
     }
 
-    /// Whether this page pushes the changed files. A narrow screen's page does. On a wide
+    /// Whether this page pushes the changed files. True on a narrow screen. On a wide
     /// screen, the list pane pushes them, and the diff replaces this page.
     private var areFilesPushed: Binding<Bool> {
         // On a narrow screen, this page is in the tab's stack. When the screen becomes wide, the
-        // tab becomes the list pane and pops this page, which must not close the files.
+        // tab becomes the list pane and pops this page. That pop must not close the files.
         let pushesFiles = !isDetailPane && !isListPane
         return Binding {
             pushesFiles && files?.shown != nil

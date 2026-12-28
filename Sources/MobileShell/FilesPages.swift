@@ -5,8 +5,8 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The changed files that one tab shows. The pages of a tab read it from the environment to
-/// open, show, and close the tab's files.
+/// A tab's access to its changed files. The tab's pages read it from the environment to open,
+/// show, and close the files.
 struct TabFiles {
     let user: UserModel
     let tab: AppTab
@@ -51,8 +51,8 @@ struct FileDiffPage: View {
     let store: GitHubStore
     @State private var shownThreads: LineThreads?
 
-    /// The threads of one line, by ID. The sheet reads the threads from the store, so a reply
-    /// that arrives while the sheet is open shows in it.
+    /// The threads of one line, by ID. The sheet reads the threads from the store, so the sheet
+    /// shows a reply that arrives while it is open.
     private struct LineThreads: Identifiable {
         let id: [ReviewThread.ID]
     }

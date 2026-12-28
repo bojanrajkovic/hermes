@@ -38,7 +38,7 @@ func nameAndDirectory(of path: String) -> (name: String, directory: String?) {
 
 #if os(iOS)
 /// The changed files of one pull request in the iOS app: the diff's model, and which file's
-/// diff is open. The file list and the diff share one, so both can be on screen at once.
+/// diff is open. The file list and the diff read the same instance, so both can be on screen at once.
 @Observable @MainActor
 public final class ChangedFiles {
     /// The pull request that the files belong to.
@@ -53,7 +53,7 @@ public final class ChangedFiles {
 
     let model: DiffModel
     /// The row at the top of each file's diff when the user last scrolled it. A diff that is
-    /// shown again starts there, such as after the user unfolds the phone.
+    /// shown again, such as after the user unfolds the phone, starts there.
     @ObservationIgnored var topRows: [FileDiff.ID: RowID] = [:]
 
     @ObservationIgnored private let store: GitHubStore
@@ -84,8 +84,8 @@ public final class ChangedFiles {
     /// True once the diff has loaded and the files show.
     public var hasLoaded: Bool { model.phase == .loaded }
 
-    /// Opens the first file's diff, unless a file's diff is open. The list pane calls it,
-    /// because the pane beside it always shows a diff.
+    /// Opens the first file's diff, unless a file's diff is open. The list pane calls this
+    /// method, because the pane beside the list pane always shows a diff.
     public func selectFirstFile() {
         if selection == nil { selection = model.files.first?.id }
     }

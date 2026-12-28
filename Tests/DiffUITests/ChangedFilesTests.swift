@@ -38,7 +38,7 @@ private func thread(_ id: String, line: Int?, outdated: Bool = false, _ comments
 }
 
 struct NewCommentTests {
-    @Test func aCommentSomebodyElseAddedAfterTheLastVisitIsNew() {
+    @Test func aCommentThatSomebodyElseAddedAfterTheLastVisitIsNew() {
         #expect(isNew(comment("c", by: "hubot", secondsAfterVisit: 1), since: lastVisit, viewer: "monalisa"))
         #expect(!isNew(comment("c", by: "hubot", secondsAfterVisit: -1), since: lastVisit, viewer: "monalisa"))
     }
@@ -102,7 +102,7 @@ struct RowHeightChangeTests {
         #expect(row(line).hasHeight(of: row(line, color: true)))
     }
 
-    @Test func aRowWithOtherTextCanHaveAnotherHeight() {
+    @Test func aRowWithDifferentTextCanHaveADifferentHeight() {
         let lines = file.hunks[0].lines
         #expect(!row(lines[0]).hasHeight(of: row(lines[1])))
     }

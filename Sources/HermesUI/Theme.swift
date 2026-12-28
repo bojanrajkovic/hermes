@@ -49,7 +49,7 @@ public enum Theme {
     public static let rowMetaSpacing: CGFloat = 6
     /// How far a stack's pull requests sit to the right of the stack's own row.
     public static let stackIndent: CGFloat = 18
-    /// The fill behind the row of an iOS list whose item is open beside the list.
+    /// The fill behind an iOS list's row while the row's item is open beside the list.
     public static let openRowFill = Color.accentColor.opacity(0.12)
 
     // MARK: Detail panes

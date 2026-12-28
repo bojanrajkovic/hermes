@@ -4,8 +4,8 @@ import GitHubKit
 import SwiftUI
 import UIKit
 
-/// What the collection view shows for one file. Its caller reads the models in a SwiftUI
-/// `body` and passes the values in, so a change arrives through `updateUIView`.
+/// The values that the collection view shows for one file. `FileDiffView` reads them from the
+/// models in its `body`, so SwiftUI calls `updateUIView` when a value changes.
 struct DiffCollectionContent: Equatable {
     var rows: [DiffRow] = []
     /// How many digits a line number is padded to.
@@ -23,11 +23,11 @@ struct DiffCollectionContent: Equatable {
 /// `LineRowCell`, which draws itself as the Mac's `NativeLineCell` does. A hunk header is a
 /// label, and a notice is a SwiftUI view in a hosting cell.
 ///
-/// The layout knows every row's height without building the row, so the scroll indicator
-/// keeps its size while scrolling, and the view reuses a screenful of cells.
+/// The layout computes every row's height without building the row's cell. So the scroll
+/// indicator's size stays the same during a scroll, and the view builds about a screenful of cells.
 struct DiffCollectionView: UIViewRepresentable {
     let content: DiffCollectionContent
-    /// The row that is at the top when the view first shows. Nil shows the file's first row.
+    /// The row that is at the top when the view first shows. With nil, the view starts at the file's first row.
     let firstRow: RowID?
     /// Called with the row at the top after each scroll.
     let topRowChanged: (RowID) -> Void
@@ -71,12 +71,13 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     var showThreads: ([ReviewThread]) -> Void = { _ in }
 
     private var content = DiffCollectionContent()
-    /// Row heights at `heightsWidth`. A notice's height is measured, so it is computed once per width.
+    /// Row heights at `heightsWidth`. Measuring a notice's height builds a hosting controller, so
+    /// each height is computed once per width.
     private var heights: [RowID: CGFloat] = [:]
     private var heightsWidth: CGFloat = 0
     /// The view's width when it last laid out its rows.
     private var laidOutWidth: CGFloat = 0
-    /// The row that the view scrolls to after its next layout with rows.
+    /// The row that the view scrolls to once it has laid out its rows. Nil after that scroll.
     private var firstRow: RowID?
     private var topRow: RowID?
 
@@ -105,9 +106,9 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     // MARK: Updating
 
-    /// Shows `new`. Rows that only changed their colors redraw in place, so syntax colors arrive
-    /// without moving the scroll position. Any other change reloads the rows, because it can
-    /// change their heights.
+    /// Shows `new`. When only the rows' colors changed, the visible cells redraw in place, so new
+    /// syntax colors leave the scroll position unchanged. Any other change reloads the rows,
+    /// because it can change their heights.
     func show(_ new: DiffCollectionContent) {
         guard new != content else { return }
         let old = content
@@ -163,8 +164,9 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return cell
     }
 
-    /// The collection view builds a cell before its row scrolls in, and `show(_:)` redraws only
-    /// the rows on screen. So a cell takes the current content again as it scrolls in.
+    /// Configures a cell again as its row scrolls in. The collection view builds a cell before
+    /// its row is on screen, and `show(_:)` redraws only the cells on screen, so a cell built
+    /// early can have old content.
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard content.rows.indices.contains(indexPath.item) else { return }
         configure(cell, with: content.rows[indexPath.item])
@@ -201,9 +203,9 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     // MARK: Scroll position
 
-    /// A flow layout keeps its rows' sizes when the view's width changes, as it does when the
-    /// device rotates. So a new width lays the rows out again, and the row that was at the top
-    /// stays there.
+    /// Invalidates the layout when the view's width changes, such as when the device rotates,
+    /// because a flow layout otherwise keeps the rows' old sizes. The row that was at the top
+    /// stays at the top.
     private func didLayout() {
         let width = collectionView.bounds.width
         if width != laidOutWidth {
@@ -236,7 +238,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     /// The threads of the line at `point`. Nil when the row there isn't a line with threads.
     private func threads(at point: CGPoint) -> [ReviewThread]? {
-        // Until the next layout after a reload, the collection view can still name a row that is gone.
+        // After a reload and until the next layout, `indexPathForItem(at:)` can return a row that no longer exists.
         guard let indexPath = collectionView.indexPathForItem(at: point), content.rows.indices.contains(indexPath.item),
               case .unified(let line) = content.rows[indexPath.item].kind,
               let threads = content.items[line.line.numbers]?.threads, !threads.isEmpty
@@ -249,7 +251,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         if let threads = threads(at: recognizer.location(in: collectionView)) { showThreads(threads) }
     }
 
-    /// The tap recognizer takes only a touch on a line with threads, so a notice's button gets its own taps.
+    /// Lets the tap recognizer receive a touch only on a line with threads, so a notice's button handles its own taps.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         threads(at: touch.location(in: collectionView)) != nil
     }
@@ -265,7 +267,7 @@ private func sides(of row: DiffRow, badge: LineBadge?, digits: Int, width: CGFlo
 /// A code line of the diff's collection view.
 ///
 /// It draws itself with `LineRowPainter`, because a SwiftUI view per row would lay out a
-/// screenful of hosting views on every scrolled frame.
+/// screenful of hosting views on every frame of a scroll.
 private final class LineRowCell: UICollectionViewCell {
     private var row: DiffRow?
     private var digits = 0
@@ -347,8 +349,8 @@ private final class LineRowCell: UICollectionViewCell {
     }
 }
 
-/// The row above a hunk. It shows the enclosing function that git names for the hunk, or the
-/// hunk's `@@` range when git names none.
+/// The row above a hunk. It shows the function heading from the hunk's `@@` line, or the `@@`
+/// range when the heading is empty.
 private final class HunkRowCell: UICollectionViewCell {
     private let label = UILabel()
 

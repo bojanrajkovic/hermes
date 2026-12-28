@@ -130,7 +130,7 @@ private struct CommentCard: View {
 struct ThreadCard: View {
     let thread: ReviewThread
     let baseURL: URL
-    /// Whether a comment gets a "New" badge.
+    /// Returns true for a comment that shows a "New" badge.
     let isNew: (Comment) -> Bool
     @State private var isExpanded: Bool
 

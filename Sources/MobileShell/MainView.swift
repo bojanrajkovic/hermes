@@ -73,7 +73,7 @@ struct MainView: View {
         }
         // The diff loads here, and not in a page, because a page's task stops when another page covers it.
         .task(id: user.files[tab].map(ObjectIdentifier.init)) { await user.files[tab]?.run() }
-        // A visit counts once the files show, so a load that failed leaves the new comments marked.
+        // Saves the visit once the files have loaded, so the new comments stay marked after a failed load.
         .onChange(of: user.files[tab]?.hasLoaded) { _, hasLoaded in
             if hasLoaded == true { user.saveFilesVisit(in: tab) }
         }
@@ -115,7 +115,7 @@ struct MainView: View {
                     NavigationStack(path: $repositoryPath) {
                         RepositoriesView(store: store, login: user.owner, open: $user.open[.repositories])
                             // The user can go back to this list while a pull request is open beside
-                            // the pane. A repository's list pushes the files while it covers this one.
+                            // the pane. While a repository's list covers this list, the repository's list pushes the files.
                             .modifier(PushesFilesInListPane(store: store, isOnTop: repositoryPath.isEmpty))
                     }
                 }
@@ -128,8 +128,8 @@ struct MainView: View {
         }
     }
 
-    /// Gives `content` the changed files that `tab` shows. Every page reads the files from the
-    /// environment, so this is the only place that names their owner.
+    /// Sets the `tabFiles` environment value of `content` to the changed files of `tab`. Every
+    /// page reads the files from the environment, so only this function refers to `UserModel`.
     private func withFiles(of tab: AppTab, @ViewBuilder _ content: () -> some View) -> some View {
         content().environment(\.tabFiles, TabFiles(user: user, tab: tab))
     }

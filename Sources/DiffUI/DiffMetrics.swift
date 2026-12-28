@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The code font's size. The Mac remembers the size and the layout in user defaults. On iOS
+/// The code font's size. The Mac stores the size and the layout in user defaults. On iOS
 /// the size follows the system's text size.
 enum DiffDefaults {
     #if os(macOS)
@@ -9,7 +9,7 @@ enum DiffDefaults {
     static let fontSize = 12.0
     #else
     /// The size of the smallest caption text style, which grows and shrinks with the system's
-    /// text size. A phone's diff is narrow, and a smaller font wraps fewer lines.
+    /// text size. The size is small because a phone's diff is narrow, and fewer lines wrap in a small font.
     static var fontSize: Double { UIFont.preferredFont(forTextStyle: .caption2).pointSize }
     #endif
     static let fontSizeRange = 9.0...24.0

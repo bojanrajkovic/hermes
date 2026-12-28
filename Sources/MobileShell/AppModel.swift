@@ -93,7 +93,8 @@ final class UserModel {
     private let defaults: UserDefaults
     @ObservationIgnored private var isLoadingOwners = false
     private var ownerKey: String { "selectedOwner.\(login)" }
-    /// The key of a dictionary from a pull request's ID to when the user last opened its files.
+    /// The user defaults key of a dictionary that maps a pull request's ID to the time of the
+    /// user's last visit to its files.
     private var visitsKey: String { "filesVisits.\(login)" }
 
     /// The owners the user can pick: the user, then their organizations. Empty until the

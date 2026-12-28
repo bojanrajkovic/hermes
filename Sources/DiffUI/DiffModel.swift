@@ -428,9 +428,9 @@ final class DiffModel {
     }
 
     #if DEBUG
-    /// Shows `text` in place of a load from GitHub, with the viewed files and review threads
-    /// that the store holds. The iOS app's demo mode calls it, because GitHub rejects the
-    /// demo users' tokens.
+    /// Shows `text` as the diff without loading from GitHub, and reads the viewed files and
+    /// review threads from the store. The iOS app's demo mode calls it, because GitHub rejects
+    /// the demo users' tokens.
     func showInvented(text: String) async {
         await show(text: text, viewedPaths: storedViewedPaths)
         review?.show(diff: diff, head: head)
