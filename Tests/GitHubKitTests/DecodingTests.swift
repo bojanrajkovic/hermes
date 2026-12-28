@@ -28,6 +28,18 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         #expect(profile.accounts.map(\.canAdminister) == [false, true])
     }
 
+    @Test func viewerFindsAnAccountByLoginIgnoringCase() throws {
+        let profile = ViewerProfile(
+            user: try GitHubClient.decode(RESTUser.self, from: fixture("viewer")),
+            organizations: try graphQLFixture("organizations", as: OrganizationsData.self)
+        )
+
+        #expect(profile.account("freenode-csharp")?.kind == .organization)
+        #expect(profile.account("BojanRajkovic")?.kind == .personal)
+        #expect(profile.account("an-organization-the-viewer-left") == nil)
+        #expect(profile.account(nil) == nil)
+    }
+
     @Test func pullRequestsDecodeStackAuthorAndRollup() throws {
         let pullRequests = try graphQLFixture("pull_requests", as: SearchData<PullRequest>.self).search.nodes
         #expect(pullRequests.map(\.number) == [96, 95, 94, 91, 27])
