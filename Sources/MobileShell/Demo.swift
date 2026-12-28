@@ -10,15 +10,20 @@ import StateKit
 enum Demo {
     #if DEBUG
     static let isOn = ProcessInfo.processInfo.environment["HERMES_DEMO"] == "1"
+    /// The screen that the app starts on, from `HERMES_SCREEN`.
+    static let screen = ProcessInfo.processInfo.environment["HERMES_SCREEN"]
     #else
     static let isOn = false
+    static let screen: String? = nil
     #endif
 }
 
 #if DEBUG
 extension Demo {
     /// Fills `viewer`'s lists with invented pull requests in two repositories. Every Inbox
-    /// filter lists at least one of the pull requests, and three of them form a stack.
+    /// filter lists at least one of the pull requests, and three of them form a stack. Each
+    /// pull request's page has a description, comments, a review, two review threads,
+    /// commits, and checks.
     @MainActor
     static func fill(_ store: GitHubStore, viewer: String) {
         let now = Date.now
@@ -51,7 +56,7 @@ extension Demo {
         let pullRequests = [
             pullRequest(
                 236, "Reload review threads when a delivery names them", by: "octocat", hoursAgo: 0.2, lines: (214, 38),
-                requested: [.user(login: viewer)]
+                review: .reviewRequired, requested: [.user(login: viewer)]
             ),
             pullRequest(
                 229, "Keep the stack switcher's place after a rebase", by: viewer, hoursAgo: 1, lines: (61, 17),
@@ -80,6 +85,97 @@ extension Demo {
             return Repository(ref: repository, url: URL(string: "https://github.com/\(repository)")!, isPrivate: false, openIssueCount: 0)
         }
         store.fill(account: viewer, pullRequests: pullRequests, repositories: repositories, mentions: [mentioned.id])
+        for pullRequest in pullRequests {
+            store.fill(
+                pullRequest, detail: detail(of: pullRequest, viewer: user(viewer), reviewer: user("hubot")),
+                checks: checks(of: pullRequest), viewedPaths: ["Sources/StateKit/GitHubStore.swift", "PROGRESS.md"]
+            )
+        }
+    }
+
+    /// Returns an invented conversation for `pullRequest`'s page: a description, two comments,
+    /// a review that requests changes, one open review thread, and one resolved thread.
+    private static func detail(of pullRequest: PullRequest, viewer: User, reviewer: User) -> PullRequestDetail {
+        let opened = pullRequest.createdAt
+        func comment(_ id: String, by author: User?, hours: Double, _ body: String) -> Comment {
+            Comment(
+                id: "\(pullRequest.id)_\(id)", databaseID: abs(id.hashValue), author: author, body: body,
+                createdAt: opened.addingTimeInterval(hours * 3600)
+            )
+        }
+        func thread(_ id: String, line: Int, resolved: Bool, _ comments: [Comment]) -> ReviewThread {
+            ReviewThread(
+                id: "\(pullRequest.id)_\(id)", path: "Sources/StateKit/GitHubStore+PullRequest.swift", line: line, startLine: nil,
+                diffSide: .right, startDiffSide: nil, isResolved: resolved, isOutdated: false, comments: comments
+            )
+        }
+
+        return PullRequestDetail(
+            id: pullRequest.id,
+            body: """
+                A relay delivery about a review thread now reloads that thread at once. Before, the thread waited for the next refresh.
+
+                - Reads the thread's ID from the delivery
+                - Reloads only that thread, and only while a screen shows it
+
+                ```swift
+                if store.isShowing(.pullRequest(key)) { await store.reload(thread) }
+                ```
+                """,
+            comments: [
+                comment("c1", by: reviewer, hours: 3, "Does this also cover a thread that someone resolved on github.com?"),
+                comment("c2", by: pullRequest.author, hours: 21, "Yes. The delivery names the thread either way, and the [webhook docs](https://docs.github.com/webhooks) list both events. [#226](https://github.com/\(pullRequest.repository.owner)/hermes/pull/226) covers a reconnect."),
+            ],
+            reviews: [
+                Review(
+                    id: "\(pullRequest.id)_r1", author: reviewer, state: .changesRequested,
+                    body: "One question about when the reload runs.", submittedAt: opened.addingTimeInterval(6 * 3600)
+                ),
+            ],
+            requestedReviewers: pullRequest.requestedReviewers.isEmpty ? [] : [.user(viewer)],
+            commits: [
+                Commit(oid: "4f2a91c7d0e3", headline: "Read the thread's ID from a delivery"),
+                Commit(oid: "b81d3e05aa42", headline: "Reload the thread that a delivery names"),
+                Commit(oid: "07c6f9d21be8", headline: "Reload only while a screen shows the pull request"),
+            ],
+            reviewThreads: [
+                thread("t1", line: 142, resolved: false, [
+                    comment("t1a", by: reviewer, hours: 5, "Should this wait until a screen shows the pull request?"),
+                    comment("t1b", by: pullRequest.author, hours: 20, "It does now: `isShowing` is checked first, and a test covers it."),
+                ]),
+                thread("t2", line: 88, resolved: true, [
+                    comment("t2a", by: reviewer, hours: 5.5, "This comment is out of date."),
+                ]),
+            ]
+        )
+    }
+
+    /// Returns eight invented checks in three workflows. Their states match the rollup that
+    /// `pullRequest`'s row shows.
+    private static func checks(of pullRequest: PullRequest) -> [Check] {
+        let started = pullRequest.updatedAt.addingTimeInterval(-600)
+        let names = [
+            ("CI", "Compile and test", 412), ("CI", "Lint", 38), ("CI", "Relay checks", 95), ("CI", "iOS build", 301),
+            ("Docs", "Links", 12), ("Docs", "Spelling", 9), ("CodeQL", "Analyze (swift)", 520), ("CodeQL", "Analyze (javascript)", 141),
+        ]
+        return names.enumerated().map { index, entry in
+            let (workflow, name, seconds) = entry
+            var status = CheckRun.Status.completed
+            var conclusion: CheckRun.Conclusion? = .success
+            switch (pullRequest.checkState, index) {
+            case (.failed, 0): conclusion = .failure
+            case (.pending, 0): (status, conclusion) = (.inProgress, nil)
+            case (.pending, 3): (status, conclusion) = (.queued, nil)
+            default: break
+            }
+            return .run(CheckRun(
+                databaseID: index + 1, name: name, status: status, conclusion: conclusion,
+                startedAt: status == .queued ? nil : started,
+                completedAt: status == .completed ? started.addingTimeInterval(Double(seconds)) : nil,
+                detailsURL: URL(string: "https://github.com/\(pullRequest.repository)/actions/runs/\(index + 1)"),
+                appName: "GitHub Actions", workflow: .init(name: workflow, runID: workflow.count)
+            ))
+        }
     }
 }
 

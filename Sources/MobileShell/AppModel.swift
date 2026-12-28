@@ -107,7 +107,7 @@ final class UserModel {
 
         #if DEBUG
         if Demo.isOn { Demo.fill(github, viewer: login) }
-        if ProcessInfo.processInfo.environment["HERMES_SCREEN"] == "pull-request" {
+        if ["pull-request", "timeline", "checks"].contains(Demo.screen) {
             open[.inbox] = github.lists(of: owner).openPullRequests.first
         }
         #endif

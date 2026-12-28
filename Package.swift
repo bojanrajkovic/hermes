@@ -107,7 +107,11 @@ let package = Package(
         // The sign-in screens, the account menu, and the model of the users signed in through device sign-in.
         .target(name: "AccountsUI", dependencies: ["HermesUI", "GitHubKit"], swiftSettings: swift6),
         // The iPhone and iPad app's shell. It wires the features together, as `Hermes` does on the Mac.
-        .target(name: "MobileShell", dependencies: ["AccountsUI", "HermesUI", "StateKit", "GitHubKit"], swiftSettings: swift6),
+        .target(
+            name: "MobileShell",
+            dependencies: ["AccountsUI", "ChecksUI", "MarkdownUI", "HermesUI", "StateKit", "GitHubKit"],
+            swiftSettings: swift6
+        ),
 
         .executableTarget(
             name: "Hermes",
@@ -127,6 +131,7 @@ let package = Package(
         .testTarget(name: "ChecksUITests", dependencies: ["ChecksUI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SessionsUITests", dependencies: ["SessionsUI"]),
         .testTarget(name: "AccountsUITests", dependencies: ["AccountsUI", "GitHubKit", "TestSupport"]),
+        .testTarget(name: "MobileShellTests", dependencies: ["MobileShell", "GitHubKit"]),
         .testTarget(name: "HermesTests", dependencies: ["Hermes", "HermesUI", "GitHubKit", "StateKit", "TestSupport"]),
         .testTarget(name: "StateKitTests", dependencies: ["StateKit", "GitHubKit", "TestSupport"]),
         // Helpers the test targets share.

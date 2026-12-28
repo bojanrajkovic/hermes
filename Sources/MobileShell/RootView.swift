@@ -6,6 +6,8 @@ import SwiftUI
 /// signed in, and the app for the current user otherwise.
 public struct RootView: View {
     private let model = AppModel.shared
+    /// A link that another app asked Hermes to open. It waits here while nobody is signed in.
+    @State private var link: URL?
     @Environment(\.scenePhase) private var phase
 
     public init() {}
@@ -14,12 +16,13 @@ public struct RootView: View {
         Group {
             if let user = model.user {
                 // `.id` makes a new `MainView` for each user, so one user's view state never shows for another user.
-                MainView(accounts: model.accounts, user: user).id(user.login)
+                MainView(accounts: model.accounts, user: user, link: $link).id(user.login)
             } else {
                 SignedOutView(model: model.accounts)
             }
         }
         .signInSheet(model.accounts)
+        .onOpenURL { link = $0 }
         .onChange(of: model.accounts.currentLogin) { model.userChanged() }
         .onChange(of: phase, initial: true) {
             switch phase {

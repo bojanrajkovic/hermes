@@ -23,6 +23,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         UILaunchScreen: {}
+        # iOS opens a `hermes://` link in the app. plans/deep-links.md lists the links.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.coderinserepeat.hermes
+            CFBundleURLSchemes: [hermes]
         # The app uses only the encryption in Apple's operating systems. Apple exempts that encryption
         # from export documentation.
         # Check this setting again before you add a library that contains its own encryption.
