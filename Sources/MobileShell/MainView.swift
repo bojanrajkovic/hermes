@@ -204,7 +204,7 @@ struct MainView: View {
         }
     }
 
-    /// Opens the bottom pull request of a stack.
+    /// Opens the page of a stack's bottom pull request, then opens the stack's page on top of it.
     private func showStack(_ number: Int, in repository: RepositoryRef) async {
         do {
             guard let bottom = try await store.client.stackPullRequests(repository: repository, number: number).first else {
@@ -214,6 +214,13 @@ struct MainView: View {
             // A stack's bottom pull request is often merged, so the store may not have it.
             let key = ItemKey(repository: repository, number: bottom)
             if store.pullRequest(key) == nil { await resolve(key) } else { show(key) }
+
+            // Continues only if the bottom pull request opened, because `resolve` can fail. Compares numbers
+            // instead of keys, because `resolve` can open a key in a different letter case.
+            guard let opened = user.open[tab], opened.number == bottom, store.pullRequest(opened)?.stack?.stackNumber == number
+            else { return }
+            user.files[tab] = nil
+            user.linkedStack = opened
         } catch {
             linkError = "Couldn't open stack \(number) in \(repository): \(describe(error))"
         }

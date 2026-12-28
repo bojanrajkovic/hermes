@@ -92,6 +92,9 @@ final class UserModel {
             openFilesChanged()
         }
     }
+    /// The pull request whose stack page should open next. A stack link sets this. The pull
+    /// request's page pushes the stack page, then clears this.
+    var linkedStack: ItemKey?
     /// The changed files that each tab shows, for the pull request that the tab has open.
     var files: [AppTab: ChangedFiles] = [:]
     /// The unpacked archives of the repositories whose pull requests the user opened. Go to

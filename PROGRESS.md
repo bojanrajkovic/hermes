@@ -272,7 +272,8 @@ What is built and works, and what is known not to work or is unverified.
   [plans/ios.md](plans/ios.md#file-contents).
 - The app opens `hermes://` links, and a link in a comment that points to a
   pull request or an issue. "Open in Hermes" in the share sheet opens a
-  github.com link in the app. See [plans/ios.md](plans/ios.md#links).
+  github.com link in the app. A stack link opens the stack page. See
+  [plans/ios.md](plans/ios.md#links).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.
 
@@ -356,11 +357,12 @@ What is built and works, and what is known not to work or is unverified.
   checked with invented data. A debug build also loaded a pull request's
   header, description, comments, and checks from GitHub using `HERMES_TOKEN`.
   Nobody has loaded review threads from GitHub, or watched the page poll.
-- **A link to a stack on iOS.** The app loads the stack from GitHub first, so
-  the link can't be checked with invented data. A pull request link, a
-  repository link, a link in a comment, and the share extension were checked
-  in the simulator. A Search row that loads an item from GitHub by number
-  was also checked there.
+- **Links on a device.** In the simulator, the app opened a pull request link,
+  a link in a comment, and a Search row that loads an item from GitHub by
+  number. With an empty cache, it also opened a repository link and a stack
+  link that arrived at launch. Nobody has opened a link on a phone or an iPad.
+  Nobody has tapped a linked pull request that is in another repository, on a
+  device or in the simulator.
 - **Go to Definition on a device, and on cellular data.** In the simulator, a
   debug build downloaded a public repository's archive, found a definition
   outside the changed files, and listed references. The simulator's network
