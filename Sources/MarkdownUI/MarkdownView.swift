@@ -1,4 +1,3 @@
-#if os(macOS)
 import SwiftUI
 
 /// Renders GitHub-flavored Markdown the way github.com does: tables, task
@@ -9,9 +8,9 @@ import SwiftUI
 /// background, so put it on whatever surface the surrounding UI uses.
 ///
 /// Raw HTML in the Markdown is sanitized, and scripts in it never run.
-/// Clicking a link opens it in the default browser; only `http`, `https`, and
-/// `mailto` links open. Changing `markdown` re-renders in place and keeps the
-/// scroll position.
+/// A link opens through SwiftUI's `openURL` action, which opens the default browser unless the
+/// app sets its own action. Only `http`, `https`, and `mailto` links open. Changing `markdown`
+/// re-renders in place and keeps the scroll position.
 ///
 /// ```swift
 /// ScrollView {
@@ -47,4 +46,3 @@ public struct MarkdownView: View {
         SizedMarkdownWebView(payload: payload)
     }
 }
-#endif

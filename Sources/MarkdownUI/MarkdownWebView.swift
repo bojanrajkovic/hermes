@@ -1,5 +1,8 @@
 #if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import OSLog
 import SwiftUI
 import WebKit
@@ -138,6 +141,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
 }
 
+#if os(macOS)
 /// A web view that can hand scroll events to the enclosing native scroll view.
 final class MarkdownWKWebView: WKWebView {
     var forwardsScroll = false
@@ -165,6 +169,17 @@ final class MarkdownWKWebView: WKWebView {
         }
     }
 }
+#else
+/// A web view that can leave vertical scrolling to the enclosing native scroll view.
+final class MarkdownWKWebView: WKWebView {
+    /// True turns off the web view's own scrolling, for a page that is as tall as its content.
+    /// A wide code block or table still scrolls sideways, because the page puts each one in
+    /// its own scroll area.
+    var forwardsScroll = false {
+        didSet { scrollView.isScrollEnabled = !forwardsScroll }
+    }
+}
+#endif
 
 /// Owns the web view, pushes payloads into the page, and routes its messages.
 @MainActor
@@ -177,6 +192,7 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     var onHeight: @MainActor (CGFloat) -> Void = { _ in }
     var onStartComment: @MainActor (ClosedRange<Int>) -> Void = { _ in }
     var onSelectMarker: @MainActor (Int) -> Void = { _ in }
+    #if os(macOS)
     var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     private var lightbox: ImageLightbox?
     lazy var openImage: @MainActor (URL) -> Void = { [unowned self] url in
@@ -184,6 +200,9 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
         lightbox = ImageLightbox(url: url, schemeHandler: schemeHandler)
         lightbox?.show()
     }
+    #else
+    var openURL: @MainActor (URL) -> Void = { UIApplication.shared.open($0) }
+    #endif
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -193,7 +212,15 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
 
         // The page is transparent, so nothing flashes before the first render
         // and the host's background shows through.
+        #if os(macOS)
         webView.setValue(false, forKey: "drawsBackground")
+        #else
+        webView.isOpaque = false
+        // `decidePolicyFor` cancels the navigation that a preview's Open Link action starts.
+        webView.allowsLinkPreview = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        #endif
         webView.underPageBackgroundColor = .clear
         webView.navigationDelegate = self
         configuration.userContentController.add(self, name: "hermes")
@@ -242,12 +269,23 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
             onStartComment(lines)
         case .marker(let line):
             onSelectMarker(line)
+        #if os(macOS)
         case .image(let url):
             openImage(url)
         case .scroll(let top):
             // As tall as the enclosing scroll view shows, so the target lands at the top.
             let height = webView.enclosingScrollView?.contentView.bounds.height ?? 1
             webView.scrollToVisible(NSRect(x: 0, y: top, width: 1, height: height))
+        #else
+        case .image(let url):
+            // shortcut: a remote image opens through `openURL`, as a link does, and a local image doesn't open.
+            // Add a viewer when the iOS app shows Markdown files from a repository.
+            if url.scheme != BundleSchemeHandler.scheme { openURL(url) }
+        case .scroll:
+            // shortcut: on iOS, a tap on a link to a place in the same comment, such as a footnote,
+            // doesn't scroll to that place.
+            break
+        #endif
         }
     }
 
@@ -262,8 +300,14 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     }
 }
 
+#if os(macOS)
+typealias PlatformViewRepresentable = NSViewRepresentable
+#else
+typealias PlatformViewRepresentable = UIViewRepresentable
+#endif
+
 /// Hosts the web view in SwiftUI.
-struct MarkdownWebView: NSViewRepresentable {
+struct MarkdownWebView: PlatformViewRepresentable {
     var payload: MarkdownPayload
     var onHeight: @MainActor (CGFloat) -> Void = { _ in }
     var onStartComment: @MainActor (ClosedRange<Int>) -> Void = { _ in }
@@ -273,11 +317,17 @@ struct MarkdownWebView: NSViewRepresentable {
         MarkdownWebController()
     }
 
-    func makeNSView(context: Context) -> MarkdownWKWebView {
-        context.coordinator.webView
-    }
+    #if os(macOS)
+    func makeNSView(context: Context) -> MarkdownWKWebView { context.coordinator.webView }
+    func updateNSView(_ webView: MarkdownWKWebView, context: Context) { update(context) }
+    static func dismantleNSView(_ webView: MarkdownWKWebView, coordinator: MarkdownWebController) { coordinator.tearDown() }
+    #else
+    func makeUIView(context: Context) -> MarkdownWKWebView { context.coordinator.webView }
+    func updateUIView(_ webView: MarkdownWKWebView, context: Context) { update(context) }
+    static func dismantleUIView(_ webView: MarkdownWKWebView, coordinator: MarkdownWebController) { coordinator.tearDown() }
+    #endif
 
-    func updateNSView(_ webView: MarkdownWKWebView, context: Context) {
+    private func update(_ context: Context) {
         let controller = context.coordinator
         controller.onHeight = onHeight
         controller.onStartComment = onStartComment
@@ -285,10 +335,6 @@ struct MarkdownWebView: NSViewRepresentable {
         let openURL = context.environment.openURL
         controller.openURL = { openURL($0) }
         controller.update(payload)
-    }
-
-    static func dismantleNSView(_ webView: MarkdownWKWebView, coordinator: MarkdownWebController) {
-        coordinator.tearDown()
     }
 }
 
@@ -319,6 +365,7 @@ struct SizedMarkdownWebView: View {
     }
 }
 
+#if os(macOS)
 /// A window that shows one image, scaled to fit. A click toggles actual size, and Escape closes it.
 @MainActor
 final class ImageLightbox: NSObject {
