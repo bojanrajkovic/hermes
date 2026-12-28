@@ -23,6 +23,8 @@ public enum SourceTreeLimits {
     public static let matches = 500
     /// The most characters kept from a matching line. Minified files have very long lines.
     public static let lineLength = 400
+    /// The names of the vendored and build directories that `grep(word:)` skips, at any depth.
+    public static let skippedDirectories = ["node_modules", "vendor", "Pods", ".build", "dist", "target"]
 }
 
 /// A readable snapshot of a repository's files: either a commit or a working
@@ -46,6 +48,14 @@ public protocol SourceTree: Sendable {
     /// - Returns: At most `SourceTreeLimits.matches` matches, in path order.
     ///   Empty when `word` is empty.
     func grep(word: String) async throws -> [GrepMatch]
+
+    /// Whether the tree has only some of the repository's files, so a search of it can miss a
+    /// definition or a use. False unless a type says otherwise.
+    var isPartial: Bool { get }
+}
+
+extension SourceTree {
+    public var isPartial: Bool { false }
 }
 
 #if os(macOS)
@@ -75,9 +85,8 @@ public struct CommitTree: SourceTree, Hashable {
 /// Arguments for a whole-word, fixed-string `git grep` with `-z` output.
 /// `--no-column` undoes `grep.column`, which would add a field to each record.
 func grepArguments(word: String, extra: [String]) -> [String] {
-    let skipped = ["node_modules", "vendor", "Pods", ".build", "dist", "target"]
-    return ["grep", "-n", "--no-column", "-w", "-I", "-F", "-z", "--no-color", "-e", word] + extra + ["--", "."]
-        + skipped.map { ":(exclude,glob)**/\($0)/**" }
+    ["grep", "-n", "--no-column", "-w", "-I", "-F", "-z", "--no-color", "-e", word] + extra + ["--", "."]
+        + SourceTreeLimits.skippedDirectories.map { ":(exclude,glob)**/\($0)/**" }
 }
 
 /// Parses `git grep -n -z` output: one `path NUL line NUL text` record per line.

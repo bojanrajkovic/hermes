@@ -43,12 +43,14 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml", from: "0.7.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", from: "0.23.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-css", exact: "0.25.0"),
+        // Reads the zip archive of a repository that the iOS app downloads.
+        .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.21"),
     ],
     targets: [
         // GitHub REST/GraphQL client, auth via `gh`, and the domain models.
         .target(name: "GitHubKit", swiftSettings: swift6),
-        // Local git clones used to read files at a PR's head commit.
-        .target(name: "RepoKit", swiftSettings: swift6),
+        // Local git clones used to read files at a PR's head commit. On iOS, a downloaded archive of the commit.
+        .target(name: "RepoKit", dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")], swiftSettings: swift6),
         // Unified diff parsing and review comment positions.
         .target(name: "DiffKit", swiftSettings: swift6),
         // The CSS, JavaScript, Python, and YAML grammar packages only compile their
@@ -111,7 +113,7 @@ let package = Package(
         // The iPhone and iPad app's shell. It wires the features together, as `Hermes` does on the Mac.
         .target(
             name: "MobileShell",
-            dependencies: ["AccountsUI", "ChecksUI", "DiffUI", "MarkdownUI", "HermesUI", "StateKit", "GitHubKit"],
+            dependencies: ["AccountsUI", "ChecksUI", "DiffUI", "MarkdownUI", "HermesUI", "StateKit", "GitHubKit", "RepoKit"],
             swiftSettings: swift6
         ),
 
@@ -125,7 +127,7 @@ let package = Package(
         ),
 
         .testTarget(name: "GitHubKitTests", dependencies: ["GitHubKit", "TestSupport"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "RepoKitTests", dependencies: ["RepoKit"]),
+        .testTarget(name: "RepoKitTests", dependencies: ["RepoKit", .product(name: "ZIPFoundation", package: "ZIPFoundation")]),
         .testTarget(name: "DiffKitTests", dependencies: ["DiffKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SyntaxKitTests", dependencies: ["SyntaxKit"]),
         .testTarget(name: "MarkdownUITests", dependencies: ["MarkdownUI"]),

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// A GitHub repository, identified by owner and name.
@@ -42,6 +41,7 @@ public struct RepoID: Hashable, Sendable, CustomStringConvertible {
     var key: String { description.lowercased() }
 }
 
+#if os(macOS)
 /// An error from running `git`.
 public enum GitError: Error, Sendable, Equatable, LocalizedError {
     /// No `git` binary exists at /usr/bin, /opt/homebrew/bin, or /usr/local/bin.

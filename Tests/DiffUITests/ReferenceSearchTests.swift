@@ -3,28 +3,6 @@ import RepoKit
 import Testing
 @testable import DiffUI
 
-/// Serves files from a dictionary. `grep` matches whole words the way `git grep -w` does.
-struct MemoryTree: SourceTree {
-    var files: [String: String]
-
-    func readFile(_ path: String) async throws -> String {
-        guard let source = files[path] else { throw CocoaError(.fileNoSuchFile) }
-        return source
-    }
-
-    func listFiles() async throws -> [String] { files.keys.sorted() }
-
-    func grep(word: String) async throws -> [GrepMatch] {
-        let pattern = try Regex("\\b\(NSRegularExpression.escapedPattern(for: word))\\b")
-        let matches = files.keys.sorted().flatMap { path in
-            files[path]!.components(separatedBy: "\n").enumerated().compactMap { index, text in
-                text.contains(pattern) ? GrepMatch(path: path, line: index + 1, text: text) : nil
-            }
-        }
-        return Array(matches.prefix(SourceTreeLimits.matches))
-    }
-}
-
 struct ReferenceSearchTests {
     @Test func codeFilesKeepOnlyLinesThatUseTheName() async throws {
         let tree = MemoryTree(files: [
