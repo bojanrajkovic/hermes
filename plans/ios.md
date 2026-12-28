@@ -494,12 +494,22 @@ graph LR
 ```
 
 - **Compact width.** The tab's navigation stack pushes the page above the
-  list that was tapped. Each list declares the push with `.pushing(_:in:)`.
+  list that was tapped.
 - **Regular width.** The tabs sit in a pane `Theme.listPaneWidth` wide, with
   the tab bar under the list, and the open item's page fills the rest of the
   screen.
   The open item's row is highlighted. The pane's rows leave out the line
   counts.
+
+`MainView` computes the path of each tab's navigation stack with
+`TabPage.path`, from the tab's open item, whether its files show, and the
+screen's width. SwiftUI sets the path only when the user pushes a page or goes
+back, and `TabPage.closed` then returns what to close. Don't push the item or
+its files with a `navigationDestination(isPresented:)` or
+`navigationDestination(item:)` binding. SwiftUI also clears such a binding when
+a change of width removes the page, which would close the item or the files.
+iOS can change the width of an app in the background, when it takes the
+pictures for the app switcher.
 
 A page opens another item through the `openURL` action, with the item's
 `hermes://` link from `ItemKey.appURL`. The stack page, an issue's linked pull
@@ -651,8 +661,8 @@ graph LR
     end
 ```
 
-- **Compact width.** `PullRequestPage` pushes `FilesChangedPage`. Going back
-  closes the files.
+- **Compact width.** The tab's stack pushes `FilesChangedPage` above the pull
+  request's page. Going back closes the files.
 - **Regular width.** The pull request's page moves into the list pane, and
   `FilesChangedPage` takes its place beside the pane. Going back in the list
   pane closes the files, and the pull request's page shows beside the pane

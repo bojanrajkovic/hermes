@@ -5,8 +5,8 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// A tab's access to its changed files. The tab's pages read it from the environment to open,
-/// show, and close the files.
+/// A tab's access to its changed files. The tab's pages read it from the environment to open
+/// and show the files.
 struct TabFiles {
     let user: UserModel
     let tab: AppTab
@@ -17,7 +17,6 @@ struct TabFiles {
     @MainActor var open: ChangedFiles? { user.openFiles[tab] }
 
     @MainActor func show(_ pullRequest: PullRequest) { user.showFiles(of: pullRequest, in: tab) }
-    @MainActor func close() { user.files[tab] = nil }
 }
 
 extension EnvironmentValues {
