@@ -23,6 +23,7 @@ graph TD
         MobileShell --> MarkdownUI
         MobileShell --> HermesUI
         MobileShell --> StateKit
+        MobileShell --> RepoKit
         AccountsUI --> HermesUI
         AccountsUI --> GitHubKit
         DiffUI --> DiffKit
@@ -51,7 +52,7 @@ macOS:
 |--------|----------------------|
 | `DiffKit`, `SyntaxKit`, `TreeSitterScanners`, `StateKit` | Everything. |
 | `GitHubKit` | Everything except the code that runs `gh`: reading the token, forwarding webhooks, and merging a whole stack. |
-| `RepoKit` | The `SourceTree` protocol and the types it uses. The rest runs `git`. |
+| `RepoKit` | The `SourceTree` protocol, `DirectoryTree` and `MemoryTree`, which search files without `git`, and `ArchiveCache`. The rest runs `git`. |
 | `HermesUI` | Everything except the code built on AppKit. |
 | `MarkdownUI` | `MarkdownView`, the web view that hosts the bundled page, and the page itself. The image viewer and the Markdown diff are Mac-only. |
 | `DiffUI` | The models, the row layout, and the code that draws a line. The file list and the diff view in [Files and diff](#files-and-diff) build only for iOS. The Mac's views are Mac-only, and so are the working-tree and local-branch sources. |
@@ -71,10 +72,13 @@ On iOS, shared code works differently in these places:
   web view doesn't.
 - **`DiffModel` reads only the diff from GitHub.** `RepoCache` is an empty
   type on iOS, because an iOS app can't run `git`. With an empty `RepoCache`,
-  the model can't read files at the head commit, so hidden context, rendered
-  Markdown, and definition lookups are unavailable on iOS. A diff that GitHub
-  rejects as too large fails to load, and the error says that Hermes on a Mac
-  can show it.
+  the model can't read files at the head commit, so hidden context and
+  rendered Markdown are unavailable on iOS. A diff that GitHub rejects as too
+  large fails to load, and the error says that Hermes on a Mac can show it.
+- **Go to Definition searches a downloaded archive.** The Mac searches a
+  clone with `git grep`. The iOS app downloads the head commit as a zip
+  archive and searches the unpacked files itself. See
+  [Code navigation](#code-navigation).
 
 ## Keeping Mac code out of the iOS build
 
@@ -182,7 +186,10 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=files` | Opens the changed files of the first pull request in the Inbox. |
 | `HERMES_SCREEN=diff` | Opens one file's diff in the first pull request in the Inbox. |
 | `HERMES_SCREEN=threads` | Opens the same diff, with the sheet that shows a line's review threads. |
-| `HERMES_FILE=<path>` | The file that the `diff` and `threads` screens open. The default is the file that has the invented review threads. |
+| `HERMES_SCREEN=definition` | Opens a file's diff with the definition sheet over it, showing the definition of an identifier. Invented files stand in for the repository's archive. |
+| `HERMES_SCREEN=references` | The same, with the sheet listing the lines that use the identifier. |
+| `HERMES_SCREEN=definition-partial` | The same, without the invented files, so the sheet shows a search of the diff's lines and the Search Whole Repository button. |
+| `HERMES_FILE=<path>` | The file that the `diff`, `threads`, and definition screens open. The default is the file that has the invented review threads. |
 
 The invented pull requests each have a description, comments, review threads,
 commits, and checks. They share one invented diff: Markdown, Swift, and
@@ -593,14 +600,14 @@ graph TD
   rows. After a change of width, the collection view lays the rows out again
   and keeps the same row at the top.
 
-The iOS diff doesn't reveal hidden lines, and it has no side-by-side layout,
-find bar, or go to definition.
+The iOS diff doesn't reveal hidden lines, and it has no side-by-side layout
+or find bar.
 
 ### Review threads
 
 A line with review threads shows the Mac's badge with the thread count. The
-code of that line wraps before the badge. A tap on the line shows its threads
-in a sheet, as `ThreadCard`s with every thread expanded. The sheet reads the
+code of that line wraps before the badge. A tap on the line, anywhere but on
+an identifier, shows its threads in a sheet, as `ThreadCard`s with every thread expanded. The sheet reads the
 threads from the store, so it shows a reply that arrives while it is open.
 The threads are read-only.
 
@@ -610,6 +617,113 @@ badge of the comment's line and the comment count of its file each have a red
 dot. Once the diff has loaded, `UserModel` saves the time of the visit in
 `UserDefaults`, in one dictionary for each signed-in user. On a first visit,
 no comment is new.
+
+## Code navigation
+
+A tap on an identifier in a diff opens a sheet that shows where the identifier
+is defined. The sheet's References button lists the lines that use the name.
+The searches are the Mac's: `DefinitionSearch` and `ReferenceSearch` search a
+`SourceTree`, and a `DefinitionModel` holds the sheet's pages. See
+[Go to definition](diff-viewer.md#go-to-definition).
+
+The Mac's `SourceTree` is a commit in a clone, searched with `git grep`. An
+iOS app can't run `git`, so the app searches one of two other trees:
+
+| Tree | What it holds | When a lookup searches it |
+|------|---------------|---------------------------|
+| `DirectoryTree` in `RepoKit` | The repository's files at the head commit, unpacked from an archive | The cache has the head commit's archive |
+| `MemoryTree` in `RepoKit` | The lines that the diff shows of each changed file's new version, at their own line numbers | The cache doesn't have the archive |
+
+`DirectoryTree.grep` finds the lines that `git grep -w -F -I` finds: whole
+words, in text files, outside the vendored directories that the Mac's search
+skips. A search of the `MemoryTree` can miss a definition, so the tree's
+`isPartial` is true. The sheet then says that the search covered only the
+diff's lines, and shows a Search Whole Repository button. The button downloads
+the archive on any network and runs the search again.
+
+### The archive
+
+`ChangedFiles` in `DiffUI` starts the download when a pull request's files
+open, beside the load of the diff, and again when the pull request gets a new
+head commit. `ArchiveDownloadDecision` in `GitHubKit` decides whether to
+download, from the network that `NWPathMonitor` reports and the setting:
+
+| Network | Setting off | Setting on |
+|---------|-------------|------------|
+| Offline | Wait | Wait |
+| Wi-Fi or Ethernet | Download | Download |
+| Cellular or a personal hotspot, which iOS reports as expensive | Wait | Download |
+| Low Data Mode, which iOS reports as constrained | Wait | Download |
+
+The setting is "Download Repositories on Cellular", and it is off until the
+user turns it on. It is in the account menu and on the signed-out screen, and
+`UserDefaults` stores it under `ArchiveSettings.allowsCellularKey`.
+`ChangedFiles` reads it when the network changes, when the head commit
+changes, and when a lookup finds no archive.
+
+```mermaid
+stateDiagram-v2
+    [*] --> waiting: the network doesn't allow a download
+    [*] --> downloading: the network allows a download
+    [*] --> ready: the cache has the commit
+    waiting --> downloading: the network changes, or Search Whole Repository
+    downloading --> ready: unpacked
+    downloading --> failed: the download or the unpacking fails
+    failed --> downloading: the network changes, or Search Whole Repository
+    ready --> downloading: a new head commit
+```
+
+`ArchiveStatus` is that state. The sheet's note about a partial search gives
+the reason from it.
+
+`GitHubClient.downloadArchive` requests `/repos/{owner}/{repo}/zipball/{commit}`
+and saves the response to a file. `ArchiveCache` in `RepoKit` unpacks the file
+with ZIPFoundation into the app's caches directory:
+
+```
+Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
+```
+
+- **One commit per repository.** Unpacking a commit deletes the repository's
+  other commits, so archives of old head commits don't accumulate. Two pull
+  requests of one repository replace each other's archive. The pull request
+  that lost its archive searches its diff's lines and offers the download
+  again.
+- **A whole commit or none.** The files unpack into `<commit>.partial`, which
+  is renamed when the last file is written. A directory named for a commit
+  always has every file.
+- **Entries stay inside the directory.** `archiveEntryDestination` drops the
+  archive's top directory from each entry's path. It rejects an absolute path
+  and a path with a `..` component, and then nothing unpacks. A symbolic link
+  is skipped.
+- **Other deletions.** The app deletes every archive when the signed-in user
+  changes, because another user may not have access to the same repositories.
+  iOS can delete the caches directory while the app isn't running.
+
+### The sheet
+
+`DefinitionSheet` in `DiffUI` is the sheet, and `FileDiffPage` in
+`MobileShell` presents it. It opens at half height, and the diff above it
+stays usable: a tap on another identifier looks that one up.
+
+- **The header** shows the name, and for a definition its kind and
+  `path:line`. A Back button returns to the sheet's previous page.
+- **A definition** shows the code from two lines above the defining line to
+  60 lines below it, with the defining line marked.
+- **Several definitions** show as a list to pick from.
+- **References** show the lines that use the name, grouped by file. A tap on
+  a line shows the code around it.
+- **Show in Diff** closes the sheet and scrolls the diff to the line, with the
+  name marked. It is enabled when the diff shows the line.
+
+The diff draws a box around the tapped identifier while the sheet is open, and
+scrolls a tapped line in the lower half of the screen up above the sheet.
+
+`LineRowCell` finds the tapped identifier with `CodeLayout`, which lays a
+line's code out with TextKit as the row draws it. The Mac's `NativeLineCell`
+uses the same type for the pointer. A tap within 5 points of an identifier
+counts as a tap on it. For VoiceOver, each line has a "Go to Definition of"
+action for each of its identifiers.
 
 ## Links
 
