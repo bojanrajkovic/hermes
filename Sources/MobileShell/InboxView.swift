@@ -67,13 +67,15 @@ private struct FilterChips: View {
                     .accessibilityLabel("\(filter.title), \(count)")
 
                     if filter == selection {
-                        chip.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
+                        chip.accessibilityAddTraits(.isSelected)
                     } else {
                         // A list header dims `.primary`, so the chip's label uses `Color(.label)`.
-                        chip.buttonStyle(.bordered).foregroundStyle(Color(.label))
+                        chip.tint(Color(.systemGray5)).foregroundStyle(Color(.label))
                     }
                 }
             }
+            // The `.bordered` style loses its fill while the header is pinned.
+            .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .padding(.horizontal)
             .padding(.vertical, Theme.rowGlyphSpacing)
