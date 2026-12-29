@@ -9,8 +9,9 @@ import SwiftUI
 ///
 /// Raw HTML in the Markdown is sanitized, and scripts in it never run.
 /// A link opens through SwiftUI's `openURL` action, which opens the default browser unless the
-/// app sets its own action. Only `http`, `https`, and `mailto` links open. Changing `markdown`
-/// re-renders in place and keeps the scroll position.
+/// app sets its own action. Only `http`, `https`, and `mailto` links open. On the Mac,
+/// clicking an image opens it in a window. On iOS, tapping an image opens it in a sheet.
+/// Changing `markdown` re-renders in place and keeps the scroll position.
 ///
 /// ```swift
 /// ScrollView {

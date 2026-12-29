@@ -182,6 +182,8 @@ extension Demo {
                 ```swift
                 if store.isShowing(.pullRequest(key)) { await store.reload(thread) }
                 ```
+
+                <img src="https://raw.githubusercontent.com/github/explore/main/topics/swift/swift.png" alt="The Swift logo" width="120">
                 """,
             comments: [
                 comment("c1", by: reviewer, hours: 3, "Does this also cover a thread that someone resolved on github.com?"),
