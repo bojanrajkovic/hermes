@@ -5,7 +5,7 @@ import Network
 import os
 import TestSupport
 import Testing
-@testable import Hermes
+@testable import StateKit
 
 /// Answers the relay's and GitHub's HTTP calls in place of the network. Each test gives a
 /// host its own answers, so tests that run at once do not share any.

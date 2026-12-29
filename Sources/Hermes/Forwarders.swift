@@ -1,6 +1,7 @@
 import Foundation
 import GitHubKit
 import os
+import StateKit
 
 /// The webhook forwarders Hermes runs, one per repository, so a change shows in seconds
 /// instead of at the next refresh. A forwarder only says that something changed: Hermes then
@@ -13,18 +14,6 @@ final class Forwarders {
 
     /// Each forwarder is a process and a webhook on its repository.
     static let limit = 20
-    /// A forwarder that ran this long was working, so its end is not counted with earlier ones.
-    static let settledAfter: TimeInterval = 300
-
-    /// How long to wait before starting a repository's forwarder again, after it has ended
-    /// `failures` times in a row: 30 seconds, doubling to 30 minutes at most.
-    ///
-    /// GitHub refuses a forwarder within seconds when the viewer is not an admin of the
-    /// repository or it already has one, so most repositories that fail settle at the longest
-    /// wait. One whose forwarder another Mac holds gets its turn when that Mac lets go.
-    static func retryDelay(afterFailures failures: Int) -> TimeInterval {
-        min(30 * pow(2, Double(max(failures, 1) - 1)), 1800)
-    }
 
     /// What to forward, most important first: the organizations of watched repositories, then
     /// the watched repositories the viewer owns, up to `limit` of those. No repeats, and none
@@ -104,8 +93,8 @@ final class Forwarders {
         startedAt[target] = nil
 
         let ran = Date.now.timeIntervalSince(started)
-        let count = ran >= Self.settledAfter ? 1 : (failures[target]?.count ?? 0) + 1
-        let delay = Self.retryDelay(afterFailures: count)
+        let count = ran >= Retry.settledAfter ? 1 : (failures[target]?.count ?? 0) + 1
+        let delay = Retry.delay(afterFailures: count)
         failures[target] = (count, Date.now.addingTimeInterval(delay))
         Self.log.error("""
             forwarder for \(target.description, privacy: .public) ended after \(Int(ran)) s, \

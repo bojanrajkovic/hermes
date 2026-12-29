@@ -2,7 +2,7 @@ import Foundation
 import GitHubKit
 import TestSupport
 import Testing
-@testable import Hermes
+@testable import StateKit
 
 @MainActor
 struct RelaysTests {
@@ -21,6 +21,10 @@ struct RelaysTests {
         #expect(next(.failed("dropped"), failures: 2) == .wait(delay: 120, failures: 3))
         // Five minutes connected was a working connection, so the count starts over.
         #expect(next(.failed("dropped"), failures: 6, ran: 300) == .wait(delay: 30, failures: 1))
+    }
+
+    @Test func theRetryDelayDoublesFromHalfAMinuteToHalfAnHour() {
+        #expect([1, 2, 3, 7, 30].map(Retry.delay) == [30, 60, 120, 1800, 1800])
     }
 
     @Test func aRecheckWithinSecondsWaitsLikeAFailure() {

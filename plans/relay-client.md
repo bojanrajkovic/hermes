@@ -12,7 +12,7 @@ tenant ID of 32 lowercase hex characters (`RelayTenant`). The hosted relay is
 
 ## Tenants on this Mac
 
-`Relays` (in the `Hermes` target, `AppStore.relays`) holds a list of
+`Relays` (in `StateKit`, `AppStore.relays` on the Mac) holds a list of
 `RelayMembership` values and saves it with the other settings. A membership is
 a tenant, plus the account and App slug when this user set the tenant up. A
 user can have several: one for their own account and one for each
@@ -400,8 +400,8 @@ and the member signs in again.
 
 ## Events
 
-Each event goes through `AppStore.reload`, the same path as a forwarder's
-delivery ([webhooks.md](webhooks.md)): Hermes finds the pull request the event
+Each event goes to `WebhookUpdates` in `StateKit`, as a forwarder's delivery
+does ([webhooks.md](webhooks.md)): Hermes finds the pull request the event
 names, or the one whose head commit a status or a check is on, applies the
 fields the payload carries, and loads the pull request when the event changed
 more than that.

@@ -1,6 +1,7 @@
 import AppKit
 import GitHubKit
 import HermesUI
+import StateKit
 import SwiftUI
 
 /// The relay tenants this Mac uses, and the way to set up another. In Settings and in first-run setup.
@@ -38,14 +39,7 @@ private struct RelayRow: View {
 
     private var state: RelayState? { store.relays.states[membership.id] }
 
-    /// The account that set the tenant up or publishes it. For a tenant with neither, the
-    /// owners of the repositories the relay says it covers.
-    private var title: String {
-        if let app = membership.app { return app.account }
-        if let published = store.relays.published.first(where: { $0.tenant == membership.tenant }) { return published.account }
-        guard case .connected(let repositories) = state, !repositories.isEmpty else { return "Joined by link" }
-        return Set(repositories.map(\.owner)).sorted().joined(separator: ", ")
-    }
+    private var title: String { store.relays.title(of: membership) }
 
     private var status: String {
         switch state {

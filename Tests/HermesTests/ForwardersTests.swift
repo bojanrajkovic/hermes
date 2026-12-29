@@ -43,8 +43,4 @@ struct ForwardersTests {
         #expect(targets(covered: [theirs]) == [.organization("acme"), .repository(airway), .repository(repairScripts)])
         #expect(targets(covered: [theirs, web]) == [.repository(airway), .repository(repairScripts)])
     }
-
-    @Test func theRetryDelayDoublesFromHalfAMinuteToHalfAnHour() {
-        #expect([1, 2, 3, 7, 30].map(Forwarders.retryDelay) == [30, 60, 120, 1800, 1800])
-    }
 }

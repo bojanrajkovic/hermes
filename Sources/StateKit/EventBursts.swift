@@ -1,6 +1,5 @@
 import Foundation
 import GitHubKit
-import StateKit
 
 /// What one webhook event makes Hermes load. Events share a load when they name the same one.
 enum EventLoad: Hashable {

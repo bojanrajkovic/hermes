@@ -50,7 +50,7 @@ those, so they share loads the way a burst about one pull request does.
 The timer refresh never stops, so a forwarder that ends costs nothing but the
 delay.
 
-`AppStore.reload` does this for a relay's events too. A burst of deliveries
+`WebhookUpdates` does this for a relay's events too. A burst of deliveries
 about one pull request loads it on the first and once more after, not once
 per delivery. [relay-client.md](relay-client.md) has the rule.
 
@@ -83,7 +83,7 @@ that is older than the last one its row took. A dropped payload whose event
 needs a load still loads the pull request.
 
 The description, the requested reviewers, the conversation, the reviews, and
-the review threads live in the store's `details`. `AppStore.reload` applies a
+the review threads live in the store's `details`. `WebhookUpdates` applies a
 change there with `GitHubStore.applyToDetail` or `GitHubStore.applyToThreads`,
 and loads the detail when that returns false. Screens show the change because
 they read the store. A change that can't be applied loads only while a screen
