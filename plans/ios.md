@@ -418,9 +418,37 @@ After sign-in, `RootView` shows `MainView`, which has these tabs:
 
 | Tab | What it shows |
 |-----|---------------|
-| Inbox | The owner's open pull requests under one Inbox filter. The user picks the filter from a row of chips, and each chip shows its filter's count. Needs You, the attention list, is selected at launch. |
+| Inbox | The owner's open pull requests under one Inbox filter, grouped by repository. Needs You, the attention list, is selected at launch. See [The Inbox](#the-inbox). |
 | Repositories | The owner's repositories that have an open pull request or an open issue. A tap on a repository shows its pull requests and its issues. See [Issues](#issues). |
 | Search | The owner's loaded pull requests and issues, found by title or by a reference such as `repo#123`. See [Search](#search). |
+
+### The Inbox
+
+The large title is the current filter's title. A tap on it opens a menu of the
+six filters, each with its count. `InboxView` hides the navigation bar's
+title and draws its own bar above the list. That bar contains the large title, the
+menu, and the owner's login, and it stays in place while the list scrolls.
+
+`InboxView` draws its own bar because the navigation bar can't show a large title that
+has a menu and stays in place. iOS shows a `toolbarTitleMenu` only on an inline
+title. A menu in the toolbar's `largeTitle` placement scrolls away with the list, and
+VoiceOver can't reach it.
+
+A folded iPhone Duo also hides an inline title as the list scrolls. The phone puts the
+toolbar buttons at the side of the screen, so the navigation bar contains only the
+title. A screen with an inline title can keep it in place with
+`toolbarMinimizationBehavior(.never, for: .navigationBar)`, as `FilesDiffView` does.
+
+Each repository has a header with its name, a lock if it's private, and the
+number of its pull requests under the filter. If a pull request under Needs
+You is in a stack, the list shows the whole stack, but the header's count
+includes only the pull requests that have a reason. The headers' counts therefore add up to the count in the menu. The header stays at the top of the list while the
+repository's rows scroll under it.
+
+A tap on a header collapses or expands the repository.
+`UserModel.collapsedRepositories` stores the collapsed repositories for
+every filter. The set is only in memory, so every repository is expanded at
+launch.
 
 ### Owners
 
@@ -456,8 +484,10 @@ when the user signs out or the app shows another user.
 
 The lists come from the code that builds the Mac's lists:
 
-- `InboxFilter.list` in `StateKit` returns a filter's rows, grouped into
-  stacks, with each row's attention reason.
+- `InboxFilter.list` in `StateKit` returns a filter's pull requests grouped by
+  repository, with each stack as one group, and the attention reason for each
+  pull request. Under Needs You, the repository with the most urgent pull
+  request comes first. The other filters keep the account's repository order.
 - `repositorySections` in `StateKit` returns the repositories and each one's
   pull requests.
 - `PullRequestRow`, `StackRow`, `RepositoryRow`, and `IssueRow` in `HermesUI`
@@ -471,8 +501,9 @@ The iOS lists differ from the Mac's:
   has no setting that shows every bot pull request in every list.
 - A stack always shows its pull requests.
 
-The Inbox's All chip can show a smaller number than GitHub's search for the
-owner's open pull requests (`is:pr is:open user:<owner>`). The chip doesn't count:
+The Inbox menu's count for All can be smaller than the number of results from
+GitHub's search for the owner's open pull requests
+(`is:pr is:open user:<owner>`). The menu's count leaves out:
 
 - a pull request in an archived repository
 - a pull request in an [ignored repository](#ignored-repositories)

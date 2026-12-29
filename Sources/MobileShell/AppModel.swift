@@ -98,6 +98,9 @@ final class UserModel {
             openFilesChanged()
         }
     }
+    /// The repositories that the user collapsed in the Inbox. A repository collapsed under one
+    /// filter is collapsed under all of them until the app quits.
+    var collapsedRepositories: Set<RepositoryRef> = []
     /// The pull request whose stack page should open next. A stack link sets this. The pull
     /// request's page pushes the stack page, then clears this.
     var linkedStack: ItemKey?
@@ -303,7 +306,8 @@ final class UserModel {
     private func watched(in owner: String) -> [ItemKey] {
         guard owner == self.owner else { return [] }
         let rows = InboxFilter.needsAttention.list(
-            pullRequests, viewer: login, attention: github.attention(of: owner), now: .now, showingAllBots: false
+            pullRequests, repositories: repositories, viewer: login, attention: github.attention(of: owner), now: .now,
+            showingAllBots: false
         )
         return Array(open.values) + rows.pullRequests.map(\.key)
     }

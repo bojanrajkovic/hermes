@@ -21,7 +21,7 @@ and every `*UI` target except `MarkdownUI` depend on it.
 
 | Token | Style | Used for |
 |-------|-------|----------|
-| `pageTitle` | `.largeTitle` bold | The setup sheet's welcome title. |
+| `pageTitle` | `.largeTitle` bold | The setup sheet's welcome title and the iOS Inbox title. |
 | `signInCode` | `.largeTitle` monospaced semibold | The code that the iOS sign-in sheet shows. |
 | `detailTitle` | `.title2` semibold | The title of a pull request or issue pane. |
 | `sectionHeading` | `.title2` semibold | The heading of a check's detail. |

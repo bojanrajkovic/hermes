@@ -18,7 +18,7 @@ public enum InboxFilter: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The title on a filter chip, which has less room than a sidebar row.
+    /// The filter's title in the iOS navigation bar. The bar has less room than a sidebar row.
     public var shortTitle: String {
         switch self {
         case .needsAttention: "Needs You"
@@ -76,21 +76,40 @@ public enum InboxFilter: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Returns the pull requests under this filter as the rows of a list.
+    /// Returns the pull requests under this filter, grouped by repository.
     ///
-    /// `needsAttention` ranks the pull requests by reason. It places a stack at the rank of its
-    /// most urgent member and includes every member in `pullRequests`, so a member can be listed
-    /// without a reason. Every other filter keeps the order of `pullRequests` and includes only
-    /// the stack members that match.
+    /// `needsAttention` ranks the pull requests by reason, and the repository with the
+    /// highest-ranked pull request comes first. The filter places a stack at the rank of its
+    /// highest-ranked member and includes every member in `pullRequests`, so a member can be listed
+    /// without a reason. Every other filter keeps the order of `repositories` and of `pullRequests`,
+    /// and includes only the stack members that match.
     ///
-    /// - Parameter pullRequests: The account's open pull requests.
+    /// - Parameters:
+    ///   - pullRequests: The account's open pull requests.
+    ///   - repositories: The account's repositories.
     public func list(
-        _ pullRequests: [PullRequest], viewer: String, attention: AttentionSignals, now: Date, showingAllBots: Bool
+        _ pullRequests: [PullRequest], repositories: [Repository], viewer: String, attention: AttentionSignals, now: Date,
+        showingAllBots: Bool
     ) -> InboxList {
+        // `repositorySections` needs every pull request, because it counts the bot pull requests that it hides.
+        if self == .all {
+            return InboxList(
+                sections: repositorySections(
+                    repositories: repositories, pullRequests: pullRequests, showingAllBots: showingAllBots, includingEmpty: false
+                ),
+                reasons: [:]
+            )
+        }
+
         let matching = pullRequests.filter {
             matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: showingAllBots)
         }
-        guard self == .needsAttention else { return InboxList(groups: PullRequest.grouped(matching), reasons: [:]) }
+        // `matches` has already left out the hidden bot pull requests, so `showingAllBots: true` keeps every
+        // pull request in `listed`.
+        func sections(_ listed: [PullRequest]) -> [RepositorySection] {
+            repositorySections(repositories: repositories, pullRequests: listed, showingAllBots: true, includingEmpty: false)
+        }
+        guard self == .needsAttention else { return InboxList(sections: sections(matching), reasons: [:]) }
 
         let ranked = attentionList(matching, viewer: viewer, signals: attention, now: now)
         let stacks = Dictionary(grouping: pullRequests) { $0.stack?.stackID }
@@ -98,28 +117,29 @@ public enum InboxFilter: String, CaseIterable, Identifiable, Sendable {
         let withStacks = ranked
             .flatMap { [$0.pullRequest] + ($0.pullRequest.stack.flatMap { stacks[$0.stackID] } ?? []) }
             .filter { listed.insert($0.id).inserted }
+        let firstRow = Dictionary(withStacks.enumerated().map { ($1.repository, $0) }, uniquingKeysWith: min)
         return InboxList(
-            groups: PullRequest.grouped(withStacks),
+            sections: sections(withStacks).sorted { firstRow[$0.ref]! < firstRow[$1.ref]! },
             reasons: Dictionary(ranked.map { ($0.pullRequest.id, $0.reason) }, uniquingKeysWith: { first, _ in first })
         )
     }
 }
 
-/// The rows of a list of pull requests under one `InboxFilter`.
+/// The pull requests under one `InboxFilter`, grouped by repository.
 public struct InboxList: Sendable {
-    /// The pull requests in list order, with each stack as one group.
-    public let groups: [PullRequestGroup]
+    /// The repositories in list order. Under `all`, a repository has a section even when all
+    /// its pull requests are hidden bot pull requests, so the list can show a button that reveals them.
+    public let sections: [RepositorySection]
     /// The reason each pull request needs the viewer's attention, by node ID. It's empty for
     /// every filter except `needsAttention`.
     public let reasons: [String: AttentionReason]
 
-    /// The pull requests of every group, top row first.
-    public var pullRequests: [PullRequest] {
-        groups.flatMap { group in
-            switch group {
-            case .single(let pullRequest): [pullRequest]
-            case .stack(let stack): stack.pullRequests
-            }
-        }
+    /// The pull requests of every section, top row first.
+    public var pullRequests: [PullRequest] { sections.flatMap(\.pullRequests) }
+
+    /// Returns how many of the section's pull requests match the filter. The count leaves out the
+    /// stack members that `needsAttention` lists without a reason.
+    public func matchCount(in section: RepositorySection) -> Int {
+        reasons.isEmpty ? section.shownPullRequestCount : section.pullRequests.count { reasons[$0.id] != nil }
     }
 }
