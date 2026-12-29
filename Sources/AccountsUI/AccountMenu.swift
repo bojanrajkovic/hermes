@@ -5,12 +5,14 @@ import SwiftUI
 
 /// The current user's avatar as a toolbar button. Its menu has a picker for the owner whose
 /// lists the app shows: the user, or one of the user's organizations. The menu also lists the
-/// signed-in users, switches between them, adds a user, and signs the current user out. It has
-/// the app's one setting: whether Go to Definition downloads a repository over cellular data.
+/// signed-in users, switches between them, adds a user, and signs the current user out. Other
+/// items open the list of ignored repositories and set whether Go to Definition downloads a
+/// repository over cellular data.
 public struct AccountMenu: View {
     private let model: AccountsModel
     private let owners: [Account]
     @Binding private var owner: String
+    private let showIgnoredRepositories: () -> Void
     @AppStorage(ArchiveSettings.allowsCellularKey) private var allowsCellular = false
     /// The avatar's width and height in the toolbar.
     private static let avatarSize: CGFloat = 28
@@ -19,10 +21,14 @@ public struct AccountMenu: View {
     ///   - owners: The owners the current user can pick. The menu leaves the picker out when
     ///     there are fewer than two.
     ///   - owner: The login of the selected owner.
-    public init(model: AccountsModel, owners: [Account], owner: Binding<String>) {
+    ///   - showIgnoredRepositories: Opens the list of ignored repositories.
+    public init(
+        model: AccountsModel, owners: [Account], owner: Binding<String>, showIgnoredRepositories: @escaping () -> Void
+    ) {
         self.model = model
         self.owners = owners
         _owner = owner
+        self.showIgnoredRepositories = showIgnoredRepositories
     }
 
     public var body: some View {
@@ -50,6 +56,8 @@ public struct AccountMenu: View {
             Section("Go to Definition") {
                 Toggle("Download Repositories on Cellular", systemImage: "antenna.radiowaves.left.and.right", isOn: $allowsCellular)
             }
+
+            Button("Ignored Repositories…", systemImage: "eye.slash", action: showIgnoredRepositories)
 
             Button("Add Account…", systemImage: "person.badge.plus") { model.startSignIn() }
 

@@ -121,3 +121,20 @@ import Testing
         #expect(results("https://github.com/bojan/airway/pull/95").isEmpty)
     }
 }
+
+@MainActor
+@Suite struct IgnoringSearchTests {
+    @Test func aSearchLeavesOutIgnoredRepositories() {
+        let store = GitHubStore(client: GitHubClient(token: { "" }))
+        store.fill(
+            account: "bojan", pullRequests: [pullRequest(95, title: "Notes"), pullRequest(7, in: repairScripts, title: "Notes")],
+            repositories: [repository(airway), repository(repairScripts)], mentions: []
+        )
+        let ignoredKey = ItemKey(repository: airway, number: 95)
+        func keys(_ input: String) -> [ItemKey] { store.search(SearchQuery(input), in: "bojan", ignoring: [airway]).map(\.key) }
+
+        #expect(keys("notes") == [ItemKey(repository: repairScripts, number: 7)])
+        #expect(keys("airway#95").isEmpty)
+        #expect(keys("bojan/airway#95") == [ignoredKey])
+    }
+}

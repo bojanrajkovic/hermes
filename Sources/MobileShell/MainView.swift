@@ -29,6 +29,8 @@ struct MainView: View {
     @State private var repositoryPath: [RepositoryRef] = []
     /// Why a link couldn't open.
     @State private var linkError: String?
+    /// Whether the sheet that manages the ignored repositories is on screen.
+    @State private var isIgnoreListShown = false
     /// Whether the window is taller than it is wide.
     @State private var isPortrait = false
     /// The `userHidIt` value for `ListPane.isHidden`. Selecting a tab sets it to false.
@@ -132,6 +134,9 @@ struct MainView: View {
         // A change of owner rebuilds the tabs. The Repositories tab's path is stored outside the
         // tabs, so `onChange` empties it.
         .onChange(of: user.owner) { repositoryPath = [] }
+        .sheet(isPresented: $isIgnoreListShown) {
+            IgnoredRepositoriesView(ignoreList: user.ignoreList, known: store.knownRepositories)
+        }
         .alert("Couldn't Open the Link", isPresented: Binding { linkError != nil } set: { if !$0 { linkError = nil } }) {
             Button("OK") {}
         } message: {
@@ -192,20 +197,22 @@ struct MainView: View {
         TabView(selection: $tab) {
             Tab("Inbox", systemImage: "tray", value: .inbox) {
                 stack(.inbox) {
-                    InboxView(store: store, owner: user.owner, viewer: user.login, open: $user.open[.inbox])
+                    InboxView(user: user, open: $user.open[.inbox])
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) {
-                                AccountMenu(model: accounts, owners: user.owners, owner: $user.owner)
+                                AccountMenu(model: accounts, owners: user.owners, owner: $user.owner) {
+                                    isIgnoreListShown = true
+                                }
                             }
                         }
                 }
             }
             Tab("Repositories", systemImage: "book.closed", value: .repositories) {
-                stack(.repositories) { RepositoriesView(store: store, login: user.owner) }
+                stack(.repositories) { RepositoriesView(user: user) }
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
                 stack(.search) {
-                    SearchView(store: store, owner: user.owner, open: $user.open[.search])
+                    SearchView(user: user, open: $user.open[.search])
                 }
             }
         }

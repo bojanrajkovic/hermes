@@ -7,17 +7,16 @@ import SwiftUI
 /// The Inbox tab. It shows a chip for each cross-repository filter and lists the pull requests
 /// under the selected filter. The `needsAttention` filter is selected at launch.
 struct InboxView: View {
-    let store: GitHubStore
-    /// The owner whose pull requests the tab lists.
-    let owner: String
-    /// The signed-in user. The filters use this login to find the user's own pull requests and
-    /// those that need the user's attention.
-    let viewer: String
+    let user: UserModel
     @Binding var open: ItemKey?
     @State private var filter = InboxFilter.needsAttention
 
     var body: some View {
-        let pullRequests = store.openPullRequests(of: owner)
+        let store = user.github
+        let owner = user.owner
+        // The filters use this login to find the user's own pull requests and those that need the user's attention.
+        let viewer = user.login
+        let pullRequests = user.pullRequests
         let attention = store.attention(of: owner)
         let now = Date.now
         let list = filter.list(pullRequests, viewer: viewer, attention: attention, now: now, showingAllBots: false)
