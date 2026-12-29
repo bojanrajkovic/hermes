@@ -19,7 +19,8 @@ struct InboxView: View {
         let pullRequests = user.pullRequests
         let attention = store.attention(of: owner)
         let now = Date.now
-        let list = filter.list(pullRequests, viewer: viewer, attention: attention, now: now, showingAllBots: false)
+        // The All filter lists every bot pull request.
+        let list = filter.list(pullRequests, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
 
         List {
             // The chips are the list's pinned section header. If they were in a bar above the
@@ -31,7 +32,7 @@ struct InboxView: View {
             } header: {
                 FilterChips(selection: $filter) { filter in
                     pullRequests.count {
-                        filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: false)
+                        filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
                     }
                 }
             }
