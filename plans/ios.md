@@ -475,6 +475,7 @@ The Inbox's All chip can show a smaller number than GitHub's search for the
 owner's open pull requests (`is:pr is:open user:<owner>`). The chip doesn't count:
 
 - a pull request in an archived repository
+- a pull request in an [ignored repository](#ignored-repositories)
 - a pull request in a repository that the user can't push to, unless the pull
   request involves the user
 
