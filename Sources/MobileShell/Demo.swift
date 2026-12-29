@@ -75,8 +75,8 @@ extension Demo {
         func pullRequest(
             _ number: Int, _ title: String, in name: String = "hermes", by author: String, hoursAgo: Double,
             lines: (added: Int, deleted: Int), checks: ChecksRollup = .passed, draft: Bool = false,
-            review: ReviewDecision? = nil, stack: StackEntry? = nil, requested: [Reviewer] = [], reviewed: String? = nil,
-            state: LinkedPullRequest.State = .open
+            review: ReviewDecision? = nil, mergeable: MergeableState = .mergeable, stack: StackEntry? = nil,
+            requested: [Reviewer] = [], reviewed: String? = nil, state: LinkedPullRequest.State = .open
         ) -> PullRequest {
             let repository = RepositoryRef(owner: viewer, name: name)
             let updated = now.addingTimeInterval(-hoursAgo * 3600)
@@ -86,7 +86,7 @@ extension Demo {
                 author: user(author, bot: author == "renovate"), isDraft: draft,
                 createdAt: updated.addingTimeInterval(-2 * 86400), updatedAt: updated, headRefName: "branch-\(number)",
                 baseRefName: "main", headOID: "head-\(number)", reviewDecision: review, additions: lines.added,
-                deletions: lines.deleted, changedFileCount: 10, mergeable: .mergeable, labels: [], checkState: checks,
+                deletions: lines.deleted, changedFileCount: 10, mergeable: mergeable, labels: [], checkState: checks,
                 stack: stack, closingIssues: [], requestedReviewers: requested, viewerReviewedCommit: reviewed,
                 state: state
             )
@@ -104,7 +104,10 @@ extension Demo {
                 229, "Keep the stack switcher's place after a rebase", by: viewer, hoursAgo: 1, lines: (61, 17),
                 review: .changesRequested
             ),
-            pullRequest(233, "Show optional check failures as warnings", by: viewer, hoursAgo: 3, lines: (90, 12), checks: .failed),
+            pullRequest(
+                233, "Show optional check failures as warnings", by: viewer, hoursAgo: 3, lines: (90, 12), checks: .failed,
+                review: .reviewRequired, mergeable: .conflicting
+            ),
             pullRequest(239, "Update dependency pnpm to v12.31.0", by: "renovate", hoursAgo: 4, lines: (2, 2)),
             pullRequest(
                 225, "Relay: close sockets when access changes", by: "octocat", hoursAgo: 5, lines: (148, 40),
@@ -138,7 +141,8 @@ extension Demo {
             // The viewer administers the invented repositories, so GitHub lets the viewer merge past a missing review.
             let isBlocked = [.reviewRequired, .changesRequested].contains(pullRequest.reviewDecision)
             let readiness = MergeReadiness(
-                state: isBlocked ? .blocked : .clean, allowedMethods: [.merge, .squash, .rebase], defaultMethod: .squash,
+                state: pullRequest.mergeable == .conflicting ? .dirty : isBlocked ? .blocked : .clean,
+                allowedMethods: [.merge, .squash, .rebase], defaultMethod: .squash,
                 viewerCanPush: true, isDraft: pullRequest.isDraft, viewerCanBypass: true, autoMergeAllowed: true,
                 viewerCanEnableAutoMerge: true
             )

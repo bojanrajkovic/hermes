@@ -4,9 +4,9 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The Inbox tab. It lists the pull requests under one cross-repository filter, grouped by
-/// repository. The large title is the filter's short title, and a tap on it opens a menu of the
-/// filters. The `needsAttention` filter is selected at launch.
+/// The Inbox tab. It lists the pull requests under one cross-repository filter, with one card for
+/// each repository. The large title is the filter's short title, and a tap on it opens a menu of
+/// the filters. The `needsAttention` filter is selected at launch.
 struct InboxView: View {
     @Bindable var user: UserModel
     @Binding var open: ItemKey?
@@ -40,7 +40,7 @@ struct InboxView: View {
                 }
             }
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
         .overlay {
             LoadState(store: store, login: owner, isEmpty: list.sections.isEmpty) {
                 ContentUnavailableView(
@@ -74,7 +74,7 @@ struct InboxView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.detailInset)
-            .background(Color(.systemBackground))
+            .background(Color(.systemGroupedBackground))
         }
         // The Back button's menu shows the navigation title, so the view sets one and hides it in the navigation bar.
         .navigationTitle(filter.shortTitle)
@@ -90,6 +90,7 @@ private struct RepositoryHeader: View {
     let count: Int
     @Binding var collapsed: Set<RepositoryRef>
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let isCollapsed = collapsed.contains(section.ref)
@@ -99,7 +100,12 @@ private struct RepositoryHeader: View {
             }
         } label: {
             HStack(spacing: Theme.rowMetaSpacing) {
-                Text(section.ref.name).font(Theme.Fonts.paneHeading).foregroundStyle(Color(.label))
+                Text(section.ref.name)
+                    .font(Theme.Fonts.paneHeading)
+                    .foregroundStyle(Color(.label))
+                    // At the largest text sizes, a word can be wider than the list pane. The name shrinks instead of breaking.
+                    .lineLimit(typeSize.isAccessibilitySize ? 1 : nil)
+                    .minimumScaleFactor(0.5)
                 if section.isPrivate { Image(systemName: "lock").imageScale(.small) }
                 Text(count, format: .number).monospacedDigit()
                 Spacer(minLength: 4)
@@ -114,8 +120,6 @@ private struct RepositoryHeader: View {
         }
         .buttonStyle(.plain)
         .textCase(nil)
-        // Rows scroll under the pinned header, so it needs an opaque background that also covers the list's side margins.
-        .background { Color(.systemBackground).padding(.horizontal, -Theme.detailInset) }
         .listRowInsets(.vertical, 0)
         .accessibilityLabel(
             "\(section.ref.name)\(section.isPrivate ? ", private" : ""), \(count == 1 ? "1 pull request" : "\(count) pull requests")"

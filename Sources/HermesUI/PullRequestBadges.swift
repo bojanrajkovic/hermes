@@ -1,11 +1,10 @@
 import GitHubKit
 import SwiftUI
 
-/// The badges under a pull request's title: its state, its branches, its review decision,
+/// The badges under a pull request's title on the Mac: its state, its branches, its review decision,
 /// whether it conflicts with its base, and its auto-merge method.
 ///
-/// `body` returns the badges as sibling views, and the parent view lays them out. The Mac's
-/// header puts them in an `HStack`, and the iOS page wraps them with ``FlowLayout``.
+/// `body` returns the badges as sibling views, and the parent view lays them out.
 public struct PullRequestBadges: View {
     private let pullRequest: PullRequest
 

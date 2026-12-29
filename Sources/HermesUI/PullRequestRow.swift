@@ -2,12 +2,10 @@ import GitHubKit
 import StateKit
 import SwiftUI
 
-/// A pull request in a list: CI state, title and age on the first line;
-/// author, number, state and size on the second.
-///
-/// A phone's list is narrower than the Mac's, so on iOS the title wraps to two lines and the
-/// row leaves out the author's login. The iOS row also colors the reason's badge with
-/// `AttentionReason.tint`.
+/// A pull request in a list. On the Mac, the first line has the CI state, title, and age, and the
+/// second has the author, number, state, and size.
+/// On iOS, `ItemRow` lays out the row. The iOS row leaves out the author's login and colors the
+/// reason's badge with `AttentionReason.tint`.
 public struct PullRequestRow: View {
     private let pullRequest: PullRequest
     private let closedState: LinkedPullRequest.State?
@@ -16,9 +14,7 @@ public struct PullRequestRow: View {
     private let showsLineCounts: Bool
 
     #if os(iOS)
-    private static let titleLineLimit = 2
-    #else
-    private static let titleLineLimit = 1
+    @ScaledMetric(relativeTo: .caption) private var avatarSize = Theme.rowAvatarSize
     #endif
 
     /// - Parameters:
@@ -38,6 +34,29 @@ public struct PullRequestRow: View {
     }
 
     public var body: some View {
+        row
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityLabel)
+    }
+
+    #if os(iOS)
+    private var row: some View {
+        ItemRow(title: pullRequest.title, updatedAt: pullRequest.updatedAt) {
+            glyph
+        } details: {
+            HStack(spacing: Theme.rowMetaSpacing) {
+                AvatarView(url: pullRequest.author?.avatarURL, size: avatarSize)
+                Text(verbatim: reference).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            }
+            if showsLineCounts { DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions) }
+            if let reason { Badge(reason.label, tint: reason.tint) }
+            if pullRequest.isDraft { Badge("Draft", systemImage: "pencil.line") }
+            if let decision = pullRequest.reviewDecision { ReviewDecisionGlyph(decision: decision) }
+            if pullRequest.mergeable == .conflicting { ConflictGlyph() }
+        }
+    }
+    #else
+    private var row: some View {
         HStack(alignment: .top, spacing: Theme.rowGlyphSpacing) {
             glyph
                 .frame(width: Theme.avatarSize)
@@ -46,21 +65,50 @@ public struct PullRequestRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.rowMetaSpacing) {
                     Text(pullRequest.title)
                         .font(Theme.Fonts.rowTitle)
-                        .lineLimit(Self.titleLineLimit)
+                        .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
                     RelativeTime(pullRequest.updatedAt)
                         .font(Theme.Fonts.rowMeta)
                         .foregroundStyle(.secondary)
                 }
-                metaLine
-                    .font(Theme.Fonts.rowMeta)
-                    .foregroundStyle(.secondary)
+                // A narrow sidebar drops the author's name before it cuts anything else.
+                ViewThatFits(in: .horizontal) {
+                    meta(showingLogin: true)
+                    meta(showingLogin: false)
+                }
+                .font(Theme.Fonts.rowMeta)
+                .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, Theme.rowVerticalPadding)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private func meta(showingLogin: Bool) -> some View {
+        HStack(spacing: Theme.rowMetaSpacing) {
+            AvatarView(url: pullRequest.author?.avatarURL, size: Theme.rowAvatarSize)
+                .help(pullRequest.author?.login ?? "Deleted account")
+            Text(verbatim: reference)
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+            if showingLogin {
+                Text(pullRequest.author?.login ?? "ghost")
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if let reason { Badge(reason.label) }
+            if pullRequest.isDraft { Badge("Draft", systemImage: "pencil.line") }
+            if let decision = pullRequest.reviewDecision { ReviewDecisionGlyph(decision: decision) }
+            if pullRequest.mergeable == .conflicting { ConflictGlyph() }
+            Spacer(minLength: 4)
+            if showsLineCounts { DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions) }
+        }
+    }
+    #endif
+
+    private var reference: String {
+        showsRepository ? "\(pullRequest.repository.name)#\(pullRequest.number)" : "#\(pullRequest.number)"
     }
 
     /// The merged or closed symbol as the detail view shows it, otherwise the checks.
@@ -73,55 +121,6 @@ public struct PullRequestRow: View {
                 .accessibilityLabel(closedState.label)
         } else {
             StatusGlyph(StatusKind(pullRequest.checkState))
-        }
-    }
-
-    @ViewBuilder
-    private var metaLine: some View {
-        #if os(iOS)
-        // In a narrow list the row drops the line counts first, and then truncates the repository's name.
-        ViewThatFits(in: .horizontal) {
-            if showsLineCounts { meta(showingLogin: false, showingLineCounts: true) }
-            meta(showingLogin: false, showingLineCounts: false)
-        }
-        #else
-        // A narrow sidebar drops the author's name before it cuts anything else.
-        ViewThatFits(in: .horizontal) {
-            meta(showingLogin: true, showingLineCounts: showsLineCounts)
-            meta(showingLogin: false, showingLineCounts: showsLineCounts)
-        }
-        #endif
-    }
-
-    private func meta(showingLogin: Bool, showingLineCounts: Bool) -> some View {
-        HStack(spacing: Theme.rowMetaSpacing) {
-            AvatarView(url: pullRequest.author?.avatarURL, size: 14)
-                .help(pullRequest.author?.login ?? "Deleted account")
-            Text(verbatim: showsRepository ? "\(pullRequest.repository.name)#\(pullRequest.number)" : "#\(pullRequest.number)")
-                .monospacedDigit()
-                .lineLimit(1)
-                #if os(iOS)
-                .truncationMode(.middle)
-                #else
-                .fixedSize()
-                #endif
-            if showingLogin {
-                Text(pullRequest.author?.login ?? "ghost")
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            if let reason {
-                #if os(iOS)
-                Badge(reason.label, tint: reason.tint)
-                #else
-                Badge(reason.label)
-                #endif
-            }
-            if pullRequest.isDraft { Badge("Draft", systemImage: "pencil.line") }
-            if let decision = pullRequest.reviewDecision { ReviewDecisionGlyph(decision: decision) }
-            if pullRequest.mergeable == .conflicting { ConflictGlyph() }
-            Spacer(minLength: 4)
-            if showingLineCounts { DiffCounts(additions: pullRequest.additions, deletions: pullRequest.deletions) }
         }
     }
 
@@ -273,36 +272,63 @@ public struct DiffCounts: View {
     }
 }
 
-/// The label of a stack node: how many pull requests, where it lands, and
-/// each one's CI state in order.
+/// The label of a stack's row. It shows the number of pull requests, the base branch, and each pull
+/// request's CI state in order. At an accessibility text size on iOS, the parts wrap onto more lines.
 public struct StackRow: View {
     private let stack: PullRequestStack
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(stack: PullRequestStack) {
         self.stack = stack
     }
 
     public var body: some View {
-        HStack(spacing: Theme.rowGlyphSpacing) {
-            Image(systemName: "square.stack.3d.up")
-                .foregroundStyle(.secondary)
-                .frame(width: Theme.avatarSize)
-            Text("Stack of \(stack.size)")
-                .font(Theme.Fonts.rowTitle)
-                .lineLimit(1)
-            Text(verbatim: "→ \(stack.baseRefName)")
-                .font(Theme.Fonts.rowMeta)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 4)
-            HStack(spacing: 2) {
-                ForEach(stack.pullRequests) { StatusGlyph(StatusKind($0.checkState)) }
+        Group {
+            if typeSize.isAccessibilitySize {
+                FlowLayout(spacing: Theme.rowGlyphSpacing) {
+                    size
+                    base
+                    checks
+                }
+            } else {
+                HStack(spacing: Theme.rowGlyphSpacing) {
+                    size
+                    base
+                    Spacer(minLength: 4)
+                    checks
+                }
             }
-            .font(Theme.Fonts.rowMeta)
         }
         .padding(.vertical, Theme.rowVerticalPadding)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Stack of \(stack.size) pull requests into \(stack.baseRefName)")
+    }
+
+    private var size: some View {
+        HStack(spacing: Theme.rowGlyphSpacing) {
+            Image(systemName: "square.stack.3d.up")
+                .foregroundStyle(.secondary)
+                #if os(macOS)
+                .frame(width: Theme.avatarSize)
+                #endif
+            Text("Stack of \(stack.size)")
+                .font(Theme.Fonts.rowTitle)
+                .lineLimit(1)
+        }
+    }
+
+    private var base: some View {
+        Text(verbatim: "→ \(stack.baseRefName)")
+            .font(Theme.Fonts.rowMeta)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+
+    private var checks: some View {
+        HStack(spacing: 2) {
+            ForEach(stack.pullRequests) { StatusGlyph(StatusKind($0.checkState)) }
+        }
+        .font(Theme.Fonts.rowMeta)
     }
 }

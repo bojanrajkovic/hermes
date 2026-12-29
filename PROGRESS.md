@@ -210,13 +210,14 @@ What is built and works, and what is known not to work or is unverified.
 - If the profile request fails after the user approves a code, Try Again sends
   only that request.
 - After sign-in the app shows the Inbox, Repositories, and Search tabs. The
-  Inbox lists an owner's open pull requests under the Mac's Inbox filters,
-  grouped by repository. A menu on the title switches the filter, and Needs You
-  is selected at launch. A tap on a repository's header collapses or expands
-  the repository, and a collapsed repository stays collapsed until the app
-  quits. The Repositories tab lists the repositories that have open pull requests or open issues, and a tap on a repository shows
-  its pull requests and its issues.
-- A tap on an issue opens its page: the title, state, labels, and assignees,
+  Inbox lists an owner's open pull requests under the Mac's Inbox filters, with
+  one card for each repository. A menu on the title switches the filter, and
+  Needs You is selected at launch. A tap on a repository's header collapses or
+  expands the repository, and a collapsed repository stays collapsed until the
+  app quits. The Repositories tab lists the repositories that have open pull
+  requests or open issues, and a tap on a repository shows its pull requests
+  and its issues.
+- A tap on an issue opens its page: the title, labels, and assignees,
   then the description, the linked pull requests, and the comments.
 - The pull request and issue pages have a box at the bottom for a comment that
   isn't part of a review. Unsent text is saved on the device. See
@@ -232,12 +233,15 @@ What is built and works, and what is known not to work or is unverified.
   [plans/ios.md](plans/ios.md#ignored-repositories).
 - The app saves the lists when it goes to the background, and shows them at
   the next launch before GitHub responds.
-- A tap on a pull request opens its page. The page shows the title, author,
-  and badges. Under them are rows for the changed files, the checks, and the
-  stack, then the description and a timeline with review threads.
+- A tap on a pull request opens its page. The page shows the title, the author,
+  the branches, and a status line. The status line says what blocks the merge,
+  or that the pull request is ready to merge, merged, or closed. Under the
+  status line are rows for the changed files, the checks, and the stack, then
+  the description and a timeline with review threads.
   On an unfolded phone or an iPad, the lists are in a pane beside the page. A
   sidebar button hides or shows the pane. In portrait, the pane hides when the
-  user opens an item or its files. See [plans/ios.md](plans/ios.md#hiding-the-list-pane).
+  user opens an item or its files. See
+  [plans/ios.md](plans/ios.md#hiding-the-list-pane).
 - An open pull request's page has a Review button and a Merge menu. The menu
   offers the merge methods that the repository allows, merging past unmet
   requirements, and auto-merge. The app asks for confirmation before a merge.

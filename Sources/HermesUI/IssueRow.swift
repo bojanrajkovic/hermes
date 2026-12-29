@@ -2,21 +2,14 @@ import GitHubKit
 import StateKit
 import SwiftUI
 
-/// A list row for an issue. The first line shows the issue's state, title, and age, and the
-/// second line shows its number, labels, linked pull requests, and comment count.
-///
-/// A phone's list is narrower than the Mac's, so on iOS the title wraps to two lines.
+/// A list row for an issue. On the Mac, the first line shows the issue's state, title, and age, and
+/// the second line shows its number, labels, linked pull requests, and comment count. On iOS,
+/// `ItemRow` lays out the row.
 public struct IssueRow: View {
     private let issue: Issue
     private let repositoryName: String?
     /// Labels shown before the rest collapse into "+N".
     private static let labelLimit = 3
-
-    #if os(iOS)
-    private static let titleLineLimit = 2
-    #else
-    private static let titleLineLimit = 1
-    #endif
 
     /// - Parameter repositoryName: The repository's name, which the row shows before the number.
     ///   Pass it in a list that spans repositories.
@@ -26,6 +19,21 @@ public struct IssueRow: View {
     }
 
     public var body: some View {
+        row.accessibilityElement(children: .combine)
+    }
+
+    #if os(iOS)
+    private var row: some View {
+        ItemRow(title: issue.title, updatedAt: issue.updatedAt) {
+            IssueStateGlyph(state: issue.state)
+        } details: {
+            Text(verbatim: reference).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            labels
+            counts
+        }
+    }
+    #else
+    private var row: some View {
         HStack(alignment: .top, spacing: Theme.rowGlyphSpacing) {
             IssueStateGlyph(state: issue.state)
                 .frame(width: Theme.avatarSize)
@@ -34,7 +42,7 @@ public struct IssueRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.rowMetaSpacing) {
                     Text(issue.title)
                         .font(Theme.Fonts.rowTitle)
-                        .lineLimit(Self.titleLineLimit)
+                        .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
                     RelativeTime(issue.updatedAt)
@@ -42,35 +50,47 @@ public struct IssueRow: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: Theme.rowMetaSpacing) {
-                    Text(verbatim: "\(repositoryName ?? "")#\(issue.number)")
+                    Text(verbatim: reference)
                         .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize()
-                    ForEach(issue.labels.prefix(Self.labelLimit), id: \.self) {
-                        LabelChip(name: $0.name, hexColor: $0.color)
-                    }
-                    if issue.labels.count > Self.labelLimit {
-                        Text(verbatim: "+\(issue.labels.count - Self.labelLimit)").lineLimit(1).fixedSize()
-                    }
+                    labels
                     Spacer(minLength: 4)
-                    if !issue.linkedPullRequests.isEmpty {
-                        Label("\(issue.linkedPullRequests.count)", systemImage: "arrow.triangle.pull")
-                            .labelStyle(.compact)
-                            .help(linkedHelp)
-                            .accessibilityLabel(linkedHelp)
-                    }
-                    if issue.commentCount > 0 {
-                        Label("\(issue.commentCount)", systemImage: "bubble")
-                            .labelStyle(.compact)
-                            .accessibilityLabel(issue.commentCount == 1 ? "1 comment" : "\(issue.commentCount) comments")
-                    }
+                    counts
                 }
                 .font(Theme.Fonts.rowMeta)
                 .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, Theme.rowVerticalPadding)
-        .accessibilityElement(children: .combine)
+    }
+    #endif
+
+    private var reference: String { "\(repositoryName ?? "")#\(issue.number)" }
+
+    @ViewBuilder
+    private var labels: some View {
+        ForEach(issue.labels.prefix(Self.labelLimit), id: \.self) {
+            LabelChip(name: $0.name, hexColor: $0.color)
+        }
+        if issue.labels.count > Self.labelLimit {
+            Text(verbatim: "+\(issue.labels.count - Self.labelLimit)").lineLimit(1).fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private var counts: some View {
+        if !issue.linkedPullRequests.isEmpty {
+            Label("\(issue.linkedPullRequests.count)", systemImage: "arrow.triangle.pull")
+                .labelStyle(.compact)
+                .help(linkedHelp)
+                .accessibilityLabel(linkedHelp)
+        }
+        if issue.commentCount > 0 {
+            Label("\(issue.commentCount)", systemImage: "bubble")
+                .labelStyle(.compact)
+                .accessibilityLabel(issue.commentCount == 1 ? "1 comment" : "\(issue.commentCount) comments")
+        }
     }
 
     private var linkedHelp: String {

@@ -11,7 +11,7 @@ enum PullRequestRoute: Hashable {
     case checks, stack
 }
 
-/// A pull request's overview: its title and badges, the Review button and the Merge menu, the
+/// A pull request's overview: its title and status line, the Review button and the Merge menu, the
 /// rows that open its files, checks, and stack, then its description and timeline. The comment box
 /// is at the bottom of the page. The page reads everything it shows from the store.
 struct PullRequestPage: View {
@@ -73,10 +73,21 @@ struct PullRequestPage: View {
 
     private func header(_ pullRequest: PullRequest) -> some View {
         ItemHeader(key: key, title: pullRequest.title, author: pullRequest.author, updatedAt: pullRequest.updatedAt) {
-            PullRequestBadges(pullRequest: pullRequest)
-            let checks = StatusKind(pullRequest.checkState)
-            Badge(checks.label, systemImage: checks.symbol, tint: checks.tint)
+            Text(verbatim: "\(pullRequest.headRefName) → \(pullRequest.baseRefName)")
+                .font(Theme.Fonts.chip)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .accessibilityLabel("\(pullRequest.headRefName) into \(pullRequest.baseRefName)")
+            StatusLine(status(of: pullRequest))
         }
+    }
+
+    private func status(of pullRequest: PullRequest) -> PullRequestStatus {
+        let viewer = files?.user.login ?? ""
+        return pullRequestStatus(
+            of: pullRequest, viewer: viewer, signals: store.attention(of: viewer), readiness: store.readiness[key],
+            checks: store.checks[CommitKey(repository: key.repository, oid: pullRequest.headOID)]?.checks ?? []
+        )
     }
 
     private func rows(_ pullRequest: PullRequest) -> some View {

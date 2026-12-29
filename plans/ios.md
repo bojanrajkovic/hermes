@@ -440,10 +440,15 @@ title. A screen with an inline title can keep it in place with
 `toolbarMinimizationBehavior(.never, for: .navigationBar)`, as `FilesDiffView` does.
 
 Each repository has a header with its name, a lock if it's private, and the
-number of its pull requests under the filter. If a pull request under Needs
-You is in a stack, the list shows the whole stack, but the header's count
-includes only the pull requests that have a reason. The headers' counts therefore add up to the count in the menu. The header stays at the top of the list while the
-repository's rows scroll under it.
+number of its pull requests under the filter. If a pull request under Needs You
+is in a stack, the list shows the whole stack, but the header's count includes
+only the pull requests that have a reason. The headers' counts therefore add up
+to the count in the menu.
+
+The list uses the inset grouped style, so each repository's rows are in one
+rounded card, and the repository's header is above the card. A stack's row is in
+the card, with the stack's pull requests indented under it. In this style, a header
+scrolls away with its rows.
 
 A tap on a header collapses or expands the repository.
 `UserModel.collapsedRepositories` stores the collapsed repositories for
@@ -491,8 +496,28 @@ The lists come from the code that builds the Mac's lists:
 - `repositorySections` in `StateKit` returns the repositories and each one's
   pull requests.
 - `PullRequestRow`, `StackRow`, `RepositoryRow`, and `IssueRow` in `HermesUI`
-  draw the rows. On iOS a title wraps to two lines, and the attention reason's
-  badge is colored by reason.
+  draw the rows.
+
+`ItemRow` in `HermesUI` lays out pull request rows and issue rows on iOS. The
+title and the details are on the left. The status icon is on the right, with
+the item's age under it. Details that don't fit on one line wrap onto the next.
+A pull request's details are:
+
+- the author's avatar and the pull request's number
+- the line counts
+- a badge for the attention reason, with a color for each reason
+- a Draft badge
+- the review decision
+- a conflict icon
+
+At an accessibility text size, the icon and the age move under the title,
+before the details. Beside the title, they would leave too little width for one
+word in the list pane.
+
+The Inbox, a repository's two lists, and the stack page show their rows in
+cards. The Repositories and Search tabs use plain lists.
+`cardRowFill(_:)` draws the open item's highlight and the fill behind a stack's row
+over the card's color.
 
 The iOS lists differ from the Mac's:
 
@@ -636,10 +661,10 @@ would move in two places at once.
 
 ### Issues
 
-A repository's screen in the Repositories tab has two lists, Pull Requests
-and Issues, and a segmented picker that switches between them. Each segment
-shows its list's count. A repository with no open pull request starts on
-Issues.
+A repository's screen in the Repositories tab has two lists, Pull Requests and
+Issues, and a segmented picker that switches between them. The picker stays in
+place while the list scrolls, and each segment shows its list's count. A
+repository with no open pull request starts on Issues.
 
 `IssueRows` lists the repository's open issues from the store, a page at a
 time. The next page loads when the last row scrolls into view, and that row
@@ -649,7 +674,8 @@ lists, the store also reloads the issue lists that it has loaded.
 `IssuePage` shows one issue.
 
 - **The header** shows the title and number, the repository, the author, when
-  the issue last changed, the state, the labels, and the assignees.
+  the issue last changed, the labels, and the assignees. Only a closed issue has a
+  [status line](#the-status-line), which shows "Closed".
 - **The description and comments** use the card that draws a comment on the
   pull request page. The page loads them when it opens, and again when the
   issue's update time changes. GitHub returns the first 100 comments.
@@ -667,7 +693,7 @@ request, its detail, and its checks from the store.
 
 ```mermaid
 graph TD
-    Page["PullRequestPage<br/>title, author, badges"] --> Buttons["ReviewAndMerge<br/>Review button, Merge menu"]
+    Page["PullRequestPage<br/>title, author, branches, status line"] --> Buttons["ReviewAndMerge<br/>Review button, Merge menu"]
     Page --> Rows
     subgraph Rows["Rows"]
         Files["Files changed"]
@@ -682,12 +708,9 @@ graph TD
 
 - **The header** is `ItemHeader`, which the issue page also uses. It shows the
   title and number, the repository, the author, and when the pull request last
-  changed. Under them, `PullRequestBadges` in
-  `HermesUI` draws the badges that the Mac's header draws: the state, the
-  branches, the review decision, and whether the pull request can merge. A
-  badge for the checks follows. When the names or badges don't fit on one row,
-  `FlowLayout` wraps them onto the next.
-- **The Review button and the Merge menu** are under the badges of an open
+  changed. Under them are the head and base branches, and then the
+  [status line](#the-status-line).
+- **The Review button and the Merge menu** are under the status line of an open
   pull request. See [Finishing a review](#finishing-a-review) and
   [Merging](#merging).
 - **The rows** each show a summary and open a page. Files changed shows how
@@ -708,7 +731,7 @@ graph TD
 - **The comment box** is at the bottom of the page. See
   [The comment box](#the-comment-box).
 - **At an accessibility text size**, the Merge menu is under the Review button,
-  each row's summary is under its title, and a long badge wraps.
+  each row's summary is under its title, and the status line wraps.
   Without these changes, the page would be wider than the list pane.
 - **The Open on GitHub button** is in the navigation bar. It opens the pull
   request in the browser.
@@ -717,6 +740,40 @@ The store polls GitHub for the pull request while the page is on screen,
 because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull
 request, its detail, and its checks. When the detail fails to load, the
 timeline shows the error with a Try Again button.
+
+### The status line
+
+The status line says what blocks the pull request from merging. It has a colored
+dot, then the strongest blocker in bold, then the other blockers, each in its own
+color. VoiceOver reads the line as one element. `pullRequestStatus` in `StateKit`
+chooses the blockers and their order, and `StatusLine` in `MobileShell` draws them.
+
+| Order | Text | Color |
+|-------|------|-------|
+| 1 | Waiting for a review, when the review is requested from the user | orange |
+| 2 | Changes requested | red |
+| 3 | 2 checks failing | red |
+| 3 | Required check missing | orange |
+| 4 | Conflicts with main | red |
+| 5 | Needs rebase, or Behind main | red |
+| 6 | Waiting for a review, when it isn't requested from the user | orange |
+| 7 | Checks running | orange |
+| 8 | Draft | gray |
+
+Rows 1 to 6 follow the order of `AttentionReason`, so the page and the Inbox agree
+on the strongest blocker. The status line leaves out failed checks that aren't
+required. The Checks row counts every failed check.
+
+When no blocker in the table applies, the line shows one of these:
+
+| Text | Color | When |
+|------|-------|------|
+| Ready to merge | green | GitHub allows the merge |
+| Merge requirements not met | orange | GitHub blocks the merge for a reason that the app doesn't load, such as an unresolved conversation |
+| Checking whether this can merge | gray | The merge state hasn't loaded, or GitHub is still computing it |
+
+A merged pull request shows only "Merged", in purple. A pull request that was closed
+without merging shows only "Closed", in red.
 
 ### The comment box
 
@@ -1020,8 +1077,9 @@ the rules.
   [Merging a stack](github.md#merging-a-stack).
 - A draft shows a Ready for Review button in the menu's place when the viewer
   can push.
-- When the pull request can't merge, the menu is disabled and a line under
-  the buttons gives the reason.
+- The menu is disabled when all of its choices are unavailable. The
+  [status line](#the-status-line) says what blocks the merge, but it doesn't
+  say when the user lacks permission to merge.
 - After a merge the store loads each merged pull request and the owner's
   lists again.
   When GitHub refuses a merge, an alert shows GitHub's reason, and the app

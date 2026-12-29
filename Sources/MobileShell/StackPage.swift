@@ -44,7 +44,7 @@ struct StackPage: View {
                     PullRequestRow(pullRequest: member, closedState: member.state)
                 }
                 .tint(.primary)
-                .listRowBackground(isCurrent ? Theme.openRowFill : nil)
+                .cardRowFill(isCurrent ? Theme.openRowFill : nil)
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
         }
