@@ -1078,8 +1078,8 @@ the rules.
 - A draft shows a Ready for Review button in the menu's place when the viewer
   can push.
 - The menu is disabled when all of its choices are unavailable. The
-  [status line](#the-status-line) says what blocks the merge, but it leaves
-  out a missing permission to merge.
+  [status line](#the-status-line) says what blocks the merge, but it doesn't
+  say when the user lacks permission to merge.
 - After a merge the store loads each merged pull request and the owner's
   lists again.
   When GitHub refuses a merge, an alert shows GitHub's reason, and the app

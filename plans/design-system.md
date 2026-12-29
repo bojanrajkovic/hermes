@@ -31,7 +31,7 @@ and every `*UI` target except `MarkdownUI` depend on it.
 | `tableCell` | `.body` | A check's name in the checks list. |
 | `body` | `.body` | Body text in the session launch sheet. |
 | `code` | `.callout` monospaced | Branch names and commit SHAs. |
-| `chip` | `code` on macOS, `.footnote` monospaced on iOS | A branch name beside the Mac's badges. On iOS, it's also the font of the pull request page's branch line and of a review thread's file path. Both use the footnote font, because iOS's callout font is much larger than the text around them. |
+| `chip` | `code` on macOS, `.footnote` monospaced on iOS | A branch name beside the Mac's badges. On iOS, the pull request page's branch line and a review thread's file path. Both use the footnote font, because iOS's callout font is much larger than the text around them. |
 | `rowSummary` | `.subheadline` | The status line and the summary at the trailing edge of a row on the iOS pull request page. |
 | `pageMeta` | `.footnote` | The line under the title and a card's header line on the iOS pull request page. |
 | `rowMeta` | `.caption` | A row's second line: number, author, counts, age. |

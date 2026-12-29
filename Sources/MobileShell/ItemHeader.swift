@@ -40,8 +40,8 @@ struct ItemHeader<Details: View>: View {
 }
 
 /// The line in a header that says what blocks a pull request, or that the pull request or issue is
-/// merged or closed. The line starts with a colored dot and `lead`. The other blockers follow, each in
-/// its own color.
+/// merged or closed. The line starts with a colored dot and then `lead` in bold, which is the
+/// strongest blocker or the state. The other blockers follow, each in its own color.
 struct StatusLine: View {
     private let lead: String
     private let tint: Color
