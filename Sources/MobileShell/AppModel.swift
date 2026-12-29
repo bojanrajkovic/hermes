@@ -165,11 +165,15 @@ final class UserModel {
 
         #if DEBUG
         if Demo.isOn { Demo.fill(github, viewer: login) }
-        if ["pull-request", "timeline", "checks", "review"].contains(Demo.screen) || Demo.showsFiles {
+        if ["pull-request", "timeline", "review"].contains(Demo.screen) || Demo.showsChecks || Demo.showsFiles {
             open[.inbox] = github.lists(of: owner).openPullRequests.first
         }
         if Demo.showsFiles, let pullRequest = open[.inbox].flatMap({ github.pullRequest($0) }) {
             showFiles(of: pullRequest, in: .inbox)
+        }
+        // The demo's first pull request has no failed or running check.
+        if let state = ["check": ChecksRollup.failed, "check-steps": .pending][Demo.screen ?? ""] {
+            open[.inbox] = github.openPullRequests(of: owner).first { $0.checkState == state }?.key
         }
         if Demo.screen == "stack" { open[.inbox] = github.openPullRequests(of: owner).first { $0.stack != nil }?.key }
         if Demo.screen == "issue" { open[.repositories] = github.issueLists.values.first?.keys.first }

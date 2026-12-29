@@ -18,7 +18,7 @@ struct PullRequestPage: View {
     let key: ItemKey
     let store: GitHubStore
     /// The page that a row pushed.
-    @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : Demo.screen == "stack" ? .stack : nil
+    @State private var pushed: PullRequestRoute? = Demo.showsChecks ? .checks : Demo.screen == "stack" ? .stack : nil
     @Environment(\.isDemo) private var isDemo
     @Environment(\.tabFiles) private var files
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -39,9 +39,11 @@ struct PullRequestPage: View {
             if let pullRequest = store.pullRequest(key) {
                 switch route {
                 case .checks:
+                    let commit = CommitKey(repository: key.repository, oid: pullRequest.headOID)
                     ChecksList(
                         repository: key.repository, commitOID: pullRequest.headOID,
-                        requiredChecks: store.requiredChecks(of: pullRequest), store: store
+                        requiredChecks: store.requiredChecks(of: pullRequest), store: store,
+                        initiallyOpened: Demo.openedCheck(in: store.checks[commit]?.checks ?? [])
                     )
                 case .stack:
                     StackPage(pullRequest: pullRequest, store: store)
