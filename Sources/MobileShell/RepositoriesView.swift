@@ -14,7 +14,7 @@ struct RepositoriesView: View {
         let store = user.github
         let login = user.owner
         let sections = repositorySections(
-            repositories: user.repositories, pullRequests: user.pullRequests, showingAllBots: false
+            repositories: user.repositories, pullRequests: user.pullRequests, showingAllBots: true
         )
 
         List {
@@ -59,12 +59,9 @@ struct RepositoryPage: View {
         self.store = store
         self.login = login
         _open = open
-        // A repository with no pull requests starts on Issues. A repository whose pull requests are
-        // all hidden bot pull requests starts on Pull Requests, where the empty text says which
-        // filter lists them.
+        // The page opens on Issues when the repository's list of open pull requests is empty.
         let section = Self.section(of: repository, in: store, login: login)
-        let hasPullRequests = section.map { $0.shownPullRequestCount + $0.hiddenBotCount > 0 } ?? false
-        var list = hasPullRequests ? RepositoryList.pullRequests : .issues
+        var list = section?.groups.isEmpty ?? true ? RepositoryList.issues : .pullRequests
         if ["issues", "issue"].contains(Demo.screen) { list = .issues }
         _list = State(initialValue: list)
     }
@@ -90,7 +87,7 @@ struct RepositoryPage: View {
             case .pullRequests where section?.groups.isEmpty ?? true:
                 ContentUnavailableView(
                     "No Pull Requests", systemImage: "arrow.triangle.pull",
-                    description: Text(emptyPullRequests(hiddenBotCount: section?.hiddenBotCount ?? 0))
+                    description: Text("This repository has no open pull requests.")
                 )
             case .issues where hasNoIssues:
                 ContentUnavailableView(
@@ -122,16 +119,8 @@ struct RepositoryPage: View {
     private static func section(of repository: RepositoryRef, in store: GitHubStore, login: String) -> RepositorySection? {
         repositorySections(
             repositories: store.repositories(of: login), pullRequests: store.openPullRequests(of: login),
-            showingAllBots: false
+            showingAllBots: true
         ).first { $0.ref == repository }
-    }
-
-    private func emptyPullRequests(hiddenBotCount: Int) -> String {
-        switch hiddenBotCount {
-        case 0: "This repository has no open pull requests."
-        case 1: "1 bot pull request is hidden. The Inbox's Bots filter lists it."
-        case let count: "\(count) bot pull requests are hidden. The Inbox's Bots filter lists them."
-        }
     }
 }
 #endif
