@@ -304,6 +304,25 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
         #expect(offered.blocker == "A required review or check is missing.")
     }
 
+    @Test func onlyChoiceReturnsTheChoiceWhenTheControlHasExactlyOne() {
+        #expect(choices(readiness(methods: [.squash]), pullRequest(7)).onlyChoice == .merge(.squash))
+        #expect(choices(readiness(.blocked, methods: [.squash], canBypass: true), pullRequest(7)).onlyChoice == .mergeWithoutRequirements(.squash))
+        let autoMerge = readiness(.blocked, methods: [.squash], autoMerge: true, canDisableAutoMerge: true)
+        #expect(choices(autoMerge, pullRequest(7)).onlyChoice == .enableAutoMerge(.squash))
+        // Disable Auto-Merge is one choice however many methods the repository allows.
+        let twoMethods = readiness(.blocked, autoMerge: true, canDisableAutoMerge: true)
+        #expect(choices(twoMethods, pullRequest(7, autoMerge: .squash)).onlyChoice == .disableAutoMerge)
+    }
+
+    @Test func onlyChoiceReturnsNilWhenTheControlHasSeveralChoicesOrNone() {
+        #expect(choices(readiness(), pullRequest(7)).onlyChoice == nil)
+        #expect(choices(readiness(.blocked, autoMerge: true), pullRequest(7)).onlyChoice == nil)
+        // The bypass and auto-merge are two choices, even with one method.
+        #expect(choices(readiness(.blocked, methods: [.squash], canBypass: true, autoMerge: true), pullRequest(7)).onlyChoice == nil)
+        #expect(choices(readiness(.blocked), pullRequest(7)).onlyChoice == nil)
+        #expect(choices(nil, pullRequest(7)).onlyChoice == nil)
+    }
+
     @Test func theConfirmationShowsThePullRequestsNumberAndTitleAndSaysTheMergeCantBeUndone() {
         let one = pullRequest(7, title: "Fix the gutter")
         let asked = choices(readiness(.unstable), one).confirmation(of: .squash, bypassing: false, merging: [one])
