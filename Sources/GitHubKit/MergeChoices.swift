@@ -44,6 +44,34 @@ public struct MergeChoices: Hashable, Sendable {
     /// Whether the control has a choice to offer.
     public var hasChoice: Bool { canMerge || canBypass || canEnableAutoMerge || canDisableAutoMerge }
 
+    /// One thing that the Merge control can do.
+    public enum Choice: Hashable, Sendable {
+        case merge(MergeMethod)
+        /// Merges past unmet requirements.
+        case mergeWithoutRequirements(MergeMethod)
+        case enableAutoMerge(MergeMethod)
+        case disableAutoMerge
+
+        /// The choice's title on a button.
+        public var title: String {
+            switch self {
+            case .merge(let method): method.title
+            case .mergeWithoutRequirements: "Merge Without Requirements"
+            case .enableAutoMerge: "Enable Auto-Merge"
+            case .disableAutoMerge: "Disable Auto-Merge"
+            }
+        }
+    }
+
+    /// The control's only choice, or nil when the control has several choices or none. A view can
+    /// show that choice as a button instead of a menu.
+    public var onlyChoice: Choice? {
+        var all: [Choice] = []
+        if canMerge { all += methods.map(Choice.merge) } else if canBypass { all += methods.map(Choice.mergeWithoutRequirements) }
+        if canEnableAutoMerge { all += methods.map(Choice.enableAutoMerge) } else if canDisableAutoMerge { all.append(.disableAutoMerge) }
+        return all.count == 1 ? all[0] : nil
+    }
+
     /// One sentence about what the control does now, or why it does nothing.
     public var help: String {
         guard isLoaded else { return "Checking whether this can merge…" }

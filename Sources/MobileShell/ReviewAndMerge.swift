@@ -10,8 +10,9 @@ import SwiftUI
 ///
 /// The Review button opens the sheet that submits the review, and its title shows the number
 /// of pending comments. The Merge menu offers the Mac's choices, from `MergeChoices`: the merge methods
-/// that the repository allows, merging past unmet requirements, and auto-merge. A draft shows
-/// a Ready for Review button in the menu's place.
+/// that the repository allows, merging past unmet requirements, and auto-merge. When the menu would
+/// have exactly one choice, the view shows a button with that choice's title in its place. A draft
+/// shows a Ready for Review button instead of the menu.
 struct ReviewAndMerge: View {
     let pullRequest: PullRequest
     let store: GitHubStore
@@ -52,6 +53,9 @@ struct ReviewAndMerge: View {
                 if let review = files?.open, review.pullRequest == key { reviewButton(review) }
                 mergeControl(choices)
             }
+            // A title can wrap to a second line. The row is as tall as its taller button, and both labels fill
+            // the row's height, so the buttons stay the same height.
+            .fixedSize(horizontal: false, vertical: true)
             .controlSize(.large)
             .fontWeight(.semibold)
             .lineLimit(1)
@@ -92,7 +96,7 @@ struct ReviewAndMerge: View {
                 Text(title)
                 Text(verbatim: "Review · \(review.pendingCount)")
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .accessibilityLabel(title)
@@ -102,9 +106,13 @@ struct ReviewAndMerge: View {
     private func mergeControl(_ choices: MergeChoices) -> some View {
         if canMarkReady {
             Button(action: markReady) {
-                Text(isBusy ? "Marking Ready…" : "Ready for Review").frame(maxWidth: .infinity)
+                fitted(isBusy ? "Marking Ready…" : "Ready for Review")
             }
             .buttonStyle(.bordered)
+            .disabled(isBusy)
+        } else if let only = choices.onlyChoice {
+            Button { perform(only) } label: { fitted(isBusy ? "Merging…" : only.title) }
+                .buttonStyle(.bordered)
             .disabled(isBusy)
         } else {
             Menu {
@@ -125,12 +133,35 @@ struct ReviewAndMerge: View {
                 // The chevron follows the title, as in a pop-up button.
                 HStack(spacing: Theme.rowMetaSpacing) {
                     Text(isBusy ? "Merging…" : "Merge")
-                    Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)
+                    if choices.hasChoice { Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true) }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .buttonStyle(.bordered)
             .disabled(!choices.hasChoice || isBusy)
+        }
+    }
+
+    /// Returns `title` as a text that shrinks when it's too wide for its button. A title that is still too
+    /// wide at the smallest size wraps to a second line, so the button always shows the whole title.
+    private func fitted(_ title: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(title)
+            // `ViewThatFits` measures a text at its full size, even when the text can shrink. The hidden text
+            // has the smallest size, so this view fits whenever the shrunk title fits on one line.
+            Text(title).font(Theme.Fonts.smallestButtonTitle).hidden().frame(maxWidth: .infinity).overlay { Text(title) }
+            Text(title).lineLimit(2).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Asks the user to confirm a merge, or turns auto-merge on or off, depending on `choice`.
+    private func perform(_ choice: MergeChoices.Choice) {
+        switch choice {
+        case .merge(let method): confirm(PendingMerge(method: method, bypassing: false))
+        case .mergeWithoutRequirements(let method): pending = PendingMerge(method: method, bypassing: true)
+        case .enableAutoMerge(let method): setAutoMerge(method)
+        case .disableAutoMerge: setAutoMerge(nil)
         }
     }
 

@@ -146,6 +146,8 @@ public enum Theme {
         public static let pageMeta = Font.footnote
         /// The status line and the summary at the trailing edge of a row on the iOS pull request page.
         public static let rowSummary = Font.subheadline
+        /// The smallest size that a button's title shrinks to on the iOS pull request page.
+        public static let smallestButtonTitle = Font.footnote
         /// The code that a user copies to GitHub at sign-in.
         public static let signInCode = Font.largeTitle.monospaced().weight(.semibold)
     }

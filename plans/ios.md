@@ -1086,6 +1086,14 @@ the rules.
   viewer may bypass an unmet requirement, it offers "Merge Without
   Requirements" instead. It also offers "Enable Auto-Merge" or "Disable
   Auto-Merge" when GitHub allows them.
+- When the menu would have exactly one choice, the app shows a button in its
+  place. The button has that choice's title, such as "Squash and Merge".
+  `MergeChoices.onlyChoice` returns that choice.
+- A title that is too wide for its button shrinks. A title that is still too
+  wide at the smallest size wraps to a second line, and both buttons then grow
+  to the same height. On a folded phone, "Merge Without Requirements" wraps
+  beside the Review button.
+- The app disables an empty menu and hides its chevron.
 - The app asks for confirmation before a merge, and the confirmation shows the
   pull request's number and title and the base branch. Auto-merge and Ready
   for Review skip the confirmation, because both can be undone.
