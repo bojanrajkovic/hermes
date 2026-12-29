@@ -9,6 +9,10 @@ public struct Diff: Sendable, Hashable {
     /// and a hunk that ends early keeps the lines it has. Combined merge diffs
     /// (`diff --cc`) are skipped.
     ///
+    /// A file's header can include a line such as `Diff omitted +12 -3`, which
+    /// git never writes. Hermes adds it when GitHub didn't send the file's
+    /// hunks. The numbers are the file's added and deleted line counts.
+    ///
     /// - Parameter text: The diff text. Paths must use git's default `a/` and
     ///   `b/` prefixes.
     public init(parsing text: String) {
@@ -42,6 +46,8 @@ public enum FileContent: Sendable, Hashable {
     case text([Hunk])
     /// Git reported the file as binary, so there are no lines.
     case binary
+    /// GitHub didn't send the file's lines, because the file is binary or the diff is too large.
+    case omitted
 }
 
 /// One file's entry in a diff.
@@ -61,9 +67,11 @@ public struct FileDiff: Sendable, Hashable, Identifiable {
     /// The file mode after the change. `nil` for a deleted file, or when the
     /// diff does not state a mode.
     public let newMode: String?
-    /// The number of added lines across all hunks.
+    /// The number of added lines across all hunks. For an omitted diff, this is
+    /// the count that GitHub sent, which is 0 for a binary file.
     public let additions: Int
-    /// The number of deleted lines across all hunks.
+    /// The number of deleted lines across all hunks. For an omitted diff, this
+    /// is the count that GitHub sent.
     public let deletions: Int
 
     /// The path before the change. `nil` for an added file.
@@ -88,7 +96,13 @@ public struct FileDiff: Sendable, Hashable, Identifiable {
     /// deleted file. Review comments on either side use this path.
     public var path: String { change.path }
 
-    /// The text hunks, or an empty array for a binary file.
+    /// Whether `content` is `.text`. This is also true for a file with no hunks,
+    /// such as an empty file.
+    public var isText: Bool {
+        if case .text = content { true } else { false }
+    }
+
+    /// The text hunks, or an empty array for a binary file or an omitted diff.
     public var hunks: [Hunk] {
         if case .text(let hunks) = content { hunks } else { [] }
     }

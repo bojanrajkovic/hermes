@@ -106,6 +106,10 @@ struct RowTests {
 
         let mode = Diff(parsing: "diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n").files[0]
         #expect(notices(mode) == [.modeChanged(old: "100644", new: "100755")])
+
+        // A rename notice says that the file has no changes, but this file has 13 changed lines.
+        let renamed = Diff(parsing: "diff --git a/old.json b/new.json\nrename from old.json\nrename to new.json\nDiff omitted +9 -4\n").files[0]
+        #expect(notices(renamed) == [.omitted])
     }
 
     @Test func aLargeDiffWaitsForTheUser() {

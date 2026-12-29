@@ -2,10 +2,10 @@
 extension Demo {
     /// The diff that every demo pull request shows. It is made of changes from this repository's
     /// history: modified Swift, TypeScript, and Markdown files, an added file that is long enough
-    /// to scroll, a renamed file, and a deleted file. The diff's last two files,
-    /// `Sources/StateKit/Polling.swift` and `plans/polling.md`, are invented. `repositoryFiles`
-    /// has their whole text, which the demo needs to show a diff's hidden lines, a whole file,
-    /// and a rendered Markdown file.
+    /// to scroll, a renamed file, a deleted file, and a lockfile whose diff GitHub didn't send. The
+    /// lockfile is invented, and so are the diff's last two files, `Sources/StateKit/Polling.swift`
+    /// and `plans/polling.md`. `repositoryFiles` has the whole text of those two files, which the
+    /// demo needs to show a diff's hidden lines, a whole file, and a rendered Markdown file.
     static let diff = #"""
 diff --git a/PROGRESS.md b/PROGRESS.md
 index 258bb08..2a5e3db 100644
@@ -343,6 +343,10 @@ index 8fecc7f..0000000
 -        ref: ref, url: URL(string: "https://github.com/\(ref)")!, isPrivate: false, openIssueCount: issues
 -    )
 -}
+diff --git a/relay/pnpm-lock.yaml b/relay/pnpm-lock.yaml
+--- a/relay/pnpm-lock.yaml
++++ b/relay/pnpm-lock.yaml
+Diff omitted +2310 -1962
 diff --git a/relay/src/delivery.ts b/relay/src/delivery.ts
 index 2f0badb..b990341 100644
 --- a/relay/src/delivery.ts

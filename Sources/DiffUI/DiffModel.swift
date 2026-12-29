@@ -47,7 +47,7 @@ final class FileModel: Identifiable {
     }
 
     var isMarkdown: Bool {
-        ["md", "markdown"].contains(diff.path.split(separator: ".").last?.lowercased() ?? "") && diff.content != .binary
+        ["md", "markdown"].contains(diff.path.split(separator: ".").last?.lowercased() ?? "") && diff.isText
     }
 
     @ObservationIgnored private var expansion = FileExpansion()
@@ -70,7 +70,7 @@ final class FileModel: Identifiable {
 
     /// Whether the file has unchanged lines that could be read from the source tree.
     var wantsRegions: Bool {
-        guard !hasRegions, diff.content != .binary, diff.newPath != nil else { return false }
+        guard !hasRegions, diff.isText, diff.newPath != nil else { return false }
         if case .added = diff.change { return false }
         return true
     }

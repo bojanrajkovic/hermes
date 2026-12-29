@@ -14,6 +14,7 @@ final class StubProtocol: URLProtocol {
     struct Recorded: Sendable {
         let method: String
         let path: String
+        let query: String?
         let authorization: String?
         let body: String
         let cachePolicy: URLRequest.CachePolicy
@@ -46,6 +47,7 @@ final class StubProtocol: URLProtocol {
         let recorded = Recorded(
             method: request.httpMethod ?? "GET",
             path: request.url!.path,
+            query: request.url!.query,
             authorization: request.value(forHTTPHeaderField: "Authorization"),
             body: String(decoding: body, as: UTF8.self),
             cachePolicy: request.cachePolicy
@@ -533,6 +535,30 @@ actor TokenCounter {
             try await client.pullRequestDiff(repository: repository, number: 1)
         }
         #expect(StubProtocol.requests.withLock { $0.map(\.path) } == ["/repos/o/r/pulls/1"])
+    }
+
+    @Test func pullRequestFilesRequestsPagesUntilOneIsShort() async throws {
+        let client = client { request in
+            let count = request.query == "per_page=30&page=3" ? 1 : 30
+            let file = #"{"filename": "a", "status": "added", "sha": null, "additions": 1, "deletions": 0}"#
+            return .init(body: "[\(Array(repeating: file, count: count).joined(separator: ","))]")
+        }
+
+        #expect(try await client.pullRequestFiles(repository: repository, number: 1).count == 61)
+        #expect(StubProtocol.requests.withLock { $0.map(\.query) } == (1...3).map { "per_page=30&page=\($0)" })
+        #expect(StubProtocol.requests.withLock { $0.allSatisfy { $0.path == "/repos/o/r/pulls/1/files" } })
+    }
+
+    @Test func aPullRequestWithMoreFilesThanGitHubListsIsTooLarge() async throws {
+        let client = client { _ in
+            let file = #"{"filename": "a", "status": "added", "sha": null, "additions": 1, "deletions": 0}"#
+            return .init(body: "[\(Array(repeating: file, count: 30).joined(separator: ","))]")
+        }
+
+        await #expect(throws: GitHubError.diffTooLarge) {
+            try await client.pullRequestFiles(repository: repository, number: 1)
+        }
+        #expect(StubProtocol.requests.withLock { $0.count } == 100)
     }
 
     @Test(arguments: [404, 410]) func aMissingJobLogIsUnavailable(status: Int) async throws {

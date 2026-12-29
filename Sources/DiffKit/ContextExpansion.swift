@@ -50,8 +50,9 @@ extension FileDiff {
     /// whole file.
     ///
     /// - Parameter newText: The file's full content at the diff's new side.
-    /// - Returns: The non-empty regions in file order. Empty for deleted and
-    ///   binary files, and when the hunks already cover the file.
+    /// - Returns: The non-empty regions in file order. The array is empty
+    ///   for a deleted file, a binary file, or an omitted diff, and when the
+    ///   hunks already cover the file.
     public func hiddenRegions(newText: String) -> [HiddenRegion] {
         guard case .text(let hunks) = content, newPath != nil else { return [] }
         let fileLines = lines(of: newText)
@@ -86,8 +87,9 @@ extension FileDiff {
     /// old side is `newText` with each hunk's new lines swapped back for its old ones.
     ///
     /// - Parameter newText: The file's full content at the diff's new side.
-    /// - Returns: `nil` when a hunk's new lines do not match `newText`, such as
-    ///   text from another commit, and for binary files.
+    /// - Returns: `nil` for a binary file or an omitted diff, and when a hunk's new
+    ///   lines don't match `newText`, for example because `newText` comes from
+    ///   another commit.
     public func fullLines(newText: String) -> (old: [String], new: [String])? {
         guard case .text(let hunks) = content else { return nil }
         let new = lines(of: newText).map(\.text)

@@ -1,3 +1,4 @@
+import DiffKit
 import Foundation
 import Testing
 import GitHubKit
@@ -56,6 +57,39 @@ struct LiveTests {
         // 836 changed files; GitHub renders at most 300.
         await #expect(throws: GitHubError.diffTooLarge) {
             try await client.pullRequestDiff(repository: RepositoryRef(owner: "rust-lang", name: "rust"), number: 149_543)
+        }
+    }
+
+    @Test func aDiffOverTheLineLimitIsBuiltFromTheFileList() async throws {
+        let repository = RepositoryRef(owner: "denoland", name: "deno")
+        await #expect(throws: GitHubError.diffTooLarge) {
+            try await client.pullRequestDiff(repository: repository, number: 17_648)
+        }
+
+        let files = try await client.pullRequestFiles(repository: repository, number: 17_648)
+        let diff = Diff(parsing: PullRequestFile.unifiedDiff(of: files))
+        #expect(diff.files.count == 123)
+        // The counts that the pull request's page shows.
+        #expect(diff.files.reduce(0) { $0 + $1.additions } == 39_975)
+        #expect(diff.files.reduce(0) { $0 + $1.deletions } == 40_114)
+        #expect(diff.files.count { $0.content == .omitted } == 5)
+    }
+
+    /// The pull request has 182 added, removed, modified, and renamed files. Some of the renamed
+    /// files have no changes.
+    @Test func aDiffBuiltFromTheFileListMatchesGitHubsDiff() async throws {
+        let repository = RepositoryRef(owner: "cognitedata", name: "cognite-sdk-js")
+        let expected = Diff(parsing: try await client.pullRequestDiff(repository: repository, number: 381))
+        let files = try await client.pullRequestFiles(repository: repository, number: 381)
+        let built = Diff(parsing: PullRequestFile.unifiedDiff(of: files))
+
+        #expect(built.files.map(\.change) == expected.files.map(\.change))
+        #expect(built.files.map(\.additions) == expected.files.map(\.additions))
+        #expect(built.files.map(\.deletions) == expected.files.map(\.deletions))
+        for (built, expected) in zip(built.files, expected.files) where built.content != .omitted {
+            // The file list joins two hunks that are one line apart, so the test compares only the changed lines.
+            func changes(_ file: FileDiff) -> [DiffLine] { file.hunks.flatMap(\.lines).filter { $0.kind != .context } }
+            #expect(changes(built) == changes(expected), "\(built.path)")
         }
     }
 

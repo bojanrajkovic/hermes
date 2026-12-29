@@ -21,8 +21,8 @@ public enum GitHubError: Error, Sendable, Equatable {
     /// The response did not have the expected shape. `description` names the
     /// failing key.
     case decoding(description: String)
-    /// GitHub refused to render the diff because it is too large (HTTP 406).
-    /// Compute the diff from a local clone instead.
+    /// GitHub refused to render the diff because it is too large (HTTP 406), or
+    /// the pull request changes more files than GitHub lists.
     case diffTooLarge
     /// The job has no downloadable log: it expired, has not started, was
     /// skipped, or the check is not a GitHub Actions job.

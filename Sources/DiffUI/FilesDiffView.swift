@@ -147,8 +147,9 @@ struct FileHeader: View {
             ViewedButton(file: file, model: files.model).font(Theme.Fonts.detailTitle)
             Menu {
                 Button("Open File", systemImage: "doc.text") { files.openFile(of: file) }
-                    // A deleted file has no version at the head commit, and a binary file has no lines.
-                    .disabled(file.diff.newPath == nil || file.diff.content == .binary)
+                    // A deleted file has no version at the head commit, and a binary file has no lines. If GitHub
+                    // omitted the diff and sent line counts of 0, the file can be binary.
+                    .disabled(file.diff.newPath == nil || (!file.diff.isText && file.diff.additions + file.diff.deletions == 0))
                 if file.isMarkdown {
                     Button("Rendered", systemImage: "doc.richtext") { files.renderedFile = file }
                         .accessibilityHint("Shows the file as a page, with its changes marked")

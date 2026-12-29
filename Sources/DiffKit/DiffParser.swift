@@ -67,7 +67,8 @@ struct DiffParser {
     private mutating func parseFile(gitLine: Range<Int>, entriesByPath: inout [String: Int]) -> FileDiff {
         advance()
         var oldMode: String?, newMode: String?
-        var isNew = false, isDeleted = false, isBinary = false
+        var isNew = false, isDeleted = false, isBinary = false, isOmitted = false
+        var additions = 0, deletions = 0
         var renameFrom: String?, renameTo: String?, copyFrom: String?, copyTo: String?
         var minusPath: String?, plusPath: String?
 
@@ -107,12 +108,17 @@ struct DiffParser {
                 isDeleted = isDeleted || plusPath == nil
             } else if dropPrefix("Binary files ", from: line) != nil || dropPrefix("GIT binary patch", from: line) != nil {
                 isBinary = true
+            } else if let rest = dropPrefix("Diff omitted ", from: line) {
+                isOmitted = true
+                var cursor = rest.lowerBound
+                additions = parseRange(sign: 0x2B, at: &cursor, end: rest.upperBound)?.start ?? 0
+                cursor += 1
+                deletions = parseRange(sign: 0x2D, at: &cursor, end: rest.upperBound)?.start ?? 0
             }
             advance()
         }
 
         var hunks: [Hunk] = []
-        var additions = 0, deletions = 0
         while let line, let header = dropPrefix("@@ ", from: line),
               let hunk = parseHunk(header: header, additions: &additions, deletions: &deletions) {
             hunks.append(hunk)
@@ -145,7 +151,7 @@ struct DiffParser {
         return FileDiff(
             id: earlier == 0 ? path : "\(path)\0\(earlier)",
             change: change,
-            content: isBinary ? .binary : .text(hunks),
+            content: isBinary ? .binary : isOmitted ? .omitted : .text(hunks),
             oldMode: isNew ? nil : oldMode,
             newMode: isDeleted ? nil : newMode,
             additions: additions,

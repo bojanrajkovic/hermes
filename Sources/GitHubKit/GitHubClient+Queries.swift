@@ -207,7 +207,7 @@ extension GitHubClient {
     /// Hermes to back off for at most a minute, which is how a burst trips the
     /// secondary rate limit. Not for mutations: one may have been applied
     /// before the gateway gave up.
-    private func retryingReads<T: Sendable>(_ read: () async throws -> T) async throws -> T {
+    func retryingReads<T: Sendable>(_ read: () async throws -> T) async throws -> T {
         for _ in 1...2 {
             do {
                 return try await read()
@@ -360,7 +360,7 @@ extension GitHubClient {
     /// Loads a pull request's changes as unified diff text.
     ///
     /// - Throws: `GitHubError.diffTooLarge` when GitHub refuses to render the
-    ///   diff. Compute it from a local clone instead.
+    ///   diff. Compute it from a local clone, or build it from `pullRequestFiles`.
     public func pullRequestDiff(repository: RepositoryRef, number: Int) async throws -> String {
         do {
             let data = try await get(
