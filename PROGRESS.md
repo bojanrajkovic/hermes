@@ -60,6 +60,8 @@ What is built and works, and what is known not to work or is unverified.
 - A pull request has four tabs: Conversation, Files, Checks, and Sessions.
 - Conversation shows the description, comments, review summaries, commits,
   linked issues, and a checks summary, with Markdown rendered as on github.com.
+  Images attached on github.com load from signed URLs. See
+  [plans/github.md](plans/github.md#images-attached-on-githubcom).
   A linked issue can be in another repository.
 - A comment box at the end of a pull request's or an issue's conversation
   sends a comment outside any review. Unsent text is saved beside the item's
@@ -399,10 +401,10 @@ What is built and works, and what is known not to work or is unverified.
   outside the changed files, and listed references. The simulator's network
   is never cellular, so only the tests of `ArchiveDownloadDecision` cover the
   wait on cellular data and in Low Data Mode.
-- **An image attached in a private repository.** The app asks GitHub for a
-  signed URL before it opens an attached image. In the simulator, a debug build
-  opened an image attached in a public repository from its signed URL. Nobody
-  has opened an image attached in a private repository.
+- **An image attached in a private repository.** The Mac and iOS apps load an
+  attached image from a signed URL that GitHub returns. Images attached in a
+  public repository load from signed URLs in both apps. Nobody has checked an
+  image attached in a private repository.
 - **Issues, the stack page, and Search on a device.** They were checked in
   the simulator, with invented data and with data that a debug build loaded
   from GitHub using `HERMES_TOKEN`. Nobody has used them on a phone or an
@@ -428,8 +430,6 @@ What is built and works, and what is known not to work or is unverified.
 - Hermes reads, reviews, and merges pull requests, and marks drafts ready for
   review. It can't close pull requests, resolve threads, or edit or delete
   posted comments.
-- An image attached in a private repository doesn't show in rendered Markdown,
-  because the page loads images without a github.com session.
 - Only github.com is supported, not GitHub Enterprise Server.
 - GitHub's search returns at most 1,000 results, so Hermes lists at most
   1,000 open pull requests and 1,000 review requests per account. A pull

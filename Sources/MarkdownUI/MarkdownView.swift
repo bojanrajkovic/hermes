@@ -38,6 +38,8 @@ public struct MarkdownView: View {
     ///   - baseURL: Relative links and image paths resolve against this URL.
     ///     With `nil`, relative links do nothing and relative images do not load.
     ///     With a `file:` directory, relative images load only from inside that directory.
+    ///     An image attached in a private repository loads only when `baseURL` is the
+    ///     github.com URL of a page in that repository and the app sets the `signImageURL` action.
     ///   - sizing: Whether the view scrolls or sizes itself to its content.
     public init(markdown: String, baseURL: URL? = nil, sizing: Sizing = .fill) {
         payload = MarkdownPayload(content: .document(markdown: markdown), baseURL: baseURL, sizing: sizing)

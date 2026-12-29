@@ -14,7 +14,7 @@ documentation. Read it with [PROGRESS.md](PROGRESS.md) to get up to speed.
 
 - [plans/architecture.md](plans/architecture.md): the targets, what each owns, how state and data flow, and each window's back and forward history.
 - [plans/store.md](plans/store.md): `GitHubStore`, the one copy of everything Hermes knows about GitHub, which answer wins when two fetches disagree, how polling follows what's on screen, the cache that shows the lists at launch, and how the ignore list syncs through iCloud.
-- [plans/github.md](plans/github.md): authentication through `gh`, the API client, and how the lists load.
+- [plans/github.md](plans/github.md): authentication through `gh`, the API client, how the lists load, and how the apps load images attached on github.com.
 - [plans/diff-viewer.md](plans/diff-viewer.md): loading, rendering, and refreshing a diff; review comments; go to definition.
 - [plans/deep-links.md](plans/deep-links.md): the `hermes://` links and what each opens.
 - [plans/sessions.md](plans/sessions.md): launching Claude Code sessions, worktrees, and the embedded terminal.

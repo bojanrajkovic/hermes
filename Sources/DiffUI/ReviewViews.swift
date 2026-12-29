@@ -105,7 +105,7 @@ struct ThreadView: View {
             if !isCollapsed {
                 ForEach(thread.comments) { comment in
                     Divider()
-                    CommentView(author: comment.author, date: comment.createdAt, markdown: comment.body)
+                    CommentView(author: comment.author, date: comment.createdAt, markdown: comment.body, baseURL: review.pullRequest.url)
                         .padding(ReviewMetrics.cardPadding)
                 }
                 ForEach(review.layout.replies[thread.id] ?? []) { draft in
@@ -212,6 +212,7 @@ private struct CommentView<Accessory: View>: View {
     /// `nil` for a comment that is not on GitHub yet.
     let date: Date?
     let markdown: String
+    let baseURL: URL
     @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
@@ -230,7 +231,7 @@ private struct CommentView<Accessory: View>: View {
             }
             .font(.callout)
             .lineLimit(1)
-            MarkdownView(markdown: markdown, sizing: .fitContent)
+            MarkdownView(markdown: markdown, baseURL: baseURL, sizing: .fitContent)
         }
     }
 
@@ -252,8 +253,8 @@ private struct CommentView<Accessory: View>: View {
 }
 
 extension CommentView where Accessory == EmptyView {
-    init(author: User?, date: Date?, markdown: String) {
-        self.init(author: author, date: date, markdown: markdown) { EmptyView() }
+    init(author: User?, date: Date?, markdown: String, baseURL: URL) {
+        self.init(author: author, date: date, markdown: markdown, baseURL: baseURL) { EmptyView() }
     }
 }
 
@@ -288,7 +289,7 @@ struct DraftView: View {
     }
 
     private var content: some View {
-        CommentView(author: nil, date: nil, markdown: draft.body) {
+        CommentView(author: nil, date: nil, markdown: draft.body, baseURL: review.pullRequest.url) {
             Badge(text: "Pending", symbol: "clock")
             Button("Edit Comment", systemImage: "pencil") { review.open(.edit(draft: draft.id)) }
                 .help("Edit Comment")
@@ -353,7 +354,7 @@ struct CommentComposer: View {
                     if isEmpty {
                         Text("Nothing to preview.").foregroundStyle(.secondary).padding(8)
                     } else {
-                        MarkdownView(markdown: text, sizing: .fitContent)
+                        MarkdownView(markdown: text, baseURL: review.pullRequest.url, sizing: .fitContent)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: Theme.composerMinHeight, alignment: .topLeading)
