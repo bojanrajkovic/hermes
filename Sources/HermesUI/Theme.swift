@@ -103,6 +103,15 @@ public enum Theme {
     /// The width of the find bar's search field in the log viewer and the diff.
     public static let findFieldWidth: CGFloat = 200
 
+    #if os(iOS)
+    // MARK: Code
+    /// The font size of a diff's code and a check's log. It's the size of the smallest caption text
+    /// style, which grows and shrinks with the system's text size. The size is small because a phone
+    /// is narrow, and fewer lines wrap in a small font. It stops growing at 24 points, where about 26
+    /// characters fit across a phone.
+    public static var codeFontSize: Double { min(UIFont.preferredFont(forTextStyle: .caption2).pointSize, 24) }
+    #endif
+
     // MARK: Type scale
     //
     // The whole app's typography lives here so hierarchy stays consistent and
