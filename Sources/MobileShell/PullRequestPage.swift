@@ -12,8 +12,8 @@ enum PullRequestRoute: Hashable {
 }
 
 /// A pull request's overview: its title and badges, the Review button and the Merge menu, the
-/// rows that open its files, checks, and stack, then its description and timeline. It reads
-/// everything it shows from the store.
+/// rows that open its files, checks, and stack, then its description and timeline. The comment box
+/// is at the bottom of the page. The page reads everything it shows from the store.
 struct PullRequestPage: View {
     let key: ItemKey
     let store: GitHubStore
@@ -21,6 +21,7 @@ struct PullRequestPage: View {
     @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : Demo.screen == "stack" ? .stack : nil
     @Environment(\.isDemo) private var isDemo
     @Environment(\.tabFiles) private var files
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -61,6 +62,7 @@ struct PullRequestPage: View {
             .frame(maxWidth: Theme.conversationMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .commentBox(on: key, subjectID: pullRequest.id)
         .defaultScrollAnchor(Demo.screen == "timeline" ? .bottom : .top)
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
         .refreshable { await Task { await refresh() }.value }
@@ -70,31 +72,10 @@ struct PullRequestPage: View {
     }
 
     private func header(_ pullRequest: PullRequest) -> some View {
-        VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-            Text("\(Text(pullRequest.title)) \(Text(verbatim: "#\(pullRequest.number)").foregroundStyle(.secondary))")
-                .font(Theme.Fonts.detailTitle)
-                .textSelection(.enabled)
-
-            HStack(spacing: Theme.rowMetaSpacing) {
-                Text(pullRequest.repository.description).truncationMode(.middle)
-                Text(verbatim: "·")
-                AvatarView(url: pullRequest.author?.avatarURL)
-                Text(pullRequest.author?.login ?? "ghost")
-                Text(verbatim: "·")
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    Text("updated \(pullRequest.updatedAt.formatted(.relative(presentation: .named, unitsStyle: .narrow)))")
-                }
-                .layoutPriority(1)
-            }
-            .lineLimit(1)
-            .font(Theme.Fonts.pageMeta)
-            .foregroundStyle(.secondary)
-
-            FlowLayout(spacing: Theme.rowMetaSpacing) {
-                PullRequestBadges(pullRequest: pullRequest)
-                let checks = StatusKind(pullRequest.checkState)
-                Badge(checks.label, systemImage: checks.symbol, tint: checks.tint)
-            }
+        ItemHeader(key: key, title: pullRequest.title, author: pullRequest.author, updatedAt: pullRequest.updatedAt) {
+            PullRequestBadges(pullRequest: pullRequest)
+            let checks = StatusKind(pullRequest.checkState)
+            Badge(checks.label, systemImage: checks.symbol, tint: checks.tint)
         }
     }
 
@@ -123,7 +104,7 @@ struct PullRequestPage: View {
             if let stack = pullRequest.stack {
                 Divider().padding(.leading, Theme.cardPadding)
                 row("Stack \(stack.position) of \(stack.size)", action: { pushed = .stack }) {
-                    Text(verbatim: "→ \(stack.baseRefName)").truncationMode(.middle)
+                    Text(verbatim: "→ \(stack.baseRefName)").lineLimit(1).truncationMode(.middle)
                 }
             }
         }
@@ -133,15 +114,21 @@ struct PullRequestPage: View {
     private func row(
         _ title: String, action: @escaping () -> Void, @ViewBuilder summary: () -> some View
     ) -> some View {
-        Button(action: action) {
+        // At an accessibility text size, the title and the summary don't fit side by side, so the summary is under the title.
+        let isStacked = typeSize.isAccessibilitySize
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: Theme.rowGlyphSpacing))
+        return Button(action: action) {
             HStack(spacing: Theme.rowGlyphSpacing) {
-                // The title always shows in full, so in a narrow row the summary truncates or shows fewer values.
-                Text(title).font(Theme.Fonts.rowTitle).fixedSize()
-                Spacer(minLength: Theme.rowGlyphSpacing)
-                HStack(spacing: Theme.rowGlyphSpacing) { summary() }
-                    .font(Theme.Fonts.rowSummary)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                layout {
+                    // When the title and summary are side by side, the title stays on one line. In a narrow row, the
+                    // summary wraps or shows fewer values.
+                    Text(title).font(Theme.Fonts.rowTitle).fixedSize(horizontal: !isStacked, vertical: true)
+                    HStack(spacing: Theme.rowGlyphSpacing) { summary() }
+                        .font(Theme.Fonts.rowSummary)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(isStacked ? .leading : .trailing)
+                        .frame(maxWidth: .infinity, alignment: isStacked ? .leading : .trailing)
+                }
                 Image(systemName: "chevron.right")
                     .font(Theme.Fonts.pageMeta.weight(.semibold))
                     .foregroundStyle(.tertiary)

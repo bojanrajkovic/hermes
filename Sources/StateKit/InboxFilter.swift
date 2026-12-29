@@ -112,4 +112,14 @@ public struct InboxList: Sendable {
     /// The reason each pull request needs the viewer's attention, by node ID. It's empty for
     /// every filter except `needsAttention`.
     public let reasons: [String: AttentionReason]
+
+    /// The pull requests of every group, top row first.
+    public var pullRequests: [PullRequest] {
+        groups.flatMap { group in
+            switch group {
+            case .single(let pullRequest): [pullRequest]
+            case .stack(let stack): stack.pullRequests
+            }
+        }
+    }
 }

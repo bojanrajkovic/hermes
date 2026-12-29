@@ -6,7 +6,8 @@ request's overview: its state, description, timeline, checks, and stack. It
 lists a pull request's changed files and shows each file's diff with its
 review threads. From a diff, it shows the lines that the diff leaves out, the
 whole file, and a Markdown file's rendered diff. The user can mark a file as
-viewed, comment on lines, reply to threads, submit a review, and merge. The app lists a repository's issues,
+viewed, comment on lines, reply to threads, submit a review, comment on a pull
+request or an issue, and merge. The app lists a repository's issues,
 shows an issue, and searches the loaded pull requests and issues. It opens
 `hermes://` links, and its share extension opens github.com links.
 
@@ -435,10 +436,11 @@ first screen.
 `AppModel` creates a `UserModel` for the current user, and a new one when the
 current user changes. A `UserModel` owns that user's `GitHubStore`, and every
 list reads its rows from the store, as on the Mac. The store reloads its
-`watched` pull requests by ID on each refresh. On iOS, these are the pull
-request that each tab has open and the selected owner's attention list. The
-store reloads an open issue when it reloads the issue list of the issue's
-repository.
+`watched` pull requests by ID on each refresh. On iOS, the store watches the
+pull request that is open in each tab and every pull request in the selected
+owner's attention list. That list includes the stack members that don't need
+the user's attention. The store reloads an open issue when it reloads the issue list of
+the issue's repository.
 
 The store's cache works as [store.md](store.md#cache-between-launches)
 describes. A `UserModel` restores the cache in its initializer, and `RootView`
@@ -465,6 +467,17 @@ The iOS lists differ from the Mac's:
 - They list repositories that the Mac ignores, because the Mac keeps its
   ignore list in its own settings.
 - A stack always shows its pull requests.
+
+The Inbox's All chip can show a smaller number than GitHub's search for the
+owner's open pull requests (`is:pr is:open user:<owner>`). The chip doesn't count:
+
+- a bot's pull request, unless it has a failed check or conflicts. The Bots
+  chip counts every bot pull request.
+- a pull request in an archived repository
+- a pull request in a repository that the user can't push to, unless the pull
+  request involves the user
+
+Both numbers include drafts.
 
 ### Keeping the lists fresh
 
@@ -556,14 +569,15 @@ On a wide screen, `MainView` animates these changes:
 
 | Change | Animation | With Reduce Motion |
 |---|---|---|
-| The files open or close | The files slide in from the trailing edge over the item's page, and slide back out when they close | Crossfade |
+| The files open or close | Crossfade | Crossfade |
 | Another item opens | Crossfade | Crossfade |
 | The list pane hides or shows | The page slides with the pane | None |
 
-Both slides use `Theme.pushSpring`, which matches the animation that a
+The slide uses `Theme.pushSpring`, which matches the animation that a
 navigation stack uses to push a page. When the files open or close, the list
-pane pushes or pops the pull request's page at the same time, so the files and
-that page move together.
+pane pushes or pops the pull request's page. The files and the
+page beside the pane crossfade because, if they slid, the pull request's page
+would move in two places at once.
 
 ### Issues
 
@@ -577,7 +591,7 @@ time. The next page loads when the last row scrolls into view, and that row
 shows how many of the issues have loaded. On each refresh of the owner's
 lists, the store also reloads the issue lists that it has loaded.
 
-`IssuePage` is a read-only page for one issue.
+`IssuePage` shows one issue.
 
 - **The header** shows the title and number, the repository, the author, when
   the issue last changed, the state, the labels, and the assignees.
@@ -588,7 +602,8 @@ lists, the store also reloads the issue lists that it has loaded.
   opens the pull request in the app. A linked pull request can be in another
   repository, so `LinkedPullRequest` stores its repository too.
 
-A pull down reloads the issue, its description, and its comments.
+The [comment box](#the-comment-box) is at the bottom of the page. A pull down
+reloads the issue, its description, and its comments.
 
 ## The pull request page
 
@@ -610,19 +625,21 @@ graph TD
     Stack -->|push| StackPage["StackPage"]
 ```
 
-- **The header** shows the title and number, the repository, the author, and
-  when the pull request last changed. Under them, `PullRequestBadges` in
+- **The header** is `ItemHeader`, which the issue page also uses. It shows the
+  title and number, the repository, the author, and when the pull request last
+  changed. Under them, `PullRequestBadges` in
   `HermesUI` draws the badges that the Mac's header draws: the state, the
   branches, the review decision, and whether the pull request can merge. A
-  badge for the checks follows. `FlowLayout` moves the badges that don't fit
-  onto a new row.
+  badge for the checks follows. When the names or badges don't fit on one row,
+  `FlowLayout` wraps them onto the next.
 - **The Review button and the Merge menu** are under the badges of an open
   pull request. See [Finishing a review](#finishing-a-review) and
   [Merging](#merging).
 - **The rows** each show a summary and open a page. Files changed shows how
   many files the user has marked as viewed and the line counts. Checks shows
-  how many checks passed, failed, or are still running. Stack shows the pull
-  request's position in its stack, and only a stacked pull request has it.
+  how many checks passed, failed, or are still running. That summary wraps when
+  the row is too narrow. Stack shows the pull request's position in its stack,
+  and only a stacked pull request has it.
   `PullRequestRoute` lists the pages that Checks and Stack push.
   [The stack page](#the-stack-page) describes `StackPage`. Files changed opens
   the changed files: see [Files and diff](#files-and-diff).
@@ -631,8 +648,13 @@ graph TD
   activity, and the commits. `activity(of:)` in `GitHubKit` returns the
   activity, which is the comments, the reviews, and the review threads, sorted
   by date. A thread is sorted by the date of its first comment, and a resolved
-  thread starts collapsed. The timeline is read-only: the user replies to a
-  thread from its line in the diff.
+  thread starts collapsed. The user replies to a thread from its line in the
+  diff, not from the timeline.
+- **The comment box** is at the bottom of the page. See
+  [The comment box](#the-comment-box).
+- **At an accessibility text size**, the Merge menu is under the Review button,
+  each row's summary is under its title, and a long badge wraps.
+  Without these changes, the page would be wider than the list pane.
 - **The Open on GitHub button** is in the navigation bar. It opens the pull
   request in the browser.
 
@@ -640,6 +662,25 @@ The store polls GitHub for the pull request while the page is on screen,
 because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull
 request, its detail, and its checks. When the detail fails to load, the
 timeline shows the error with a Try Again button.
+
+### The comment box
+
+`commentBox(on:subjectID:)` in `MobileShell` adds a text field and a Send
+button to the pull request's page and to the issue's page. The comment isn't
+part of a review. The box stays at the bottom of the page while the
+page scrolls, because a long conversation would otherwise hide it. It moves up
+with the keyboard, and a drag on the page closes the keyboard. The field grows
+to `Theme.commentBoxMaxLines` lines, and then its text scrolls.
+
+`CommentDraft` in `StateKit` stores the text and sends it. The Mac's comment
+box uses it too. When GitHub accepts the comment, the store adds it to the
+conversation. When the request fails, an alert shows the reason and the text
+stays in the box. The app saves unsent text in the user's directory, with the
+pending reviews.
+
+`UserModel` keeps one `CommentDraft` for each item. If the page moves between
+the list pane and the rest of the screen during a request, it still uses the
+same draft, so the user can't send the comment twice.
 
 ### Markdown
 
@@ -660,7 +701,10 @@ the Checks row's summary.
 
 `StackPage` lists the pull requests of a stack, bottom first, under the
 stack's row. The current pull request's row is highlighted. A tap on another
-row shows that pull request's page in place of the current one.
+row shows that pull request's page in place of the current one. On the
+folding iPhone, the system puts the status bar and the buttons beside the page.
+The rows of a plain list extend to the edge on that side, so the list uses the
+inset grouped style, as the Checks page does.
 
 The iOS app can't run `git`, so the members come from GitHub alone.
 `GitHubStore.loadStack(of:)` requests the stack's pull request numbers, loads
@@ -864,7 +908,7 @@ no comment is new. When the store loads a merged or closed pull request,
 `FinishReviewSheet` in `DiffUI` submits the review. Both the Review button on
 the pull request's page and the Review button above the diff open it. The
 title of the button on the page shows the number of pending comments:
-"Review · 2 pending".
+"Review · 2 pending", or "Review · 2" when the button is too narrow.
 
 The sheet has a summary field and the three verdicts: Comment, Approve, and
 Request Changes. On the user's own pull request, only Comment is enabled. Under the

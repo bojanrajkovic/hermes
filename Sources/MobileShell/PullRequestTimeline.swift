@@ -5,7 +5,7 @@ import MarkdownUI
 import StateKit
 import SwiftUI
 
-/// A pull request's read-only timeline. It shows the description, the requested reviewers, the
+/// A pull request's timeline. It shows the description, the requested reviewers, the
 /// activity (comments, reviews, and review threads, sorted by date), and then the commits.
 ///
 /// `body` returns its views as siblings, and the page's `VStack` lays them out.

@@ -5,8 +5,8 @@ import StateKit
 import SwiftUI
 
 /// Shows an issue's title, state, and labels, then its description, the pull requests that
-/// close it, and its comments. The page is read-only. It reads everything that it shows from
-/// the store.
+/// close it, and its comments. The comment box is at the bottom of the page. The page reads
+/// everything that it shows from the store.
 struct IssuePage: View {
     let key: ItemKey
     let store: GitHubStore
@@ -31,6 +31,7 @@ struct IssuePage: View {
             .frame(maxWidth: Theme.conversationMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .commentBox(on: key, subjectID: issue.id)
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
         .refreshable { await Task { await refresh() }.value }
         .toolbar {
@@ -44,26 +45,7 @@ struct IssuePage: View {
 
     private func header(_ issue: Issue) -> some View {
         VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-            Text("\(Text(issue.title)) \(Text(verbatim: "#\(issue.number)").foregroundStyle(.secondary))")
-                .font(Theme.Fonts.detailTitle)
-                .textSelection(.enabled)
-
-            HStack(spacing: Theme.rowMetaSpacing) {
-                Text(key.repository.description).truncationMode(.middle)
-                Text(verbatim: "·")
-                AvatarView(url: issue.author?.avatarURL)
-                Text(issue.author?.login ?? "ghost")
-                Text(verbatim: "·")
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    Text("updated \(issue.updatedAt.formatted(.relative(presentation: .named, unitsStyle: .narrow)))")
-                }
-                .layoutPriority(1)
-            }
-            .lineLimit(1)
-            .font(Theme.Fonts.pageMeta)
-            .foregroundStyle(.secondary)
-
-            FlowLayout(spacing: Theme.rowMetaSpacing) {
+            ItemHeader(key: key, title: issue.title, author: issue.author, updatedAt: issue.updatedAt) {
                 if issue.state == .open {
                     Badge("Open", systemImage: "smallcircle.filled.circle", tint: .green)
                 } else {

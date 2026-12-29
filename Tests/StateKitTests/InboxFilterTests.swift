@@ -82,6 +82,7 @@ import Testing
 
         let list = list(.needsAttention, [top, failing, middle, bottom])
         #expect(numbers(list) == [[10, 11, 12], [1]])
+        #expect(list.pullRequests.map(\.number) == [10, 11, 12, 1])
         #expect(list.reasons == [middle.id: .reviewRequested, failing.id: .failingChecks])
     }
 

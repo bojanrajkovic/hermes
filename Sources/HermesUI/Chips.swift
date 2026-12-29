@@ -6,6 +6,7 @@ public struct Badge: View {
     private let text: String
     private let systemImage: String?
     private let tint: Color
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(_ text: String, systemImage: String? = nil, tint: Color = .secondary) {
         self.text = text
@@ -16,14 +17,15 @@ public struct Badge: View {
     public var body: some View {
         HStack(spacing: 3) {
             if let systemImage { Image(systemName: systemImage) }
-            Text(text).lineLimit(1)
+            Text(text).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
         }
         .font(Theme.Fonts.badge)
         .foregroundStyle(tint)
         .padding(.horizontal, Theme.badgePaddingHorizontal)
         .padding(.vertical, Theme.badgePaddingVertical)
         .background(tint.opacity(0.14), in: Capsule())
-        .fixedSize()
+        // At an accessibility text size, one badge can be wider than a phone, so its text wraps.
+        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
         .accessibilityElement(children: .combine)
     }
 }
