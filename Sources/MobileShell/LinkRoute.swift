@@ -9,7 +9,9 @@ enum LinkRoute: Equatable {
     /// Show the page of the pull request or issue. GitHub accepts an issue's number in a pull
     /// request link, and a pull request's number in an issue link. So for a number that isn't
     /// in the store, the app fetches the item from GitHub to find out which kind it is.
-    case item(ItemKey)
+    ///
+    /// With a `target`, show the pull request's changed files at that file, line, or review comment.
+    case item(ItemKey, target: DeepLink.PullRequestTarget? = nil)
     /// Show the repository's pull requests in the Repositories tab.
     case repository(RepositoryRef)
     /// Wait for the account's lists to load, then route the link again. Until then, the app
@@ -40,10 +42,12 @@ enum LinkRoute: Equatable {
             } else {
                 self = hasLoadedLists ? .browser(Self.page("\(repository)")) : .waitForLists
             }
+        case .pullRequest(let repository, let number, let target?) where target.isInFiles:
+            self = .item(ItemKey(repository: repository, number: number), target: target)
         case .issue(let repository, let number, _), .pullRequest(let repository, let number, _):
             let key = ItemKey(repository: repository, number: number)
-            // A web link to the item on screen points to something the page doesn't show, such
-            // as a comment or a commit, so the link opens in the browser.
+            // A web link to the item on screen points to something that the app can't scroll to,
+            // such as a comment on the conversation or a commit, so the link opens in the browser.
             self = isWeb && key == open ? .browser(url) : .item(key)
         case .stack(let repository, let number):
             self = .stack(repository, number: number)
@@ -53,6 +57,16 @@ enum LinkRoute: Equatable {
     /// Returns the URL of the github.com page at `path`.
     static func page(_ path: String) -> URL {
         URL(string: "https://github.com/")!.appending(path: path)
+    }
+}
+
+extension DeepLink.PullRequestTarget {
+    /// Whether the pull request's changed files show this target.
+    fileprivate var isInFiles: Bool {
+        switch self {
+        case .files, .file, .reviewComment: true
+        case .comment: false
+        }
     }
 }
 

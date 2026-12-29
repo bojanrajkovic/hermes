@@ -32,6 +32,10 @@ struct FilesChangedPage: View {
 
     var body: some View {
         FilesDiffView(files: files)
+            // A link in one pull request's files can open another pull request's files on this page. The
+            // diff's collection view always shows the files that it was created with, so the new ID
+            // makes SwiftUI create the view again.
+            .id(ObjectIdentifier(files))
             .archiveProgress(of: files)
             .showing(.pullRequest(files.pullRequest), in: store)
             .sheet(isPresented: $files.showsDefinition) { DefinitionSheet(files: files) }

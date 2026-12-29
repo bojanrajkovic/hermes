@@ -251,18 +251,26 @@ struct Page {
         page.controller.onStartComment = { comments.append($0) }
         page.controller.onSelectMarker = { markers.append($0) }
 
-        try await page.render(.diff(old: "Keep.\n\nOld text here.", new: "Keep.\n\nNew para\nspans two lines.\n\n- item", markers: [4: 2]))
-        #expect(try await page.evaluate("return document.querySelector('.md-badge').textContent") as? String == "2")
+        try await page.render(.diff(old: "Keep.\n\nOld text here.", new: "Keep.\n\nNew para\nspans two lines.\n\n- item", markers: [3: 1, 4: 2]))
+        let badges = try await page.evaluate("return Array.from(document.querySelectorAll('.md-badge'), badge => badge.textContent).join()")
+        #expect(badges as? String == "1,2")
+        // The badges are inside their block and don't overlap.
+        let isStacked = try await page.evaluate("""
+            const [first, second] = Array.from(document.querySelectorAll('.md-badge'), badge => badge.getBoundingClientRect());
+            const block = document.querySelector('.md-added').getBoundingClientRect();
+            return first.bottom <= second.top && second.bottom <= block.bottom;
+            """)
+        #expect(isStacked as? Bool == true)
 
         _ = try await page.evaluate("""
-            document.querySelector('.md-badge').click();
+            document.querySelectorAll('.md-badge').forEach(badge => badge.click());
             const block = document.querySelector('.md-added');
             block.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
             block.querySelector('.md-add').click();
             """)
         try await Task.sleep(for: .milliseconds(200))
 
-        #expect(markers == [4])
+        #expect(markers == [3, 4])
         #expect(comments == [3...4])
     }
 

@@ -283,7 +283,7 @@ final class DiffModel {
     /// and highlights every file after a load.
     @ObservationIgnored var headTree: (@MainActor (String) -> (any SourceTree)?)?
     /// The files on the screen or within a screen's height of it, without the collapsed ones. The
-    /// iOS list sets it. The model loads the colors and hidden lines of a file that comes near.
+    /// iOS list sets it when a scroll settles. The model then loads the files' colors and hidden lines.
     @ObservationIgnored var nearFiles: [FileDiff.ID] = [] {
         didSet { loadNearFiles() }
     }
@@ -355,10 +355,13 @@ final class DiffModel {
     /// follows the store's revision, which the store polls while the pull request
     /// is on screen, a working tree is watched for file changes, and a local
     /// branch for commits. Runs until its task is cancelled.
+    ///
+    /// A screen calls this each time it appears. If a pull request's diff is already loaded, this
+    /// reloads the diff only when the head commit has changed.
     func run() async {
-        await reload()
         switch source {
         case .pullRequest(let pullRequest):
+            if phase != .loaded { await reload() }
             let key = pullRequest.key
             await withTaskGroup(of: Void.self) { group in
                 if let review {
@@ -372,8 +375,10 @@ final class DiffModel {
             }
         #if os(macOS)
         case .workingTree(let directory, _):
+            await reload()
             for await _ in WorkingTree(directory: directory).changes() { await reload() }
         case .localBranch(let checkout, _):
+            await reload()
             // Branch refs are shared by all of the checkout's worktrees, so watching its main one sees every commit.
             for await _ in WorkingTree(directory: checkout.directory).changes() { await reload() }
         #endif
@@ -459,6 +464,7 @@ final class DiffModel {
         if case .pullRequest(let pullRequest) = source { head = pullRequest.headOID }
         await show(text: text, viewedPaths: storedViewedPaths)
         review?.show(diff: diff, head: head)
+        goToPendingTarget()
     }
     #endif
 
@@ -817,6 +823,8 @@ final class DiffModel {
                 return
             }
             if let line = review.layout.line(of: thread.id) {
+                // On the Mac, the table scrolls to `focusedLine`, so only the iOS list needs this call.
+                if listKeepsPlace { reveal(RowID(file: line.file, item: .line(line.line))) }
                 review.focusedLine = line
             } else if let file = files.first(where: { $0.diff.path == thread.path }) {
                 // An outdated thread has no line in the diff. Its file is the nearest place.
@@ -832,12 +840,14 @@ final class DiffModel {
         definitions.openFile(path, line: (file.diff.firstChangedLine ?? 1) - 1)
     }
 
-    /// Scrolls a row to the middle of the list, opening its file first when it is collapsed or rendered.
+    /// Scrolls a row to the middle of the list. If the row's file is collapsed, rendered, or too large
+    /// to show at once, shows the file's diff first.
     /// The list highlights the line for a moment, and `symbol` on it more strongly.
     func reveal(_ row: RowID, symbol: String? = nil) {
         guard let file = files.first(where: { $0.id == row.file }) else { return }
         file.isCollapsed = false
         file.showsRendered = false
+        if file.isHeldBack { showLargeDiff(file) }
         scroll.scroll(to: row, anchor: .center, symbol: symbol)
     }
 

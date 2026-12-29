@@ -9,6 +9,7 @@
   --md-modified: #9a6700;
   --md-accent: #0969da;
   --md-gutter: 40px;
+  --md-badge-step: 26px; /* The distance from the top of one badge to the top of the next badge in the same block. */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -175,7 +176,8 @@ body.fit:not(.diff) .markdown-body {
 }
 
 .md-add { left: -32px; font-size: 16px; }
-.md-badge { right: -32px; }
+.md-badge { right: -32px; top: calc(var(--md-badge-index) * var(--md-badge-step)); }
+[data-start] { min-height: calc(var(--md-badges, 0) * var(--md-badge-step)); }
 
 .md-block:not(.md-unchanged) > .md-add { left: -24px; }
 .md-block:not(.md-unchanged) > .md-badge { right: -24px; }
@@ -186,3 +188,26 @@ body.fit:not(.diff) .markdown-body {
 .markdown-body li > .md-badge { right: -32px; }
 
 .markdown-body img:not(a img) { cursor: zoom-in; }
+
+/* On a touch screen, the page has narrow gutters. Each badge is inside its block instead of in the
+   gutter, and its touch target is 44 pixels wide and high. */
+@media (pointer: coarse) {
+  :root {
+    --md-gutter: 16px;
+    --md-badge-step: 44px;
+  }
+
+  .markdown-body [data-start]:has(> .md-badge) {
+    min-height: calc(var(--md-badges, 1) * var(--md-badge-step));
+    padding-right: 44px;
+  }
+
+  .markdown-body [data-start] > .md-badge { right: 0; }
+  .markdown-body .md-block:not(.md-unchanged) > .md-badge { right: 8px; }
+
+  .md-badge::after {
+    content: "";
+    position: absolute;
+    inset: 0 -11px -22px;
+  }
+}

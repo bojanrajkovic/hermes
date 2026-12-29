@@ -281,8 +281,12 @@ struct MainView: View {
     private func follow(_ url: URL) {
         let lists = store.lists(of: user.owner)
         switch LinkRoute(url: url, open: user.open[tab], repositories: lists.repositories, hasLoadedLists: lists.lastRefresh != nil) {
-        case .item(let key):
-            if store.pullRequest(key) == nil, store.issue(key) == nil { Task { await resolve(key) } } else { show(key) }
+        case .item(let key, let target):
+            if store.pullRequest(key) == nil, store.issue(key) == nil {
+                Task { await resolve(key, target: target) }
+            } else {
+                show(key, target: target)
+            }
         case .repository(let repository):
             tab = .repositories
             // Closes the item that the tab had open, so the repository's list shows.
@@ -301,15 +305,17 @@ struct MainView: View {
     }
 
     /// Opens the page of a pull request or an issue in the current tab, or in the Inbox when the
-    /// current tab can't push a page.
-    private func show(_ key: ItemKey) {
+    /// current tab can't push a page. With a `target`, it also opens the pull request's changed
+    /// files at that place.
+    private func show(_ key: ItemKey, target: DeepLink.PullRequestTarget? = nil) {
         // The Repositories tab starts on its list of repositories, which doesn't push a page on a narrow screen.
         if tab == .repositories && repositoryPath.isEmpty && sizeClass != .regular { tab = .inbox }
         user.open[tab] = key
+        if let target, let pullRequest = store.pullRequest(key) { user.showFiles(of: pullRequest, in: tab, at: target) }
     }
 
-    /// Fetches the item for `key` from GitHub, and opens its page.
-    private func resolve(_ key: ItemKey) async {
+    /// Fetches the item for `key` from GitHub, and opens it with `show(_:target:)`.
+    private func resolve(_ key: ItemKey, target: DeepLink.PullRequestTarget? = nil) async {
         do {
             let item = try await store.client.item(key)
             switch item {
@@ -317,7 +323,7 @@ struct MainView: View {
                 // Stores the pull request under the key that GitHub returned, because a link can write
                 // the repository's name in a different letter case.
                 store.store(item, for: pullRequest.key)
-                show(pullRequest.key)
+                show(pullRequest.key, target: target)
             case .issue:
                 store.store(item, for: key)
                 show(key)

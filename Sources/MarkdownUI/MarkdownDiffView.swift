@@ -27,16 +27,16 @@ public struct MarkdownDiffView: View {
     ///   - new: The new Markdown source. Pass an empty string for a deleted file.
     ///   - baseURL: Relative links and image paths resolve against this URL.
     ///   - commentMarkers: Comment counts by 1-based line number in `new`.
-    ///     The block containing a line shows a badge with the count. Counts
-    ///     for several lines in one block add up. A line outside every block
-    ///     (a blank line, a link definition) counts toward the closest block
-    ///     above it. Changing the markers redraws only the badges.
+    ///     The block containing a line shows a badge with the count, and a block
+    ///     with several commented lines shows one badge for each. The badge of a
+    ///     line outside every block (a blank line, a link definition) is on the
+    ///     closest block above it. Changing the markers redraws only the badges.
     ///   - sizing: Whether the view scrolls or sizes itself to its content.
     ///   - onStartComment: Called when the user clicks a block's "+" button,
     ///     with the block's 1-based, inclusive line range in `new`. When it's
     ///     `nil`, the view hides the "+" button.
-    ///   - onSelectMarker: Called when the user clicks a badge, with the lowest
-    ///     line number from `commentMarkers` that the badge stands for.
+    ///   - onSelectMarker: Called when the user clicks a badge, with the
+    ///     badge's line number from `commentMarkers`.
     public init(
         old: String,
         new: String,

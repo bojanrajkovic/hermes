@@ -131,7 +131,7 @@ let package = Package(
         .testTarget(name: "DiffKitTests", dependencies: ["DiffKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SyntaxKitTests", dependencies: ["SyntaxKit"]),
         .testTarget(name: "MarkdownUITests", dependencies: ["MarkdownUI"]),
-        .testTarget(name: "DiffUITests", dependencies: ["DiffUI", "StateKit"]),
+        .testTarget(name: "DiffUITests", dependencies: ["DiffUI", "StateKit", "TestSupport"]),
         .testTarget(name: "ChecksUITests", dependencies: ["ChecksUI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SessionsUITests", dependencies: ["SessionsUI"]),
         .testTarget(name: "AccountsUITests", dependencies: ["AccountsUI", "GitHubKit", "TestSupport"]),

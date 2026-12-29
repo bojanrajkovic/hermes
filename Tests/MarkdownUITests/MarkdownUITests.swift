@@ -277,7 +277,7 @@ struct MarkdownCore {
 
     @Test func markersGoToTheContainingOrPrecedingBlock() {
         let units = [1...1, 3...5, 8...8]
-        #expect(core.assignMarkers(units: units, markers: [4: 2, 5: 1]) == ["1:3:4"])
+        #expect(core.assignMarkers(units: units, markers: [4: 2, 5: 1]) == ["1:2:4", "1:1:5"])
         #expect(core.assignMarkers(units: units, markers: [6: 1, 9: 1]) == ["1:1:6", "2:1:9"])
         #expect(core.assignMarkers(units: [3...4], markers: [1: 1]) == ["0:1:1"])
         #expect(core.assignMarkers(units: units, markers: [3: 0]) == [])

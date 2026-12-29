@@ -651,6 +651,18 @@ struct ReviewModelTests {
         #expect(model.selection?.lines == [.addition(new: 4), .addition(new: 5)])
     }
 
+    @Test func keepingAnUnfinishedCommentLeavesOnlyItsLinesSelected() {
+        let model = makeModel()
+        model.startComment(file: file.id, from: lines[3], to: lines[4])
+        model.composer?.text = "draft"
+        model.beginDrag(file: file.id, line: lines[0])
+        model.endDrag(extendsSelection: false)
+        #expect(model.discardRequest != nil)
+        // The user chooses Keep Editing.
+        model.discardRequest = nil
+        #expect(model.selection?.lines == [.addition(new: 4), .addition(new: 5)])
+    }
+
     @Test func aDragSelectsARangeAndAShiftClickExtendsIt() {
         let model = makeModel()
         model.beginDrag(file: file.id, line: lines[3])

@@ -12,13 +12,18 @@ import SwiftUI
 /// are on screen.
 public struct FinishReviewSheet: View {
     private let files: ChangedFiles
+    private let onMove: () -> Void
     @State private var event = ReviewSubmission.Event.comment
     /// True from the tap on Submit until the review is sent and the threads have loaded again.
     @State private var isSubmitting = false
     @Environment(\.dismiss) private var dismiss
 
-    public init(files: ChangedFiles) {
+    /// - Parameter onMove: Called after the user chooses an outdated draft to move and the sheet
+    ///   starts to close. The user picks the new line in the diff, so a page that doesn't show the diff opens
+    ///   the diff in this closure.
+    public init(files: ChangedFiles, onMove: @escaping () -> Void = {}) {
         self.files = files
+        self.onMove = onMove
     }
 
     public var body: some View {
@@ -73,7 +78,7 @@ public struct FinishReviewSheet: View {
                         (draft.anchor.map { "\($0.path), \(lineRangeLabel($0))" } ?? "Reply to a thread that no longer exists", draft)
                     },
                     header: "Outdated Drafts",
-                    footer: "These comments are on lines that are no longer in the diff, so the review doesn't send them. They stay on this device.",
+                    footer: "These comments are on lines that are no longer in the diff, so the review doesn't send them. To send a comment, move it to a line of the diff.",
                     review
                 )
             }
@@ -118,6 +123,16 @@ public struct FinishReviewSheet: View {
                             .truncationMode(.middle)
                         PendingComment(draft: draft, review: review, baseURL: files.baseURL, canEdit: false)
                             .padding(.horizontal, -Theme.cardPadding)
+                        // A reply has no anchor, because it belongs to its thread.
+                        if draft.anchor != nil {
+                            Button("Move to a Line…", systemImage: "arrow.turn.down.right") {
+                                review.reanchoring = draft.id
+                                dismiss()
+                                onMove()
+                            }
+                            // Without a style, a tap anywhere on the form's row presses the button.
+                            .buttonStyle(.borderless)
+                        }
                     }
                 }
             } header: {

@@ -40,10 +40,13 @@ public struct FilesDiffView: View {
             case .loaded where model.files.isEmpty:
                 ContentUnavailableView("No Changed Files", systemImage: "doc.on.doc")
             case .loaded:
-                diff
-                    .navigationSubtitle(Text(verbatim: viewedSummary(
-                        viewed: model.viewedCount, of: model.files.count, additions: model.additions, deletions: model.deletions
-                    )))
+                VStack(spacing: 0) {
+                    if let review = model.review, review.reanchoring != nil { MoveDraftBar(review: review) }
+                    diff
+                }
+                .navigationSubtitle(Text(verbatim: viewedSummary(
+                    viewed: model.viewedCount, of: model.files.count, additions: model.additions, deletions: model.deletions
+                )))
             }
         }
         .navigationTitle("Files")
@@ -92,6 +95,24 @@ public struct FilesDiffView: View {
             // it. The rows stop at the navigation bar, because its background is clear and the rows
             // would show behind the line with the viewed count.
             .ignoresSafeArea(.container, edges: .bottom)
+    }
+}
+
+/// The bar that shows above the diff while the user moves an outdated draft. The next long press on
+/// a line moves the draft to that line.
+private struct MoveDraftBar: View {
+    let review: ReviewModel
+
+    var body: some View {
+        HStack(spacing: Theme.rowGlyphSpacing) {
+            Label("Touch and hold a line to move the comment there.", systemImage: "arrow.turn.down.right")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Cancel") { review.reanchoring = nil }
+        }
+        .font(Theme.Fonts.pageMeta)
+        .padding(.horizontal, Theme.detailInset)
+        .frame(minHeight: Theme.tapSize)
+        .background(.bar)
     }
 }
 
@@ -166,8 +187,8 @@ private struct RenderedFilePage: View {
 }
 
 /// A Markdown file's diff as a rendered page: the new version, with the changes from the old
-/// version marked on its blocks. A block with comments has a badge, and a tap on the badge
-/// shows the comments of the block's first commented line in the sheet.
+/// version marked on its blocks. A block has a badge for each commented line, and a tap on a
+/// badge shows that line's comments in the sheet.
 private struct RenderedFile: View {
     let file: FileModel
     let model: DiffModel

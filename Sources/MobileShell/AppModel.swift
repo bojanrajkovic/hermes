@@ -209,11 +209,13 @@ final class UserModel {
     /// When the user last visited each pull request's files, by the pull request's ID.
     private var filesVisits: [String: Date] { defaults.dictionary(forKey: visitsKey) as? [String: Date] ?? [:] }
 
-    /// Shows the changed files of `pullRequest` in `tab`, at the row that was last at the top. They
-    /// are the `ChangedFiles` that the tab created when it opened the pull request.
-    func showFiles(of pullRequest: PullRequest, in tab: AppTab) {
+    /// Shows the changed files of `pullRequest` in `tab`. The diff scrolls to `target`, or to the row
+    /// that was last at the top when `target` is nil. The files are the `ChangedFiles` that the tab
+    /// created when it opened the pull request.
+    func showFiles(of pullRequest: PullRequest, in tab: AppTab, at target: DeepLink.PullRequestTarget? = nil) {
         let shown = sharedFiles(of: pullRequest)
         shown.closePages()
+        if let target { shown.show(target) }
         // The files were created when the tab opened the pull request, and the user may have visited them since.
         shown.lastVisit = lastFilesVisit(of: pullRequest)
         openFiles[tab] = shown

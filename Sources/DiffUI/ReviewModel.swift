@@ -309,6 +309,8 @@ final class ReviewModel {
         guard composer?.target != target else { return }
         if let composer, isDirty(composer) {
             discardRequest = .open(target)
+            // Selects the first comment's lines again, in case the user keeps that comment.
+            selectComposerLines()
         } else {
             show(target)
         }
@@ -427,6 +429,11 @@ final class ReviewModel {
     func cancelDrag() {
         guard dragOrigin != nil else { return }
         dragOrigin = nil
+        selectComposerLines()
+    }
+
+    /// Selects the open composer's lines when it's starting a new thread. Otherwise, clears the selection.
+    private func selectComposerLines() {
         if case .thread(let file, _, let anchor) = composer?.target {
             selection = (file, lines(of: anchor, in: file))
         } else {

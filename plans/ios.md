@@ -719,8 +719,10 @@ graph LR
   the files, the scroll starts at the row that was last at its top.
 - **Loading.** `MainView` runs `ChangedFiles.run()` for the selected tab.
   `run()` loads the diff and reloads it when the pull request's head commit
-  changes. The pages apply `.showing(.pullRequest(key), in: store)`, so the
-  store polls for new commits and review threads while a page is on screen.
+  changes. When the user comes back to the tab, the app shows the loaded diff
+  and reloads it only if the head commit has changed. The pages apply
+  `.showing(.pullRequest(key), in: store)`, so the store polls for new commits
+  and review threads while a page is on screen.
   When a tab opens another pull request or closes its pull request, its files
   close.
 
@@ -786,14 +788,17 @@ graph TD
   lines that the diff leaves out. See [File contents](#file-contents).
 - **Notices.** A binary, renamed, or empty file shows the Mac's notice. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
-- **Loading.** A file's syntax colors and hidden lines load when the file is
-  on the screen or less than one screen height away.
+- **Loading.** The app loads the syntax colors and hidden lines of the files on
+  the screen or less than one screen height away. It waits until the user
+  scrolls slower than one screen height a second, because the app may
+  have to request each file from GitHub. A fling doesn't load the files that it passes.
 - **Updates.** When only a row's colors change, as when syntax highlighting
   arrives, the visible cells redraw in place. Any other change adds and
   removes rows without animation, and the first row under the stuck header
-  stays where it is on the screen. When a file collapses, its header stays in
-  place instead. After the view's size changes, the row that was at the top is
-  still at the top.
+  stays where it is on the screen. After a push, the app finds that row by its
+  text, because its line number can change. When a file collapses, its header
+  stays in place instead. After the view's size changes, the row that was at
+  the top is still at the top.
 
 The iOS diff has no side-by-side layout or find bar.
 
@@ -870,7 +875,11 @@ comments aren't on a line of the diff:
 - Replies to threads that are no longer on a line of the diff. The review
   sends them.
 - Outdated drafts, whose lines are no longer in the diff. The review leaves
-  them out.
+  them out. "Move to a Line…" closes the sheet, and opens the files when the
+  sheet is on the pull request's page. A bar above the diff then says to touch
+  and hold a line, and the next long press moves the draft to that line. The
+  bar's Cancel button leaves the draft as it is. `ReviewModel` moves the draft,
+  as on the Mac.
 
 Submit sends the summary, the verdict, and the pending comments as one review.
 The sheet is the confirmation step, so Submit sends the review without asking
@@ -944,15 +953,16 @@ graph TD
   archive lacks: GitHub leaves `export-ignore` paths out of an archive, and
   the app doesn't unpack symbolic links. `ChangedFiles` makes a new tree when
   the head commit changes.
-- **Hidden lines.** The iOS app reads a file's hidden lines when the file
-  comes near the screen, because each read can be a request to GitHub. The Mac
-  reads them for every file after the diff loads. A hunk's row then has a button that says how many lines are hidden,
-  such as "Show 12 hidden lines". When more than 20 lines are hidden, the row
+- **Hidden lines.** The iOS app reads a file's hidden lines when the scroll
+  settles near the file, because the app may have to request each file from
+  GitHub. The Mac
+  reads them for every file after the diff loads. A hunk's row then has a
+  button that says how many lines are hidden, such as "Show 12 hidden lines". When more than 20 lines are hidden, the row
   also has two buttons. One shows the 20 lines after the previous hunk, and
   the other shows the 20 lines before the next hunk. `HunkHeader.expanders`
   lists the buttons for both platforms. When the read fails, the row shows
-  only its heading. The app reads the file again when another file comes near
-  the screen, or when the archive finishes downloading.
+  only its heading. The app reads the file again when the scroll settles near
+  other files, or when the archive finishes downloading.
 - **A whole file.** Open File in the menu of a file's header pushes
   `FileContentView`, scrolled to the file's first change. The definition
   sheet's Open File button pushes it scrolled to the definition's line. In
@@ -963,8 +973,10 @@ graph TD
   header pushes a page that shows `MarkdownDiffView`. As on the Mac, the page
   marks the changed blocks and draws Mermaid diagrams. The page hides the
   Mac's "+" button, because a comment on iOS starts with a long press on a
-  line of the diff. A tap on a block's comment badge opens the sheet that
-  shows the comments of the block's first commented line.
+  line of the diff. A block has a badge for each of its commented lines, and
+  a tap on a badge opens the sheet with that line's comments. On a touch
+  screen, the page has narrower gutters than on the Mac. Each badge is inside
+  its block and has a 44-point touch target.
 
 ## Code navigation
 
@@ -1169,8 +1181,9 @@ user taps in a comment, because it sets the `openURL` action.
 
 | Link | What the app does |
 |------|-------------------|
-| A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. The app ignores the link's comment, file, or line. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
-| A github.com link to the pull request or issue on screen | Opens in the browser, because it points to something the page doesn't show, such as a comment or a commit. |
+| A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. When the link points to a comment on the conversation, the app doesn't scroll to the comment. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
+| A pull request's `/files` or `/changes` page, a file or a line on it, or a review comment | Opens the pull request's changed files and scrolls to the file or the line. When the diff doesn't have the line, the app scrolls to the file. For a review comment, it also shows the comments on that line. The files open in the tab that would show the pull request's page. |
+| Any other github.com link to the pull request or issue on screen | Opens in the browser, because it points to something that the app can't scroll to, such as a comment on the conversation or a commit. |
 | A stack | Shows [the stack page](#the-stack-page). Back returns to the page of the stack's bottom pull request. |
 | `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. If the repository isn't in the lists yet, the app follows the link after the lists finish loading. |
 | A github.com repository page, or any other web page | Opens in the browser. The app can't tell a repository from a page such as `/settings/tokens`, because both paths have two parts. |
