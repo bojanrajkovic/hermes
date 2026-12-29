@@ -29,6 +29,8 @@ public enum MergeBlocker: Hashable, Sendable {
     case draft
     /// GitHub blocks the merge for a reason that Hermes doesn't load, such as an unresolved conversation.
     case otherRequirement
+    /// The viewer can't push to the repository, so GitHub won't let them merge.
+    case noPermission
     /// GitHub hasn't said yet whether the pull request can merge.
     case undetermined
 
@@ -46,7 +48,7 @@ public enum MergeBlocker: Hashable, Sendable {
         switch self {
         case .changesRequested, .checksFailing, .conflicts, .needsRebase, .behind: .problem
         case .checkMissing, .reviewRequired, .checksRunning, .otherRequirement: .waiting
-        case .draft, .undetermined: .neutral
+        case .draft, .noPermission, .undetermined: .neutral
         }
     }
 
@@ -64,6 +66,7 @@ public enum MergeBlocker: Hashable, Sendable {
         case .checksRunning: "Checks running"
         case .draft: "Draft"
         case .otherRequirement: "Merge requirements not met"
+        case .noPermission: "You can't merge in this repository"
         case .undetermined: "Checking whether this can merge"
         }
     }
@@ -116,7 +119,7 @@ public func pullRequestStatus(
     if let strongest = blockers.first { return .blocked(strongest, others: Array(blockers.dropFirst())) }
 
     switch readiness?.state {
-    case .clean, .hasHooks, .unstable: return .ready
+    case .clean, .hasHooks, .unstable: return readiness?.viewerCanPush == false ? .blocked(.noPermission, others: []) : .ready
     case .blocked: return .blocked(.otherRequirement, others: [])
     // The code above already returned a blocker for `dirty` and `behind`. A `draft` state here means that
     // the readiness loaded before the pull request left draft.

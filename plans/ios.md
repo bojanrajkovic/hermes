@@ -768,7 +768,8 @@ When no blocker in the table applies, the line shows one of these:
 
 | Text | Color | When |
 |------|-------|------|
-| Ready to merge | green | GitHub allows the merge |
+| Ready to merge | green | GitHub allows the merge, and the user can push to the repository |
+| You can't merge in this repository | gray | Nothing else blocks the merge, but the user can't push to the repository |
 | Merge requirements not met | orange | GitHub blocks the merge for a reason that the app doesn't load, such as an unresolved conversation |
 | Checking whether this can merge | gray | The merge state hasn't loaded, or GitHub is still computing it |
 
@@ -1078,8 +1079,7 @@ the rules.
 - A draft shows a Ready for Review button in the menu's place when the viewer
   can push.
 - The menu is disabled when all of its choices are unavailable. The
-  [status line](#the-status-line) says what blocks the merge, but it doesn't
-  say when the user lacks permission to merge.
+  [status line](#the-status-line) says what blocks the merge.
 - After a merge the store loads each merged pull request and the owner's
   lists again.
   When GitHub refuses a merge, an alert shows GitHub's reason, and the app
