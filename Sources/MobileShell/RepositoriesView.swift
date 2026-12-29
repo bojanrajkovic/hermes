@@ -78,7 +78,7 @@ struct RepositoryPage: View {
         let hasNoIssues = issues.keys.isEmpty && !issues.hasNextPage && !issues.isLoading && issues.error == nil
 
         List {
-            // The control is the list's pinned section header, as the Inbox's chips are.
+            // The control is the list's pinned section header, so it stays on screen while the rows scroll.
             Section {
                 RefreshError(store: store, login: login)
                 switch list {

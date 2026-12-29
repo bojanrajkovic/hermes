@@ -170,15 +170,10 @@ final class WindowModel {
     }
 
     /// The pull requests under an Inbox filter, grouped by repository.
-    func sections(for filter: InboxFilter) -> [RepositorySection] {
-        if filter == .all {
-            return repositorySections(
-                repositories: repositories, pullRequests: pullRequests, showingAllBots: showingAllBots, includingEmpty: false
-            )
-        }
-        return repositorySections(
-            repositories: repositories, pullRequests: pullRequests.filter(matcher(filter)), showingAllBots: true,
-            includingEmpty: false
+    func list(for filter: InboxFilter) -> InboxList {
+        filter.list(
+            pullRequests, repositories: repositories, viewer: viewer?.login ?? "", attention: github.attention(of: login),
+            now: .now, showingAllBots: showingAllBots
         )
     }
 
@@ -201,15 +196,6 @@ final class WindowModel {
         )
     }
 
-    /// The attention inbox's rows. They contain the ranked pull requests, the rest of each one's
-    /// stack, and each ranked pull request's reason.
-    var attentionRows: InboxList {
-        InboxFilter.needsAttention.list(
-            pullRequests, viewer: viewer?.login ?? "", attention: github.attention(of: login), now: .now,
-            showingAllBots: showingAllBots
-        )
-    }
-
     /// The open pull request, when one is.
     var openPullRequest: ItemKey? {
         if case .pullRequest(let key) = destination { key } else { nil }
@@ -218,8 +204,7 @@ final class WindowModel {
     /// The pull requests in the list on screen, top first.
     var listedPullRequests: [PullRequest] {
         switch scope {
-        case .filter(.needsAttention): attentionRows.pullRequests
-        case .filter(let filter): pullRequests.filter(matcher(filter))
+        case .filter(let filter): list(for: filter).pullRequests
         case .repository(let repository):
             pullRequests.filter { $0.repository == repository && $0.isShown(showingAllBots: showingAllBots) }
         case .sessions: []

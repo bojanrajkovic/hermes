@@ -2,7 +2,9 @@
 
 "Needs Your Attention" is the first filter in the sidebar and the default
 view. It lists the open pull requests in the current account that need
-something from you, ranked by why, with the reason on each row.
+something from you, grouped by repository, with the reason on each row. Hermes
+ranks the pull requests by reason. The repository with the highest-ranked pull
+request comes first, and each repository's pull requests are in rank order.
 
 ## Reasons
 

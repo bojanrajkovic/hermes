@@ -12,6 +12,16 @@ public struct RepositorySection: Identifiable, Hashable, Sendable {
     public let openIssueCount: Int
 
     public var id: RepositoryRef { ref }
+
+    /// The pull requests of every group, top row first.
+    public var pullRequests: [PullRequest] {
+        groups.flatMap { group in
+            switch group {
+            case .single(let pullRequest): [pullRequest]
+            case .stack(let stack): stack.pullRequests
+            }
+        }
+    }
 }
 
 /// Builds the repository list: one section per repository that has an open

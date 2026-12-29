@@ -21,7 +21,7 @@ What is built and works, and what is known not to work or is unverified.
   cached. The first refresh loads only what changed since, and every fetch replaces what the
   cache restored. An account that loaded over a day ago starts empty, another `gh` user's
   cache is dropped at sign-in, and a cache this build can't read is deleted. See [plans/store.md](plans/store.md#cache-between-launches).
-- The attention inbox, "Needs Your Attention": review requests, your pull requests that need action or can merge, new commits since your review, and mentions, ranked by reason. See [plans/attention-inbox.md](plans/attention-inbox.md).
+- The attention inbox, "Needs Your Attention": review requests, your pull requests that need action or can merge, new commits since your review, and mentions, grouped by repository and ranked by reason. See [plans/attention-inbox.md](plans/attention-inbox.md).
 - Webhook forwarders, off by default: with "Get changes as they happen" on in Settings, a change in one of your own repositories, or in an organization you own and picked, shows in about two seconds. See [plans/webhooks.md](plans/webhooks.md).
 - Relay setup: "Set Up a Relay…" in Settings and in first-run setup takes an account the user owns, a relay server, and an invite code. It checks that the relay answers, opens GitHub to create the account's App, hands the App's secrets to the relay, and then offers the App's install page and the join link for members. Several accounts can each have a tenant. See [plans/relay-client.md](plans/relay-client.md).
 - Relay tenants: opening a `hermes://relay.join` link joins a tenant and signs in through the browser. Hermes tells the relay which organization a tenant belongs to, when it knows, so the relay can tell a member with no repository yet from someone outside it. Each tenant keeps a connection to its relay, and a change in a repository the tenant covers reloads its pull request, and the review threads or checks on screen, at once. Those repositories get no webhook forwarder. When a repository is renamed, deleted, archived, or transferred, Hermes reloads the account's repository list at once. Creating a repository or joining a team changes the repositories a tenant covers, and the relay closes the connection so Hermes reconnects. Hermes then reloads the repository list of each account that gained or lost a repository on that account's next refresh. Settings shows each tenant's connection, when it last sent an event, and its relay's commit. Connections are logged at notice level, so `log show` keeps them, and each event at info level. See [plans/relay-client.md](plans/relay-client.md#checking-a-tenant).
@@ -210,9 +210,11 @@ What is built and works, and what is known not to work or is unverified.
 - If the profile request fails after the user approves a code, Try Again sends
   only that request.
 - After sign-in the app shows the Inbox, Repositories, and Search tabs. The
-  Inbox lists an owner's open pull requests under the Mac's Inbox filters, and
-  Needs You is selected at launch. The Repositories tab lists the repositories
-  that have open pull requests or open issues, and a tap on a repository shows
+  Inbox lists an owner's open pull requests under the Mac's Inbox filters,
+  grouped by repository. A menu on the title switches the filter, and Needs You
+  is selected at launch. A tap on a repository's header collapses or expands
+  the repository, and a collapsed repository stays collapsed until the app
+  quits. The Repositories tab lists the repositories that have open pull requests or open issues, and a tap on a repository shows
   its pull requests and its issues.
 - A tap on an issue opens its page: the title, state, labels, and assignees,
   then the description, the linked pull requests, and the comments.

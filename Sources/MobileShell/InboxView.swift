@@ -4,10 +4,11 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The Inbox tab. It shows a chip for each cross-repository filter and lists the pull requests
-/// under the selected filter. The `needsAttention` filter is selected at launch.
+/// The Inbox tab. It lists the pull requests under one cross-repository filter, grouped by
+/// repository. The navigation title is the filter's short title, and a tap on it opens a menu of the
+/// filters. The `needsAttention` filter is selected at launch.
 struct InboxView: View {
-    let user: UserModel
+    @Bindable var user: UserModel
     @Binding var open: ItemKey?
     @State private var filter = InboxFilter.needsAttention
 
@@ -20,72 +21,89 @@ struct InboxView: View {
         let attention = store.attention(of: owner)
         let now = Date.now
         // The All filter lists every bot pull request.
-        let list = filter.list(pullRequests, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
+        let list = filter.list(
+            pullRequests, repositories: user.repositories, viewer: viewer, attention: attention, now: now,
+            showingAllBots: filter == .all
+        )
 
         List {
-            // The chips are the list's pinned section header. If they were in a bar above the
-            // list, the bar's scroll view would inset its content by the navigation bar's safe
-            // area and draw the chips below the bar.
-            Section {
-                RefreshError(store: store, login: owner)
-                PullRequestRows(groups: list.groups, open: $open, reasons: list.reasons, showsRepository: true)
-            } header: {
-                FilterChips(selection: $filter) { filter in
-                    pullRequests.count {
-                        filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
+            RefreshError(store: store, login: owner)
+            ForEach(list.sections) { section in
+                Section {
+                    if !user.collapsedRepositories.contains(section.ref) {
+                        PullRequestRows(groups: section.groups, open: $open, reasons: list.reasons)
                     }
+                } header: {
+                    RepositoryHeader(
+                        section: section, count: list.matchCount(in: section), collapsed: $user.collapsedRepositories
+                    )
                 }
             }
         }
         .listStyle(.plain)
         .overlay {
-            LoadState(store: store, login: owner, isEmpty: list.groups.isEmpty) {
+            LoadState(store: store, login: owner, isEmpty: list.sections.isEmpty) {
                 ContentUnavailableView(
                     "No Pull Requests", systemImage: filter.symbol, description: Text(filter.emptyDescription)
                 )
             }
         }
-        .navigationTitle("Inbox")
+        .navigationTitle(filter.shortTitle)
         .navigationSubtitle(owner)
+        // iOS draws the title menu's chevron only on an inline title.
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleMenu {
+            Picker("Filter", selection: $filter) {
+                ForEach(InboxFilter.allCases) { filter in
+                    let count = pullRequests.count {
+                        filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
+                    }
+                    Label("\(filter.shortTitle) (\(count))", systemImage: filter.symbol)
+                }
+            }
+        }
     }
 }
 
-/// One row of chips that scrolls sideways. Each chip shows a filter's short title and the
-/// number of pull requests under that filter.
-private struct FilterChips: View {
-    @Binding var selection: InboxFilter
-    let count: (InboxFilter) -> Int
+/// The header of a repository's pull requests in the Inbox. A tap collapses or expands the repository.
+private struct RepositoryHeader: View {
+    let section: RepositorySection
+    /// The number of the repository's pull requests under the filter.
+    let count: Int
+    @Binding var collapsed: Set<RepositoryRef>
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Theme.rowGlyphSpacing) {
-                ForEach(InboxFilter.allCases) { filter in
-                    let count = count(filter)
-                    let chip = Button { selection = filter } label: {
-                        Text(verbatim: "\(filter.shortTitle) \(count)").monospacedDigit()
-                    }
-                    .accessibilityLabel("\(filter.title), \(count)")
-
-                    if filter == selection {
-                        chip.accessibilityAddTraits(.isSelected)
-                    } else {
-                        // A list header dims `.primary`, so the chip's label uses `Color(.label)`.
-                        chip.tint(Color(.systemGray5)).foregroundStyle(Color(.label))
-                    }
-                }
+        let isCollapsed = collapsed.contains(section.ref)
+        Button {
+            withAnimation(reduceMotion ? nil : .default) {
+                if isCollapsed { collapsed.remove(section.ref) } else { collapsed.insert(section.ref) }
             }
-            // The `.bordered` style loses its fill while the header is pinned.
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .padding(.horizontal)
-            .padding(.vertical, Theme.rowGlyphSpacing)
+        } label: {
+            HStack(spacing: Theme.rowMetaSpacing) {
+                Text(section.ref.name).font(Theme.Fonts.paneHeading).foregroundStyle(Color(.label))
+                if section.isPrivate { Image(systemName: "lock").imageScale(.small) }
+                Text(count, format: .number).monospacedDigit()
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+            }
+            .font(Theme.Fonts.rowSummary)
+            .foregroundStyle(Color(.secondaryLabel))
+            .frame(minHeight: Theme.tapSize)
+            .contentShape(.rect)
         }
-        .scrollIndicators(.hidden)
-        .font(Theme.Fonts.body)
+        .buttonStyle(.plain)
         .textCase(nil)
-        // Rows scroll under the pinned header, so the header needs an opaque background to hide them.
-        .background(Color(.systemBackground))
-        .listRowInsets(EdgeInsets())
+        // Rows scroll under the pinned header, so it needs an opaque background that also covers the list's side margins.
+        .background { Color(.systemBackground).padding(.horizontal, -Theme.detailInset) }
+        .listRowInsets(.vertical, 0)
+        .accessibilityLabel(
+            "\(section.ref.name)\(section.isPrivate ? ", private" : ""), \(count == 1 ? "1 pull request" : "\(count) pull requests")"
+        )
+        .accessibilityValue(isCollapsed ? "collapsed" : "expanded")
+        .accessibilityAddTraits(.isHeader)
     }
 }
 #endif

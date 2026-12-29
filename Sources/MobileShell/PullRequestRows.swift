@@ -13,8 +13,6 @@ struct PullRequestRows: View {
     @Binding var open: ItemKey?
     /// The attention inbox's reason for each pull request, by node ID.
     var reasons: [String: AttentionReason] = [:]
-    /// Shows each pull request's repository name, for a list that spans repositories.
-    var showsRepository = false
     @Environment(\.isListPane) private var isListPane
 
     var body: some View {
@@ -36,7 +34,7 @@ struct PullRequestRows: View {
         } label: {
             PullRequestRow(
                 pullRequest: pullRequest, closedState: pullRequest.state, reason: reasons[pullRequest.id],
-                showsRepository: showsRepository, showsLineCounts: !isListPane
+                showsLineCounts: !isListPane
             )
         }
         .tint(.primary)
