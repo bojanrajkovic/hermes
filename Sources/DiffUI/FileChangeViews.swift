@@ -61,7 +61,8 @@ struct ChangeIcon: View {
     }
 }
 
-/// What a file shows in place of, or above, its lines: that it is binary, renamed, empty, or too long to show at once.
+/// A notice in place of a file's lines, or above them. It says, for example, that the file is
+/// binary, that GitHub didn't send the file's diff, or that the diff is too long to show at once.
 struct NoticeRow: View {
     let notice: FileNotice
     let loadLargeDiff: () -> Void
@@ -84,6 +85,7 @@ struct NoticeRow: View {
     private var text: String {
         switch notice {
         case .binary: "Binary file not shown."
+        case .omitted: "GitHub didn't send this file's diff. The file is binary, or its diff is too large."
         case .renamed(let from, let to): "Renamed from \(from) to \(to) without changes."
         case .copied(let from, let to): "Copied from \(from) to \(to) without changes."
         case .modeChanged(let old, let new): "File mode changed from \(old) to \(new)."
@@ -95,6 +97,7 @@ struct NoticeRow: View {
     private var symbol: String {
         switch notice {
         case .binary: "doc.zipper"
+        case .omitted: "doc.badge.ellipsis"
         case .renamed: "arrow.right"
         case .copied: "doc.on.doc"
         case .modeChanged: "lock.open"

@@ -264,6 +264,9 @@ What is built and works, and what is known not to work or is unverified.
   comment that somebody else added since the user's last visit has a "New"
   badge. On an unfolded phone or an iPad, the pull request's page is in the
   pane beside the diff. See [plans/ios.md](plans/ios.md#files-and-diff).
+- When GitHub refuses to render a large diff, the app builds it from the pull
+  request's file list. A file whose diff GitHub didn't send shows a notice. See
+  [plans/github.md](plans/github.md#a-diff-built-from-the-file-list).
 - A tap on a line with comments shows its threads and the user's pending
   comments. A long press on a line starts a comment, and a drag extends it
   over a range of lines. The user can reply to a thread, and edit or delete a
@@ -426,6 +429,8 @@ What is built and works, and what is known not to work or is unverified.
   in each review thread. An issue shows its first 100 comments.
 - A definition lookup reads at most 40 files that contain the name. A
   references search reads at most 100 files and 500 matching lines.
+- The iOS app can't show the files of a pull request that changes 3,000 files
+  or more.
 - Find references searches the head commit, so it doesn't list a use that the
   pull request deletes.
 - On iOS, until the app has downloaded the repository, a lookup searches only

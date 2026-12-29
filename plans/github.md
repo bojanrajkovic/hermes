@@ -47,7 +47,8 @@ for it but doesn't pause.
 `retryingReads` runs a read up to two more times. It retries on HTTP 502 or
 504, which is how a GraphQL query that ran too long fails. It also retries a
 read that hit a rate limit resetting within 60 seconds, once the reset passes. The searches,
-the pull request fields, and the repository list go through it. Other reads,
+the pull request fields, the repository list, and a pull request's file list go
+through it. Other reads,
 such as a pull request's detail, revision, and checks, fail on the first error,
 and their next poll tries again. A mutation never retries: it may have been
 applied before the gateway gave up.
@@ -104,6 +105,7 @@ sequenceDiagram
 | `pullRequestDetail` | GraphQL | Description, comments, reviews, requested reviewers, commits, review threads. |
 | `pullRequestRevision` | GraphQL | Head commit, update time, and which changed files the viewer marked viewed, 100 files a page. The cheap call for polling. |
 | `pullRequestDiff` | REST | Unified diff text. Throws `diffTooLarge` when GitHub refuses to render it. |
+| `pullRequestFiles` | REST `/pulls/{number}/files` | Every changed file with its patch, for a diff that GitHub refuses to render. See [A diff built from the file list](#a-diff-built-from-the-file-list). |
 | `checks(repository:commitOID:)` | GraphQL | Check runs and legacy commit statuses of a commit, and its workflow runs that wait for approval or failed to start. See [Workflow runs waiting for approval](#workflow-runs-waiting-for-approval) and [Workflow runs that failed to start](#workflow-runs-that-failed-to-start). |
 | `approveWorkflowRun(repository:runID:)` | REST | Approves a workflow run that waits for a maintainer, so it starts. |
 | `jobLogs(repository:jobID:)` | REST | The log of a GitHub Actions job. |
@@ -121,6 +123,38 @@ sequenceDiagram
 The pull request fields load 10 per request because the query costs GitHub
 about 100 ms per pull request, and GitHub answers HTTP 502 when a request
 passes 10 seconds. Loading IDs first lets those requests run side by side.
+
+### A diff built from the file list
+
+GitHub refuses to render a diff of more than 300 files or 20,000 lines. The
+Mac app then computes the diff from a clone. The iOS app loads the pull
+request's file list with `pullRequestFiles`. `PullRequestFile.unifiedDiff(of:)`
+then builds diff text from the list, and `DiffKit` parses that text the same
+way as a diff from GitHub.
+
+```mermaid
+flowchart LR
+    Diff["pullRequestDiff"] -->|rendered| Parser["DiffKit"]
+    Diff -->|diffTooLarge, on iOS| Files["pullRequestFiles"]
+    Files --> Build["unifiedDiff(of:)"] --> Parser
+    Files -->|3,000 files or more| Error["diffTooLarge"]
+```
+
+- GitHub lists at most 3,000 files. For a pull request that reaches the limit,
+  `pullRequestFiles` throws `diffTooLarge` instead of returning part of the
+  files.
+- GitHub sends at most about 20,000 lines of patches in one response. Files past
+  that limit have no patch, and their line counts are 0. That's why
+  `pullRequestFiles` requests 30 files at a time, although GitHub allows 100.
+- GitHub also doesn't send the patch of a binary file or of a file whose diff is
+  too large. For such a file, the built diff has a
+  `Diff omitted +<additions> -<deletions>` line, which `DiffKit` parses as
+  `FileContent.omitted`.
+- An empty file, and a file that was renamed or copied without changes, also
+  have no patch. For these files, `unifiedDiff(of:)` writes only the header
+  lines, and `DiffKit` parses them as text files with no hunks.
+- The list has no file modes. A file with only a mode change looks the same as
+  a binary file, so its content is omitted too.
 
 ## Accounts
 

@@ -86,7 +86,7 @@ extension Demo {
                 author: user(author, bot: author == "renovate"), isDraft: draft,
                 createdAt: updated.addingTimeInterval(-2 * 86400), updatedAt: updated, headRefName: "branch-\(number)",
                 baseRefName: "main", headOID: "head-\(number)", reviewDecision: review, additions: lines.added,
-                deletions: lines.deleted, changedFileCount: 10, mergeable: mergeable, labels: [], checkState: checks,
+                deletions: lines.deleted, changedFileCount: 11, mergeable: mergeable, labels: [], checkState: checks,
                 stack: stack, closingIssues: [], requestedReviewers: requested, viewerReviewedCommit: reviewed,
                 state: state
             )
@@ -97,7 +97,7 @@ extension Demo {
         )
         let pullRequests = [
             pullRequest(
-                236, "Reload review threads when a delivery names them", by: "octocat", hoursAgo: 0.2, lines: (226, 56),
+                236, "Reload review threads when a delivery names them", by: "octocat", hoursAgo: 0.2, lines: (2545, 2024),
                 review: .reviewRequired, requested: [.user(login: viewer)]
             ),
             pullRequest(

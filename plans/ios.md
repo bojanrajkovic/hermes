@@ -78,8 +78,11 @@ On iOS, shared code works differently in these places:
   `RepoCache` is an empty type on iOS, because an iOS app can't run `git`. So
   the model loads the diff from GitHub, and reads a file at the head commit
   from the tree that `ChangedFiles` gives it. See
-  [File contents](#file-contents). A diff that GitHub rejects as too large
-  fails to load, and the error says that Hermes on a Mac can show it.
+  [File contents](#file-contents). When GitHub rejects a diff as too large,
+  the app builds it from the pull request's file list. A pull request with
+  3,000 files or more fails to load, and the error says that Hermes on a Mac
+  can show it. See
+  [A diff built from the file list](github.md#a-diff-built-from-the-file-list).
 - **Go to Definition searches a downloaded archive.** The Mac searches a
   clone with `git grep`. The iOS app downloads the head commit as a zip
   archive and searches the unpacked files itself. See
@@ -215,8 +218,8 @@ starts with `SIMCTL_CHILD_`.
 
 The invented pull requests each have a description, comments, review threads,
 commits, checks, and a merge state. They share one invented diff: Markdown,
-Swift, and TypeScript changes, a long added file, a renamed file, and a
-deleted file. The demo has the whole text of two of the changed files,
+Swift, and TypeScript changes, a long added file, a renamed file, a deleted
+file, and a lockfile whose diff GitHub didn't send. The demo has the whole text of two of the changed files,
 `Sources/StateKit/Polling.swift` and `plans/polling.md`, so only their diffs
 show hidden lines, the whole file, and the rendered diff. One repository has invented issues, and four of the pull
 requests form a stack whose bottom pull request is merged. The invented review
@@ -946,7 +949,10 @@ graph TD
 - **Hunks.** The row above a hunk shows the function heading from the hunk's
   `@@` line, or the `@@` range when the heading is empty. Its buttons show the
   lines that the diff leaves out. See [File contents](#file-contents).
-- **Notices.** A binary, renamed, or empty file shows the Mac's notice. A file
+- **Notices.** A binary, renamed, or empty file shows the Mac's notice. When
+  GitHub didn't send a file's diff, the notice says that the file is binary or
+  its diff is too large. Open File still shows the file if its line counts
+  aren't 0. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
   the screen or less than one screen height away. It waits until the user
@@ -1128,7 +1134,9 @@ graph TD
   sheet's Open File button pushes it scrolled to the definition's line. In
   both cases the page marks the line that it scrolls to. Its code isn't
   tappable, and a long press on a line doesn't start a comment. Open File is
-  disabled in the menu for a deleted file and for a binary file.
+  disabled in the menu for a deleted file and for a binary file. It's also
+  disabled when GitHub didn't send a file's diff and the line counts are 0,
+  because that file can be binary.
 - **Rendered Markdown.** The Rendered item in the menu of a Markdown file's
   header pushes a page that shows `MarkdownDiffView`. As on the Mac, the page
   marks the changed blocks and draws Mermaid diagrams. The page hides the

@@ -34,8 +34,8 @@ enum DiffLoader {
     /// Loads the source's unified diff text.
     ///
     /// A pull request's diff comes from GitHub. When GitHub rejects a diff as
-    /// too large, `fetch` computes it in the repository cache on macOS and
-    /// throws `GitHubError.diffTooLarge` on iOS.
+    /// too large, `fetch` computes it in the repository cache on macOS. On iOS,
+    /// it builds the diff from GitHub's list of the pull request's files.
     static func fetch(_ source: DiffSource, client: GitHubClient, repoCache: RepoCache) async throws -> Fetched {
         switch source {
         case .pullRequest(let pullRequest):
@@ -52,7 +52,9 @@ enum DiffLoader {
                     baseRef: pullRequest.baseRefName, headOid: head
                 )
                 #else
-                throw GitHubError.diffTooLarge
+                text = PullRequestFile.unifiedDiff(
+                    of: try await client.pullRequestFiles(repository: repository, number: pullRequest.number)
+                )
                 #endif
             }
             return Fetched(text: text, head: head, updatedAt: revision.updatedAt, viewedPaths: revision.viewedPaths)
@@ -119,7 +121,7 @@ enum DiffLoader {
             errors.first?.message ?? "GitHub could not answer the request."
         case GitHubError.diffTooLarge:
             // Only the iOS app shows this. The Mac computes the diff in its repository cache.
-            "This diff is too large for GitHub to send. Hermes on a Mac can show it."
+            "This pull request changes too many files for GitHub to list. Hermes on a Mac can show its diff."
         default:
             describe(error)
         }

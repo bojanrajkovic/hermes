@@ -99,6 +99,8 @@ struct HunkHeader: Hashable, Sendable {
 /// What a file shows in place of, or above, its lines.
 enum FileNotice: Hashable, Sendable {
     case binary
+    /// GitHub didn't send the file's lines.
+    case omitted
     case renamed(from: String, to: String)
     case copied(from: String, to: String)
     case modeChanged(old: String, new: String)
@@ -192,8 +194,9 @@ func diffRows(
     var rows: [DiffRow] = []
     var notices: [FileNotice] = []
     switch file.change {
-    case .renamed(let from, let to) where file.hunks.isEmpty: notices.append(.renamed(from: from, to: to))
-    case .copied(let from, let to) where file.hunks.isEmpty: notices.append(.copied(from: from, to: to))
+    // Both notices say that the file has no changes, but a file with an omitted diff can have some.
+    case .renamed(let from, let to) where file.hunks.isEmpty && file.content != .omitted: notices.append(.renamed(from: from, to: to))
+    case .copied(let from, let to) where file.hunks.isEmpty && file.content != .omitted: notices.append(.copied(from: from, to: to))
     default: break
     }
     if file.isModeChange, let old = file.oldMode, let new = file.newMode {
@@ -201,6 +204,8 @@ func diffRows(
     }
     if file.content == .binary {
         notices.append(.binary)
+    } else if file.content == .omitted {
+        notices.append(.omitted)
     } else if file.hunks.isEmpty, notices.isEmpty {
         notices.append(.empty)
     }
