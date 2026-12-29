@@ -28,7 +28,7 @@ struct IssueRows: View {
             }
             .tint(.primary)
             // The open issue's row stays highlighted while the issue is on screen.
-            .listRowBackground(open == key ? Theme.openRowFill : nil)
+            .cardRowFill(open == key ? Theme.openRowFill : nil)
         }
 
         if let error = list.error {

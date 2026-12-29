@@ -26,12 +26,13 @@ and every `*UI` target except `MarkdownUI` depend on it.
 | `detailTitle` | `.title2` semibold | The title of a pull request or issue pane. |
 | `sectionHeading` | `.title2` semibold | The heading of a check's detail. |
 | `paneHeading` | `.headline` | Headings inside a pane, such as "Commits", and a session's title. |
-| `rowTitle` | `.body` | A pull request or issue title in a list row. |
+| `rowTitle` | `.body` | A pull request or issue title in a list row. Semibold on iOS. |
+| `rowStatus` | `.title3` | The status icon at the right of an iOS list row. |
 | `tableCell` | `.body` | A check's name in the checks list. |
 | `body` | `.body` | Body text in the session launch sheet. |
 | `code` | `.callout` monospaced | Branch names and commit SHAs. |
-| `chip` | `code` on macOS, `.footnote` monospaced on iOS | A branch name beside the badges, and a review thread's file path on iOS. iOS's callout font is much larger than its badge text, so the chip uses the footnote font there. |
-| `rowSummary` | `.subheadline` | The summary at the trailing edge of a row on the iOS pull request page. |
+| `chip` | `code` on macOS, `.footnote` monospaced on iOS | A branch name beside the Mac's badges. On iOS, it's also the font of the pull request page's branch line and of a review thread's file path. Both use the footnote font, because iOS's callout font is much larger than the text around them. |
+| `rowSummary` | `.subheadline` | The status line and the summary at the trailing edge of a row on the iOS pull request page. |
 | `pageMeta` | `.footnote` | The line under the title and a card's header line on the iOS pull request page. |
 | `rowMeta` | `.caption` | A row's second line: number, author, counts, age. |
 | `meta` | `.caption` | Timestamps, counts, and footers outside list rows. |
@@ -62,9 +63,13 @@ All values are points, from `Theme`.
 | Sidebar | min, ideal, max width | 200, 240, 320 |
 | List column | min, ideal, max width | 400, 420, 560 |
 | Rows | `avatarSize` | 16 |
+| Rows | `rowAvatarSize` (the author's avatar on a pull request row; scales with the text on iOS) | 14 |
 | Rows | `rowVerticalPadding` | 3 |
 | Rows | `rowGlyphSpacing` (glyph to text) | 8 |
 | Rows | `rowMetaSpacing` (items on the second line) | 6 |
+| iOS rows | `rowDetailSpacing` (between the lines, and icon to age) | 4 |
+| iOS rows | `rowStatusSpacing` (text to the status column) | 12 |
+| iOS rows | `rowStatusWidth` (minimum width of the status column; scales with the text) | 30 |
 | Rows | `stackIndent` (a stack's pull requests under its row) | 18 |
 | Rows | `tapSize` (an iOS button's touch area) | 44 |
 | iOS list pane | `listPaneWidth` (the lists beside an open pull request) | 320 |
@@ -106,12 +111,12 @@ prose column, to fit code blocks and tables.
 | `LabelChip` | A GitHub label in its own color, adjusted to stay legible in light and dark. |
 | `AvatarView` | A round avatar, loaded once per URL through `AvatarCache`. |
 | `RelativeTime` | A compact age such as `5m` or `17h`. |
-| `PullRequestRow` | A pull request in a list: its checks, title, and age, then the author, number, attention reason, and line counts. |
+| `PullRequestRow` | A pull request in a list: its checks, title, and age, then the author, number, attention reason, and line counts. On iOS, `ItemRow` puts the checks and the age on the right. |
 | `StackRow` | A stack's row above its pull requests: the size, the base branch, and each pull request's checks. |
-| `IssueRow` | An issue in a list: its state, title, and age, then the number, labels, linked pull requests, and comment count. |
+| `IssueRow` | An issue in a list: its state, title, and age, then the number, labels, linked pull requests, and comment count. On iOS, `ItemRow` puts the state and the age on the right. |
 | `RepositoryRow` | A repository in a list, with its counts of open pull requests and open issues. |
-| `PullRequestBadges` | The badges of a pull request's header: its state, its branches as `BranchChips`, the review decision, and whether it can merge. `body` returns sibling views, and the parent view lays them out. |
-| `FlowLayout` | A layout that puts views in a row and starts a new row when the next view doesn't fit. The iOS pull request and issue pages wrap their badges with it. |
+| `PullRequestBadges` | The badges of a pull request's header on the Mac: its state, its branches as `BranchChips`, the review decision, and whether it can merge. `body` returns sibling views, and the parent view lays them out. |
+| `FlowLayout` | A layout that puts views in a row and starts a new row when the next view doesn't fit. The iOS list rows use it for their details, and the iOS issue page uses it for its labels. |
 | `FindField` | The search part of a find bar: a field, "3 of 12", and previous and next buttons on ⇧⌘G and ⌘G. The log viewer and the diff use it. |
 | `mainAction(isDisabled:)` | A modifier for a form's main button: prominent while it can be pressed, an ordinary disabled button otherwise, so a disabled one doesn't read as the thing to press. |
 | `commentEditor(placeholder:isEmpty:)` | A modifier for a comment's `TextEditor`: inset body text in a bordered box, with a placeholder while empty. The review summary, the line comment composer, and the conversation's comment box use it. |

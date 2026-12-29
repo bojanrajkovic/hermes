@@ -47,12 +47,20 @@ public enum Theme {
 
     // MARK: Rows
     public static let avatarSize: CGFloat = 16
+    /// The author's avatar on a pull request row.
+    public static let rowAvatarSize: CGFloat = 14
     /// Vertical padding inside a two-line pull request or issue row.
     public static let rowVerticalPadding: CGFloat = 3
     /// Gap between a row's leading glyph and its text.
     public static let rowGlyphSpacing: CGFloat = 8
     /// Gap between items on a row's metadata line.
     public static let rowMetaSpacing: CGFloat = 6
+    /// Gap between the lines of an iOS row, and between its status icon and its age.
+    public static let rowDetailSpacing: CGFloat = 4
+    /// Gap between an iOS row's text and its status column.
+    public static let rowStatusSpacing: CGFloat = 12
+    /// The minimum width of an iOS row's status column. `ItemRow` scales it with the text size.
+    public static let rowStatusWidth: CGFloat = 30
     /// How far a stack's pull requests sit to the right of the stack's own row.
     public static let stackIndent: CGFloat = 18
     /// The width and height of an iOS button's touch area. Apple's guidelines set this size as the
@@ -118,14 +126,17 @@ public enum Theme {
         public static let rowTitle = Font.body
         /// The second line of a list row: number, counts, age.
         public static let rowMeta = Font.caption
+        /// The status icon at the right of an iOS list row.
+        public static let rowStatus = Font.title3
         /// The title in a detail pane's header.
         public static let detailTitle = Font.title2.weight(.semibold)
         /// A heading inside a detail pane, such as "Commits".
         public static let paneHeading = Font.headline
         /// Branch names and commit SHAs.
         public static let code = Font.callout.monospaced()
-        /// A branch name in a chip beside the badges, and a file path in a card's header. iOS's
-        /// callout font is much larger than its badge text, so the chip uses the footnote font on iOS.
+        /// A branch name in a chip beside the Mac's badges. On iOS, this is the font of the branch line under
+        /// the author and of the file path in a card's header. Both use the footnote font, because iOS's
+        /// callout font is much larger than the text around them.
         #if os(macOS)
         public static let chip = code
         #else
@@ -133,7 +144,7 @@ public enum Theme {
         #endif
         /// The line under the title and a card's header line on the iOS pull request page.
         public static let pageMeta = Font.footnote
-        /// The summary at the trailing edge of a row on the iOS pull request page.
+        /// The status line and the summary at the trailing edge of a row on the iOS pull request page.
         public static let rowSummary = Font.subheadline
         /// The code that a user copies to GitHub at sign-in.
         public static let signInCode = Font.largeTitle.monospaced().weight(.semibold)

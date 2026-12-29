@@ -440,10 +440,15 @@ title. A screen with an inline title can keep it in place with
 `toolbarMinimizationBehavior(.never, for: .navigationBar)`, as `FilesDiffView` does.
 
 Each repository has a header with its name, a lock if it's private, and the
-number of its pull requests under the filter. If a pull request under Needs
-You is in a stack, the list shows the whole stack, but the header's count
-includes only the pull requests that have a reason. The headers' counts therefore add up to the count in the menu. The header stays at the top of the list while the
-repository's rows scroll under it.
+number of its pull requests under the filter. If a pull request under Needs You
+is in a stack, the list shows the whole stack, but the header's count includes
+only the pull requests that have a reason. The headers' counts therefore add up
+to the count in the menu.
+
+The list uses the inset grouped style, so each repository's rows are in one
+rounded card, and the repository's header is above the card. A stack's row is in
+the card, with the stack's pull requests indented under it. In this style, a header
+scrolls away with its rows.
 
 A tap on a header collapses or expands the repository.
 `UserModel.collapsedRepositories` stores the collapsed repositories for
@@ -491,8 +496,28 @@ The lists come from the code that builds the Mac's lists:
 - `repositorySections` in `StateKit` returns the repositories and each one's
   pull requests.
 - `PullRequestRow`, `StackRow`, `RepositoryRow`, and `IssueRow` in `HermesUI`
-  draw the rows. On iOS a title wraps to two lines, and the attention reason's
-  badge is colored by reason.
+  draw the rows.
+
+`ItemRow` in `HermesUI` lays out pull request rows and issue rows on iOS. The
+title and the details are on the left. The status icon is on the right, with
+the item's age under it. Details that don't fit on one line wrap onto the next.
+A pull request's details are:
+
+- the author's avatar and the pull request's number
+- the line counts
+- a badge for the attention reason, with a color for each reason
+- a Draft badge
+- the review decision
+- a conflict icon
+
+At an accessibility text size, the icon and the age move under the title,
+before the details. Beside the title, they would leave too little width for one
+word in the list pane.
+
+The Inbox, a repository's two lists, and the stack page show their rows in
+cards. The Repositories and Search tabs use plain lists.
+`cardRowFill(_:)` draws the open item's highlight and the fill behind a stack's row
+over the card's color.
 
 The iOS lists differ from the Mac's:
 
@@ -636,10 +661,10 @@ would move in two places at once.
 
 ### Issues
 
-A repository's screen in the Repositories tab has two lists, Pull Requests
-and Issues, and a segmented picker that switches between them. Each segment
-shows its list's count. A repository with no open pull request starts on
-Issues.
+A repository's screen in the Repositories tab has two lists, Pull Requests and
+Issues, and a segmented picker that switches between them. The picker stays in
+place while the list scrolls, and each segment shows its list's count. A
+repository with no open pull request starts on Issues.
 
 `IssueRows` lists the repository's open issues from the store, a page at a
 time. The next page loads when the last row scrolls into view, and that row

@@ -22,7 +22,7 @@ struct PullRequestRows: View {
                 row(pullRequest)
             case .stack(let stack):
                 StackRow(stack: stack)
-                    .listRowBackground(Color(.secondarySystemBackground))
+                    .cardRowFill(Color(.quaternarySystemFill))
                 ForEach(stack.pullRequests) { row($0).padding(.leading, Theme.stackIndent) }
             }
         }
@@ -39,7 +39,15 @@ struct PullRequestRows: View {
         }
         .tint(.primary)
         // The open pull request's row stays highlighted while the pull request is on screen.
-        .listRowBackground(open == pullRequest.key ? Theme.openRowFill : nil)
+        .cardRowFill(open == pullRequest.key ? Theme.openRowFill : nil)
+    }
+}
+
+extension View {
+    /// Draws `fill` over the card's own color behind a row of an inset grouped list. A translucent
+    /// `listRowBackground` alone would show the list's background through the card.
+    func cardRowFill(_ fill: Color?) -> some View {
+        listRowBackground(fill.map { Color(.secondarySystemGroupedBackground).overlay($0) })
     }
 }
 

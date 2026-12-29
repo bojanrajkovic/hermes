@@ -78,28 +78,13 @@ struct RepositoryPage: View {
         let hasNoIssues = issues.keys.isEmpty && !issues.hasNextPage && !issues.isLoading && issues.error == nil
 
         List {
-            // The control is the list's pinned section header, so it stays on screen while the rows scroll.
-            Section {
-                RefreshError(store: store, login: login)
-                switch list {
-                case .pullRequests: PullRequestRows(groups: section?.groups ?? [], open: $open)
-                case .issues: IssueRows(repository: repository, store: store, open: $open)
-                }
-            } header: {
-                Picker("List", selection: $list) {
-                    Text("Pull Requests (\(section?.shownPullRequestCount ?? 0))").tag(RepositoryList.pullRequests)
-                    Text(issueCount.map { "Issues (\($0))" } ?? "Issues").tag(RepositoryList.issues)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, Theme.rowGlyphSpacing)
-                .textCase(nil)
-                // Rows scroll under the pinned header, so the header needs an opaque background to hide them.
-                .background(Color(.systemBackground))
-                .listRowInsets(EdgeInsets())
+            RefreshError(store: store, login: login)
+            switch list {
+            case .pullRequests: PullRequestRows(groups: section?.groups ?? [], open: $open)
+            case .issues: IssueRows(repository: repository, store: store, open: $open)
             }
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
         .overlay {
             switch list {
             case .pullRequests where section?.groups.isEmpty ?? true:
@@ -115,6 +100,18 @@ struct RepositoryPage: View {
             default:
                 EmptyView()
             }
+        }
+        // The headers of an inset grouped list scroll away with the rows. The control is in a safe area
+        // inset so that it stays on screen.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker("List", selection: $list) {
+                Text("Pull Requests (\(section?.shownPullRequestCount ?? 0))").tag(RepositoryList.pullRequests)
+                Text(issueCount.map { "Issues (\($0))" } ?? "Issues").tag(RepositoryList.issues)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.vertical, Theme.rowGlyphSpacing)
+            .background(Color(.systemGroupedBackground))
         }
         .navigationTitle(repository.name)
         .navigationBarTitleDisplayMode(.inline)
