@@ -424,13 +424,20 @@ After sign-in, `RootView` shows `MainView`, which has these tabs:
 
 ### The Inbox
 
-The navigation title is the current filter's title. A tap on it opens a menu
-of the six filters, each with its count. The menu is SwiftUI's
-`toolbarTitleMenu`. iOS draws the menu's chevron only on an inline title, so the
-Inbox uses an inline title. iOS also allows a custom menu in the toolbar's
-`largeTitle` placement, but leaves that menu out of the accessibility tree, so
-VoiceOver can't reach it. On a folded phone, the title scrolls away with
-the list.
+The large title is the current filter's title. A tap on it opens a menu of the
+six filters, each with its count. `InboxView` hides the navigation bar's
+title and draws its own bar above the list. That bar contains the large title, the
+menu, and the owner's login, and it stays in place while the list scrolls.
+
+`InboxView` draws its own bar because the navigation bar can't show a large title that
+has a menu and stays in place. iOS shows a `toolbarTitleMenu` only on an inline
+title. A menu in the toolbar's `largeTitle` placement scrolls away with the list, and
+VoiceOver can't reach it.
+
+A folded iPhone Duo also hides an inline title as the list scrolls. The phone puts the
+toolbar buttons at the side of the screen, so the navigation bar contains only the
+title. A screen with an inline title can keep it in place with
+`toolbarMinimizationBehavior(.never, for: .navigationBar)`, as `FilesDiffView` does.
 
 Each repository has a header with its name, a lock if it's private, and the
 number of its pull requests under the filter. If a pull request under Needs

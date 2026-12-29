@@ -5,7 +5,7 @@ import StateKit
 import SwiftUI
 
 /// The Inbox tab. It lists the pull requests under one cross-repository filter, grouped by
-/// repository. The navigation title is the filter's short title, and a tap on it opens a menu of the
+/// repository. The large title is the filter's short title, and a tap on it opens a menu of the
 /// filters. The `needsAttention` filter is selected at launch.
 struct InboxView: View {
     @Bindable var user: UserModel
@@ -48,20 +48,38 @@ struct InboxView: View {
                 )
             }
         }
-        .navigationTitle(filter.shortTitle)
-        .navigationSubtitle(owner)
-        // iOS draws the title menu's chevron only on an inline title.
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarTitleMenu {
-            Picker("Filter", selection: $filter) {
-                ForEach(InboxFilter.allCases) { filter in
-                    let count = pullRequests.count {
-                        filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
+        // A large title in the navigation bar scrolls away with the list. This inset contains the title and the
+        // filter menu, so both stay on screen while the list scrolls.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Menu {
+                    Picker("Filter", selection: $filter) {
+                        ForEach(InboxFilter.allCases) { filter in
+                            let count = pullRequests.count {
+                                filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
+                            }
+                            Label("\(filter.shortTitle) (\(count))", systemImage: filter.symbol)
+                        }
                     }
-                    Label("\(filter.shortTitle) (\(count))", systemImage: filter.symbol)
+                } label: {
+                    HStack(spacing: Theme.rowMetaSpacing) {
+                        Text(filter.shortTitle).lineLimit(1).minimumScaleFactor(0.5)
+                        Image(systemName: "chevron.down").font(Theme.Fonts.paneHeading)
+                    }
+                    .font(Theme.Fonts.pageTitle)
+                    .foregroundStyle(Color(.label))
                 }
+                .accessibilityAddTraits(.isHeader)
+                Text(owner).font(Theme.Fonts.rowSummary).foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.detailInset)
+            .background(Color(.systemBackground))
         }
+        // The Back button's menu shows the navigation title, so the view sets one and hides it in the navigation bar.
+        .navigationTitle(filter.shortTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
     }
 }
 
