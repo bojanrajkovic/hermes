@@ -461,9 +461,9 @@ The lists come from the code that builds the Mac's lists:
 
 The iOS lists differ from the Mac's:
 
-- They hide a bot's pull request outside the Bots filter, unless it has a
-  failed check or conflicts. The app has no setting that shows every bot's
-  pull requests.
+- They hide a bot's pull request unless it has a failed check or conflicts.
+  Only the Inbox's Bots and All filters show every bot pull request. The app
+  has no setting that shows every bot pull request in every list.
 - They list repositories that the Mac ignores, because the Mac keeps its
   ignore list in its own settings.
 - A stack always shows its pull requests.
@@ -471,8 +471,6 @@ The iOS lists differ from the Mac's:
 The Inbox's All chip can show a smaller number than GitHub's search for the
 owner's open pull requests (`is:pr is:open user:<owner>`). The chip doesn't count:
 
-- a bot's pull request, unless it has a failed check or conflicts. The Bots
-  chip counts every bot pull request.
 - a pull request in an archived repository
 - a pull request in a repository that the user can't push to, unless the pull
   request involves the user
