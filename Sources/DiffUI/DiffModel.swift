@@ -766,13 +766,17 @@ final class DiffModel {
         }
     }
 
-    #if os(macOS)
-    /// The directory of a file in a local source, so a rendered Markdown file finds its images.
+    /// Returns the URL that relative links and images in a rendered Markdown file resolve
+    /// against. For a working tree, that's the file's directory. For a pull request, it's the
+    /// file's page on GitHub.
     func baseURL(for file: FileDiff) -> URL? {
-        guard case .workingTree(let directory, _) = source else { return nil }
-        return directory.appending(path: file.path).deletingLastPathComponent()
+        #if os(macOS)
+        if case .workingTree(let directory, _) = source {
+            return directory.appending(path: file.path).deletingLastPathComponent()
+        }
+        #endif
+        return gitHubURL(path: file.path, line: 0)
     }
-    #endif
 
     // MARK: Definitions
 

@@ -197,7 +197,7 @@ struct Page {
         #expect(page.openedURLs.value.map(\.absoluteString) == ["https://example.com/x"])
     }
 
-    @Test func lightboxShowsALocalImage() async throws {
+    @Test func lightboxShowsALocalImageAndAnAttachedImage() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "hermes-md-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -206,15 +206,18 @@ struct Page {
 
         let handler = BundleSchemeHandler()
         handler.localRoot = directory
-        let lightbox = ImageLightbox(url: URL(string: "hermes-md://bundle/local/a.png")!, schemeHandler: handler)
-        let deadline = ContinuousClock.now + .seconds(10)
-        var width = 0
-        while width == 0, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-            width = try await lightbox.webView.callAsyncJavaScript(
-                "return document.querySelector('img')?.naturalWidth ?? 0", arguments: [:], in: nil, contentWorld: .page) as? Int ?? 0
+        handler.signImageURL = { _ in directory.appending(path: "a.png") }
+        for path in ["local/a.png", "github.com/user-attachments/assets/1a-2b"] {
+            let lightbox = ImageLightbox(url: URL(string: "hermes-md://bundle/\(path)")!, schemeHandler: handler)
+            let deadline = ContinuousClock.now + .seconds(10)
+            var width = 0
+            while width == 0, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+                width = try await lightbox.webView.callAsyncJavaScript(
+                    "return document.querySelector('img')?.naturalWidth ?? 0", arguments: [:], in: nil, contentWorld: .page) as? Int ?? 0
+            }
+            #expect(width == 1, "\(path)")
         }
-        #expect(width == 1)
     }
 
     @Test func relativeImagesLoadFromALocalBaseDirectory() async throws {
@@ -232,6 +235,77 @@ struct Page {
             return images.map(image => image.naturalWidth);
             """)
         #expect(widths as? [Int] == [1, 0])
+    }
+
+    @Test func onlyAnImageAttachedOnGitHubLoadsThroughTheSchemeHandler() async throws {
+        let page = Page()
+        page.controller.schemeHandler.signImageURL = { _ in URL(fileURLWithPath: "/missing.png") }
+        let attached = [
+            "https://github.com/user-attachments/assets/1a-2b", "https://github.com/octo/demo/assets/12/3c-4d?size=1",
+        ]
+        let others = [
+            "https://github.com/octo/demo/raw/main/assets/a.png", "https://example.com/user-attachments/assets/1a-2b",
+            "https://user-images.githubusercontent.com/1/2.png",
+        ]
+        try await page.render(
+            .document(markdown: (attached + others).map { "![](\($0))" }.joined(separator: " ")),
+            baseURL: URL(string: "https://github.com/octo/demo/pull/1"))
+
+        let sources = try await page.evaluate("return [...document.querySelectorAll('#content img')].map(image => image.src)")
+        #expect(sources as? [String] == [
+            "hermes-md://bundle/github.com/user-attachments/assets/1a-2b",
+            "hermes-md://bundle/github.com/octo/demo/assets/12/3c-4d?size=1",
+        ] + others)
+    }
+
+    @Test func anAttachedImageLoadsFromItsSignedURLAndOpensOnClick() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "hermes-md-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        try #require(Data(base64Encoded: pixel)).write(to: file)
+
+        let page = Page()
+        var signed: [String] = []
+        var opened: [URL] = []
+        page.controller.schemeHandler.signImageURL = { signed.append($0.absoluteString); return file }
+        page.controller.openImage = { opened.append($0) }
+        try await page.render(
+            .document(markdown: "![](https://github.com/user-attachments/assets/1a-2b)"),
+            baseURL: URL(string: "https://github.com/octo/demo/pull/1"))
+        let width = try await page.evaluate("""
+            const image = document.querySelector('#content img');
+            await (image.complete || new Promise(done => { image.onload = image.onerror = done; }));
+            image.click();
+            return image.naturalWidth;
+            """)
+        try await Task.sleep(for: .milliseconds(200))
+
+        #expect(width as? Int == 1)
+        #expect(signed == ["https://github.com/user-attachments/assets/1a-2b"])
+        #expect(opened.compactMap(BundleSchemeHandler.attachment(at:)).map(\.absoluteString) == signed)
+    }
+
+    /// If the handler responds to a stopped request, WebKit raises an exception that ends the process.
+    @Test func handlerDoesNotRespondToAStoppedImageRequest() async throws {
+        let page = Page()
+        var isWaiting = false
+        var answer: CheckedContinuation<URL, Never>?
+        page.controller.schemeHandler.signImageURL = { _ in
+            isWaiting = true
+            return await withCheckedContinuation { answer = $0 }
+        }
+        try await page.render(
+            .document(markdown: "![](https://github.com/user-attachments/assets/1a-2b)"),
+            baseURL: URL(string: "https://github.com/octo/demo/pull/1"))
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !isWaiting, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(isWaiting)
+
+        _ = try await page.evaluate("window.stop()")
+        try await Task.sleep(for: .milliseconds(200))
+        answer?.resume(returning: BundleSchemeHandler.root.appending(path: "index.html"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await page.evaluate("return document.querySelector('#content img').naturalWidth") as? Int == 0)
     }
 
     @Test func updatesInPlaceWithoutReloading() async throws {

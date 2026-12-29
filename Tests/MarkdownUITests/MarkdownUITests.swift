@@ -306,6 +306,14 @@ struct MarkdownCore {
         #expect(path(url) == nil)
     }
 
+    @Test func mapsAnAttachedImageBackToItsGitHubURL() {
+        func attachment(_ url: String) -> String? { BundleSchemeHandler.attachment(at: URL(string: url)!)?.absoluteString }
+
+        #expect(attachment("hermes-md://bundle/github.com/octo/demo/assets/12/a%20b?size=1") == "https://github.com/octo/demo/assets/12/a%20b?size=1")
+        #expect(attachment("hermes-md://bundle/local/github.com/a.png") == nil)
+        #expect(attachment("https://github.com/user-attachments/assets/1a-2b") == nil)
+    }
+
     @Test func servesNoLocalFilesWithoutALocalRoot() {
         #expect(path("hermes-md://bundle/local/a.png", localRoot: nil) == nil)
     }

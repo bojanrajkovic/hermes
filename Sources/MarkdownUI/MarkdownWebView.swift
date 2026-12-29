@@ -79,10 +79,11 @@ enum PageMessage: Equatable {
             guard let top = body["top"] as? Double, top >= 0 else { return nil }
             self = .scroll(top: top)
         case "image":
-            // Accepts http(s) images and the local images that the scheme handler serves.
+            // Accepts http(s) images and the images that the scheme handler serves.
             guard let string = body["url"] as? String, let url = URL(string: string), let scheme = url.scheme?.lowercased(),
                   ["http", "https"].contains(scheme)
                     || (scheme == BundleSchemeHandler.scheme && url.path.hasPrefix("/local/"))
+                    || BundleSchemeHandler.attachment(at: url) != nil
             else { return nil }
             self = .image(url)
         default:
@@ -91,18 +92,22 @@ enum PageMessage: Equatable {
     }
 }
 
-/// Serves the bundled page and libraries under `hermes-md://bundle/`, and the
-/// images of a local base directory under `hermes-md://bundle/local/`.
+/// Serves these files to the page:
+/// - the bundled page and libraries, under `hermes-md://bundle/`
+/// - the images of a local base directory, under `hermes-md://bundle/local/`
+/// - images attached on github.com, under `hermes-md://bundle/github.com/`
+///
 /// A custom scheme gives the page a real origin, which the page's content
 /// security policy needs for `'self'`. The page cannot load `file:` URLs, so
 /// local images come through this handler too.
 final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "hermes-md"
+    nonisolated static let scheme = "hermes-md"
     static let shellURL = URL(string: "\(scheme)://bundle/index.html")!
 
     nonisolated static let root = Bundle.module.url(forResource: "Page", withExtension: nil)!.standardizedFileURL
 
     private static let localPrefix = "/local/"
+    nonisolated private static let attachmentPrefix = "\(scheme)://bundle/github.com/"
     private static let mimeTypes = ["html": "text/html", "js": "text/javascript", "css": "text/css"]
     private static let imageTypes = [
         "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "svg": "image/svg+xml",
@@ -111,6 +116,19 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
     /// The directory whose images are served under `local/`. With `nil`, none are.
     var localRoot: URL?
+
+    /// Returns the URL to load for an image on github.com. The handler calls this each
+    /// time the page loads the image, because a signed URL expires.
+    var signImageURL: @MainActor (URL) async -> URL = { $0 }
+
+    private var downloads: [ObjectIdentifier: Task<Void, Never>] = [:]
+
+    /// Returns the github.com URL of the attached image that the page loads from `url`, or `nil`
+    /// when `url` isn't an attached image's URL.
+    nonisolated static func attachment(at url: URL) -> URL? {
+        guard url.absoluteString.hasPrefix(attachmentPrefix) else { return nil }
+        return URL(string: "https://github.com/" + url.absoluteString.dropFirst(attachmentPrefix.count))
+    }
 
     /// The file a URL maps to, and its MIME type. Returns `nil` for a path
     /// that leaves its root directory and for a local file that is not an
@@ -130,6 +148,10 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        if let url = task.request.url, let image = Self.attachment(at: url) {
+            download(image, for: task, at: url)
+            return
+        }
         guard let url = task.request.url, let (file, mimeType) = resource(for: url), let data = try? Data(contentsOf: file) else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
@@ -141,7 +163,34 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         task.didFinish()
     }
 
-    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+        downloads.removeValue(forKey: ObjectIdentifier(task))?.cancel()
+    }
+
+    private func download(_ image: URL, for task: any WKURLSchemeTask, at url: URL) {
+        let id = ObjectIdentifier(task)
+        downloads[id] = Task {
+            let result: Result<(Data, URLResponse), any Error>
+            do {
+                result = .success(try await URLSession.shared.data(from: await signImageURL(image)))
+            } catch {
+                result = .failure(error)
+            }
+
+            // WebKit raises an exception when the handler responds to a stopped task.
+            guard downloads.removeValue(forKey: id) != nil else { return }
+            switch result {
+            case .success((let data, let response)):
+                task.didReceive(URLResponse(
+                    url: url, mimeType: response.mimeType, expectedContentLength: data.count, textEncodingName: nil))
+                task.didReceive(data)
+                task.didFinish()
+            case .failure(let error):
+                log.error("An attached image didn't load: \(error.localizedDescription, privacy: .public)")
+                task.didFailWithError(error)
+            }
+        }
+    }
 }
 
 #if os(macOS)
@@ -190,7 +239,7 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     let webView: MarkdownWKWebView
     private(set) var isReady = false
     private var payload: MarkdownPayload?
-    private let schemeHandler = BundleSchemeHandler()
+    let schemeHandler = BundleSchemeHandler()
 
     var onHeight: @MainActor (CGFloat) -> Void = { _ in }
     var onStartComment: @MainActor (ClosedRange<Int>) -> Void = { _ in }
@@ -284,7 +333,8 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
         case .image(let url):
             // shortcut: a local image doesn't open, because the in-app browser accepts only http and https URLs.
             // Add a viewer when the iOS app shows Markdown with local images.
-            if url.scheme != BundleSchemeHandler.scheme { openImage(url) }
+            let image = BundleSchemeHandler.attachment(at: url) ?? url
+            if image.scheme != BundleSchemeHandler.scheme { openImage(image) }
         case .scroll:
             // shortcut: on iOS, a tap on a link to a place in the same comment, such as a footnote,
             // doesn't scroll to that place.
@@ -338,6 +388,8 @@ struct MarkdownWebView: PlatformViewRepresentable {
         controller.onSelectMarker = onSelectMarker
         let openURL = context.environment.openURL
         controller.openURL = { openURL($0) }
+        let signImageURL = context.environment.signImageURL, page = payload.baseURL
+        controller.schemeHandler.signImageURL = { await signImageURL($0, on: page) }
         #if os(iOS)
         let openImage = context.environment.openImage
         controller.openImage = { openImage?($0) }

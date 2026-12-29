@@ -6,7 +6,8 @@
 //   markdown,            // document mode
 //   old, new,            // diff mode
 //   baseURL,             // string or null; relative links and images resolve against it
-//                        // (images under a file: base load from local/, see BundleSchemeHandler)
+//                        // (images under a file: base load from local/, and images attached on
+//                        // github.com load from the relative path github.com/; see BundleSchemeHandler)
 //   markers,             // diff mode: {line: comment count}
 //   comments,            // diff mode: false hides the "+" button that starts a comment
 //   fit                  // true when the host sizes the view to its content
@@ -69,7 +70,7 @@ var Hermes = (function () {
       if (!value || value.charAt(0) === '#') return;
       try {
         var url = new URL(value, baseURL);
-        node.setAttribute(name, name === 'src' && node.nodeName === 'IMG' && localImage(url) || url.href);
+        node.setAttribute(name, name === 'src' && node.nodeName === 'IMG' && (localImage(url) || attachedImage(url)) || url.href);
       } catch (e) { /* leave an unparsable URL as written */ }
     });
   });
@@ -80,6 +81,15 @@ var Hermes = (function () {
     var directory = new URL('.', baseURL);
     if (url.protocol !== 'file:' || directory.protocol !== 'file:' || url.pathname.indexOf(directory.pathname) !== 0) return null;
     return 'local/' + url.pathname.slice(directory.pathname.length);
+  }
+
+  // An image attached in a private repository loads only from a signed URL that
+  // expires after 5 minutes. Swift requests the signed URL when the page
+  // loads the image from the relative path github.com/<path>. An attachment's path is /user-attachments/assets/<id>
+  // or the older /<owner>/<repo>/assets/<id>.
+  function attachedImage(url) {
+    if (url.origin !== 'https://github.com' || !/^\/(user-attachments|[^/]+\/[^/]+)\/assets\//.test(url.pathname)) return null;
+    return 'github.com' + url.pathname + url.search;
   }
 
   function sanitize(html) {

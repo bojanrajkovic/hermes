@@ -2,6 +2,7 @@ import AppKit
 import GitHubKit
 import StateKit
 import HermesUI
+import MarkdownUI
 import SessionsUI
 import SwiftUI
 
@@ -51,6 +52,9 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refreshIfStale() }
         }
+        .environment(\.signImageURL, SignImageURLAction { [client = model.store.client] image, page in
+            await client.loadableURL(for: image, on: page)
+        })
         .task { model.normalizeScope() }
         .onChange(of: model.sections) { model.normalizeScope() }
     }

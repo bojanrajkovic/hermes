@@ -811,34 +811,13 @@ Tapping an image opens it in a sheet with `SFSafariViewController`, the system's
 in-app browser, where the user can pinch to zoom. An image inside a link opens
 the link instead.
 
-An image attached in a private repository loads only with a github.com session,
-and the in-app browser can't read the app's token or Safari's cookies. So for an
-image on github.com, `MainView` first calls `GitHubClient.signedImageURL(for:in:)`,
-which requests a signed URL from GitHub's Markdown renderer, `POST /markdown`.
-The signed URL works without a session and expires after 5 minutes. If GitHub
+The in-app browser can't read the app's token or Safari's cookies. So for an
+image on github.com, `ImageSheet` first calls the `signImageURL` environment
+action, which requests a URL that loads without a github.com session. If GitHub
 doesn't sign the URL, the sheet opens the original URL, and the user can sign in
-to github.com there. An image on any other host always opens from its original
-URL.
-
-```mermaid
-sequenceDiagram
-    participant P as Markdown page
-    participant S as ImageSheet
-    participant M as MainView
-    participant G as GitHub
-    P->>S: the tapped image's URL
-    S->>M: signImageURL
-    opt the image is on github.com
-        M->>G: POST /markdown
-        G-->>M: HTML with the signed URL
-    end
-    M-->>S: the URL to load
-    S->>S: shows SFSafariViewController
-```
-
-The Markdown page itself loads each image from the URL in the Markdown, without a
-session. An image attached in a private repository therefore doesn't show in
-the page, on iOS or on the Mac.
+to github.com there. The Markdown page loads attached images the same way on iOS
+and on the Mac. See
+[Images attached on github.com](github.md#images-attached-on-githubcom).
 
 ### Checks
 

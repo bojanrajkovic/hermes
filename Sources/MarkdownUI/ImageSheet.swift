@@ -2,22 +2,7 @@
 import SafariServices
 import SwiftUI
 
-/// The action that `ImageSheet` calls to get the URL to load for a tapped image.
-public struct SignImageURLAction {
-    private let sign: @MainActor (_ image: URL, _ page: URL?) async -> URL
-
-    /// - Parameter sign: Takes the image's URL and the URL of the github.com page that shows the image.
-    public init(_ sign: @escaping @MainActor (_ image: URL, _ page: URL?) async -> URL) {
-        self.sign = sign
-    }
-
-    @MainActor func callAsFunction(_ image: URL, on page: URL?) async -> URL { await sign(image, page) }
-}
-
 extension EnvironmentValues {
-    /// Signs an image's URL before the image opens. The default returns the URL unchanged.
-    @Entry public var signImageURL = SignImageURLAction { image, _ in image }
-
     /// Opens a tapped image. `ImageSheet` sets this action.
     @Entry var openImage: OpenURLAction?
 }

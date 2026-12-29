@@ -199,7 +199,8 @@ private struct RenderedFile: View {
         case .loaded(let old, let new):
             // A comment starts with a long press on a line of the diff, so the page hides its "+" button.
             MarkdownDiffView(
-                old: old, new: new, commentMarkers: model.review?.layout.markers(for: file.id) ?? [:], onStartComment: nil
+                old: old, new: new, baseURL: model.baseURL(for: file.diff),
+                commentMarkers: model.review?.layout.markers(for: file.id) ?? [:], onStartComment: nil
             ) { line in
                 if let row = file.diff.line(at: DiffPosition(side: .right, line: line)) {
                     model.review?.focusedLine = ReviewModel.LineRef(file: file.id, line: row.numbers)

@@ -311,6 +311,11 @@ version with the changes marked on the rendered blocks. The new text comes
 from the source tree, and the old text is rebuilt by undoing the hunks. A "+"
 button on a block starts a comment on the block's lines that are in the diff.
 
+For a pull request, a relative link opens the file on github.com at the head
+commit. For a local source, relative images load from the working tree.
+[Images attached on github.com](github.md#images-attached-on-githubcom)
+describes how an attached image loads.
+
 ## Find in the diff
 
 ⌘F shows a find bar under the summary bar. It uses the shared `FindField`, as

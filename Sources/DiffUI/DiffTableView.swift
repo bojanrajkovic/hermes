@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import DiffKit
+import MarkdownUI
 import SwiftUI
 
 /// The diff list's scrolling container: an `NSTableView`. A code line is a
@@ -26,6 +27,7 @@ struct DiffTableView: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        context.coordinator.signImageURL = context.environment.signImageURL
         context.coordinator.update(model: model, rows: rows, metrics: metrics, request: request)
     }
 }
@@ -35,6 +37,7 @@ private struct HostedRow: View {
     let row: DiffTableRow
     let model: DiffModel
     let metrics: DiffMetrics
+    let signImageURL: SignImageURLAction
     /// Changes each time a cell is given another row whose view has to start over. See `startsOver`.
     let generation: Int
     let heightChanged: (CGFloat) -> Void
@@ -48,6 +51,7 @@ private struct HostedRow: View {
             // The cell has the estimated height until the table learns the real one.
             .frame(maxHeight: .infinity, alignment: .top)
             .environment(\.diffMetrics, metrics)
+            .environment(\.signImageURL, signImageURL)
             .environment(model.review)
             .environment(model.definitions)
     }
@@ -182,6 +186,9 @@ final class DiffTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
 
     private var model: DiffModel
     private var metrics: DiffMetrics
+    /// The `signImageURL` action from the table's environment. The coordinator passes it to the
+    /// cells and the popover, because AppKit hosts them outside that environment.
+    var signImageURL = EnvironmentValues().signImageURL
     private var estimator: RowHeightEstimator
     private(set) var rows: [DiffTableRow] = [] {
         didSet {
@@ -490,7 +497,9 @@ final class DiffTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
     private func show(_ row: DiffTableRow, in cell: DiffTableCell, isNewRow: Bool) {
         let isNewRow = isNewRow && startsOver(row)
         let generation = cell.generation + (isNewRow ? 1 : 0)
-        let hosted = HostedRow(row: row, model: model, metrics: metrics, generation: generation) { [weak self, weak cell] height in
+        let hosted = HostedRow(
+            row: row, model: model, metrics: metrics, signImageURL: signImageURL, generation: generation
+        ) { [weak self, weak cell] height in
             guard let self, let cell else { return }
             cell.reportedHeight = height
             self.measuredHeight(height, of: row, in: cell)
@@ -916,6 +925,7 @@ final class DiffTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
         }
         .frame(maxHeight: ReviewMetrics.popoverMaxHeight)
         .environment(\.diffMetrics, metrics)
+        .environment(\.signImageURL, signImageURL)
         .environment(review)
         .environment(model.definitions)
         popoverLine = focus

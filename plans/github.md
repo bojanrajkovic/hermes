@@ -413,6 +413,57 @@ A pull request loaded this way carries its `state`, so one that merged or
 closed leaves the list without waiting for the search. A pull request opened by
 number, which is in no list, loads again on its own.
 
+## Images attached on github.com
+
+An image that someone attaches to a pull request, an issue, or a comment has a
+permanent URL on github.com. The path is `/user-attachments/assets/<id>`, or
+the older `/<owner>/<repo>/assets/<id>`. When the repository is private, that
+URL loads only with a github.com session, which Hermes doesn't have.
+
+`GitHubClient.loadableURL(for:on:)` returns a URL that loads without a session.
+It sends the image's URL, and the repository that the page belongs to, to
+GitHub's Markdown renderer, `POST /markdown`. GitHub responds with HTML that
+contains a signed URL on `private-user-images.githubusercontent.com`. When GitHub doesn't sign the
+image, the method returns the original URL.
+
+A signed URL expires after 5 minutes, but a Markdown page stays open much
+longer. So `MarkdownUI` requests the signed URL when the page loads the image:
+
+- `renderer.js` changes an attached image's `src` to
+  `hermes-md://bundle/github.com/<path>`. An image at any other URL loads
+  directly.
+- `BundleSchemeHandler` restores the github.com URL, gets the signed URL from the
+  `signImageURL` environment action, downloads the image, and passes it to the page.
+- `MarkdownUI` has no GitHub client, so the app supplies the action:
+  `MainView` in `Hermes` on the Mac, and `MainView` in `MobileShell` on iOS.
+  The Mac's diff table hosts its rows and popovers outside the window's SwiftUI
+  view tree, so `DiffTableView` passes the action to them.
+
+```mermaid
+sequenceDiagram
+    participant P as Markdown page
+    participant H as BundleSchemeHandler
+    participant C as GitHubClient
+    participant G as GitHub
+    P->>H: hermes-md://bundle/github.com/<path>
+    H->>C: signImageURL
+    C->>G: POST /markdown
+    G-->>C: HTML with the signed URL
+    C-->>H: the signed URL
+    H->>G: GET the signed URL
+    G-->>H: the image
+    H-->>P: the image
+```
+
+The Mac's image window loads its image through the same handler. The iOS sheet
+uses the system's in-app browser, which can't load `hermes-md://` URLs, so the
+sheet requests its own signed URL. See
+[Markdown](ios.md#markdown).
+
+`loadableURL` reads the repository's owner and name from the `baseURL` of the
+`MarkdownView` or `MarkdownDiffView`. For a Markdown file in a local working
+tree, `baseURL` is a file URL, so attached images load from their permanent URLs.
+
 ## Writes
 
 Most writes are GraphQL mutations on a pull request, such as a review, a
