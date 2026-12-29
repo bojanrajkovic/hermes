@@ -52,6 +52,17 @@ struct ReviewAndMerge: View {
                 // The review is in the `ChangedFiles` that the tab stores for its open pull request.
                 if let review = files?.open, review.pullRequest == key { reviewButton(review) }
                 mergeControl(choices)
+                    // The system opens a confirmation from the view that has this modifier, so the merge
+                    // confirmation opens under the Merge control.
+                    .confirmationDialog(
+                        pending.map(confirmation(of:))?.title ?? "", isPresented: Binding { pending != nil } set: { if !$0 { pending = nil } },
+                        titleVisibility: .visible, presenting: pending
+                    ) { pending in
+                        Button(confirmation(of: pending).action, role: pending.bypassing ? .destructive : nil) { merge(pending.method) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { pending in
+                        Text(confirmation(of: pending).message)
+                    }
             }
             // A title can wrap to a second line. The row is as tall as its taller button, and both labels fill
             // the row's height, so the buttons stay the same height.
@@ -68,15 +79,6 @@ struct ReviewAndMerge: View {
                         // The review needs the diff to find each pending comment's line, and `MainView` loads the diff only while the files are on screen.
                         .task { if files?.shown == nil { await review.run() } }
                 }
-            }
-            .confirmationDialog(
-                pending.map(confirmation(of:))?.title ?? "", isPresented: Binding { pending != nil } set: { if !$0 { pending = nil } },
-                titleVisibility: .visible, presenting: pending
-            ) { pending in
-                Button(confirmation(of: pending).action, role: pending.bypassing ? .destructive : nil) { merge(pending.method) }
-                Button("Cancel", role: .cancel) {}
-            } message: { pending in
-                Text(confirmation(of: pending).message)
             }
             .alert(failure?.title ?? "", isPresented: Binding { failure != nil } set: { if !$0 { failure = nil } }) {
                 Button("OK") {}

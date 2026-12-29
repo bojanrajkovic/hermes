@@ -1094,9 +1094,10 @@ the rules.
   to the same height. On a folded phone, "Merge Without Requirements" wraps
   beside the Review button.
 - The app disables an empty menu and hides its chevron.
-- The app asks for confirmation before a merge, and the confirmation shows the
-  pull request's number and title and the base branch. Auto-merge and Ready
-  for Review skip the confirmation, because both can be undone.
+- The app asks for confirmation before a merge. The confirmation opens under
+  the Merge control and shows the pull request's number, its title, and the
+  base branch. Auto-merge and Ready for Review skip the confirmation, because
+  both can be undone.
 - A stacked pull request merges with the open pull requests below it in its
   stack, all or nothing, and the confirmation lists every pull request that
   merges. Before the app asks for confirmation, it loads the stack with
