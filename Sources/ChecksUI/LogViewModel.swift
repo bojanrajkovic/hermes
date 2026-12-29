@@ -1,6 +1,5 @@
-#if os(macOS)
-import AppKit
 import Observation
+import SwiftUI
 
 /// A request to bring a log line into view. A new `id` makes the text view act
 /// again, even for the same line.
@@ -21,7 +20,11 @@ final class LogViewModel {
     private(set) var focus: LogFocus?
 
     var showTimestamps = false { didSet { if showTimestamps != oldValue { render() } } }
+    #if os(macOS)
     var wrapsLines = false
+    #else
+    var wrapsLines = true
+    #endif
 
     var query = ""
     private(set) var matches: [LogMatch] = []
@@ -94,17 +97,21 @@ final class LogViewModel {
         setFocus(line: match.line, match: match)
     }
 
+    #if os(macOS)
     func copyAll() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(LogRenderer.plainText(document, showTimestamps: showTimestamps), forType: .string)
     }
+    #endif
 
     private func setFocus(line: Int, match: LogMatch?) {
         focusCount += 1
         focus = LogFocus(id: focusCount, line: line, match: match)
     }
 
-    private func render() {
+    /// Renders the log again. Call it when the system's text size changes, because the rendered text
+    /// includes the font and its size.
+    func render() {
         renderTask?.cancel()
         let document = document, expanded = expanded, showTimestamps = showTimestamps
         renderTask = Task {
@@ -116,4 +123,3 @@ final class LogViewModel {
         }
     }
 }
-#endif

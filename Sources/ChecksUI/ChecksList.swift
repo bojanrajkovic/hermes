@@ -5,22 +5,31 @@ import StateKit
 import SwiftUI
 
 /// The CI checks of one commit, grouped by workflow, with each check's state and how long it
-/// took. A check's row opens the check's page on GitHub.
+/// took. Tapping a check pushes a page with its log, steps, or summary. If the app has nothing to show
+/// for the check, the tap opens the check's link in the browser instead. A button at the end of the list
+/// runs the failed jobs again.
 ///
 /// The store reloads the list while the view is on screen, as it does for the Mac's `ChecksScreen`.
 public struct ChecksList: View {
     private let commit: CommitKey
     private let requiredChecks: [String]
     private let store: GitHubStore
+    @State private var opened: CheckPage.Target?
+    @State private var model = ChecksModel()
     @Environment(\.openURL) private var openURL
     @Environment(\.isDemo) private var isDemo
 
-    /// - Parameter requiredChecks: The names of the checks that merging requires. The list shows a
-    ///   required check as "Not reported" when no app reported it on the commit.
-    public init(repository: RepositoryRef, commitOID: String, requiredChecks: [String], store: GitHubStore) {
+    /// - Parameters:
+    ///   - requiredChecks: The names of the checks that merging requires. The list shows a
+    ///     required check as "Not reported" when no app reported it on the commit.
+    ///   - initiallyOpened: The check whose page is open when the list first appears.
+    public init(
+        repository: RepositoryRef, commitOID: String, requiredChecks: [String], store: GitHubStore, initiallyOpened: Check? = nil
+    ) {
         commit = CommitKey(repository: repository, oid: commitOID)
         self.requiredChecks = requiredChecks
         self.store = store
+        _opened = State(initialValue: initiallyOpened.map { [commit] in CheckPage.Target(check: $0, commit: commit) })
     }
 
     public var body: some View {
@@ -41,15 +50,21 @@ public struct ChecksList: View {
             ForEach(CheckList.grouped(checks)) { group in
                 Section(group.title) {
                     ForEach(group.checks) { check in
-                        if let url = check.url {
-                            Button { openURL(url) } label: { CheckRow(check: check) }
-                                .tint(.primary)
-                                .accessibilityHint("Opens the check on GitHub")
+                        if check.mayHaveContent {
+                            row(check, symbol: "chevron.right") { opened = CheckPage.Target(check: check, commit: commit) }
+                        } else if let url = check.url {
+                            row(check, symbol: "arrow.up.forward") { openURL(url) }
+                                .accessibilityHint("Opens in the browser")
                         } else {
                             CheckRow(check: check)
                         }
                     }
                 }
+            }
+            let runs = CheckList.rerunnableRuns(checks)
+            if !runs.isEmpty {
+                RerunButton(title: "Re-run Failed Jobs") { await model.rerun(.failedJobs(runs: runs), on: commit, in: store) }
+                    .frame(maxWidth: .infinity)
             }
         }
         .overlay {
@@ -63,8 +78,25 @@ public struct ChecksList: View {
             await Task { await store.loadChecks(commit) }.value
         }
         .showing(.checks(commit), in: store)
+        .rerunAlert(model)
         .navigationTitle("Checks")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $opened) { CheckPage(target: $0, store: store) }
+    }
+
+    /// Returns a check's row as a button. The trailing symbol shows whether a tap opens a page in the app
+    /// or a link in the browser.
+    private func row(_ check: Check, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.rowGlyphSpacing) {
+                CheckRow(check: check)
+                Image(systemName: symbol)
+                    .font(Theme.Fonts.pageMeta.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .tint(.primary)
     }
 }
 

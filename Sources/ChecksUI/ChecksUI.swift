@@ -62,10 +62,12 @@ public struct ChecksScreen: View {
 
             Group {
                 if let check = model.selectedCheck(in: checks) {
-                    CheckDetailView(
-                        check: check, repository: commit.repository, client: store.client, isRerunning: model.isRerunning,
-                        rerun: check.jobID.flatMap { id in check.canRerun ? { rerun(.job(id)) } : nil }
-                    )
+                    CheckDetailView(check: check, repository: commit.repository, client: store.client) {
+                        CheckDetailHeader(
+                            check: check, isRerunning: model.isRerunning,
+                            rerun: check.jobID.flatMap { id in check.canRerun ? { rerun(.job(id)) } : nil }
+                        )
+                    }
                 } else {
                     ContentUnavailableView(
                         "No Check Selected", systemImage: "checklist",
@@ -84,14 +86,7 @@ public struct ChecksScreen: View {
         .onChange(of: initiallySelected) { _, selected in
             if let selected { model.selection = selected }
         }
-        .alert(
-            "Couldn't Re-run the Jobs",
-            isPresented: Binding { model.rerunError != nil } set: { if !$0 { model.rerunError = nil } }
-        ) {
-            Button("OK") { model.rerunError = nil }
-        } message: {
-            Text(model.rerunError ?? "")
-        }
+        .rerunAlert(model)
     }
 
     private func reload() {
@@ -105,12 +100,7 @@ public struct ChecksScreen: View {
     }
 
     private func rerun(_ request: ChecksModel.Rerun) {
-        Task {
-            guard await model.rerun(request, repository: commit.repository, client: store.client) else { return }
-            // GitHub queues the new attempt a moment after it answers. The reload then follows it.
-            try? await Task.sleep(for: ChecksModel.rerunSettle)
-            await store.loadChecks(commit)
-        }
+        Task { await model.rerun(request, on: commit, in: store) }
     }
 }
 
@@ -177,6 +167,20 @@ private struct RunsWithoutJobs: View {
     }
 }
 #endif
+
+extension View {
+    /// Shows an alert with the model's `rerunError` when a re-run request fails.
+    func rerunAlert(_ model: ChecksModel) -> some View {
+        alert(
+            "Couldn't Re-run the Jobs",
+            isPresented: Binding { model.rerunError != nil } set: { if !$0 { model.rerunError = nil } }
+        ) {
+            Button("OK") { model.rerunError = nil }
+        } message: {
+            Text(model.rerunError ?? "")
+        }
+    }
+}
 
 extension CommitChecks {
     var hasRunsWithoutJobs: Bool { !awaitingApproval.isEmpty || !failedToStart.isEmpty }

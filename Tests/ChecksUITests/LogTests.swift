@@ -175,6 +175,15 @@ func fixture(_ name: String) throws -> String {
         #expect(rendered.text.string.hasPrefix("02:46:28.114Z  start\n02:46:28.200Z  ▾ Build\n"))
     }
 
+    @Test func widestRowMeasuresOnlyVisibleRows() {
+        let document = LogParser.parse("short\n##[group]Build\na line in the group\n##[endgroup]\n\ta tab\n")
+        #expect(LogRenderer.render(document, expanded: [], showTimestamps: false).widestRow == 8 + "a tab".count)
+        #expect(LogRenderer.render(document, expanded: [0], showTimestamps: false).widestRow == "  a line in the group".count)
+        // A character outside ASCII can be wider than one column.
+        #expect(LogRenderer.render(LogParser.parse("ok 漢字"), expanded: [], showTimestamps: false).widestRow == 7)
+        #expect(RenderedLog.empty.widestRow == 0)
+    }
+
     @Test(arguments: [false, true]) func findsGroupTitleRows(showTimestamps: Bool) {
         let rendered = LogRenderer.render(document, expanded: [0], showTimestamps: showTimestamps)
         #expect(rendered.lines.indices.map(rendered.isGroupTitle(row:)) == [false, true, false, false, false])
@@ -188,6 +197,14 @@ func fixture(_ name: String) throws -> String {
 
     @Test func plainTextIncludesCollapsedLines() {
         #expect(LogRenderer.plainText(document, showTimestamps: false) == "start\nBuild\ncompiling\nit broke\ndone")
+    }
+
+    @Test func findsSymbolsThatAreNotEmoji() {
+        #expect(LogRenderer.symbols(in: "✔ 3 passed, ⚠ 1 warning") == [NSRange(location: 0, length: 1), NSRange(location: 12, length: 1)])
+        // ✅ is an emoji by default, U+FE0F turns ⚠ into one, and a digit is not a symbol.
+        #expect(LogRenderer.symbols(in: "✅ 1 ⚠\u{FE0F}").isEmpty)
+        // Locations are in UTF-16 units, and 🚀 takes two.
+        #expect(LogRenderer.symbols(in: "🚀✔") == [NSRange(location: 2, length: 1)])
     }
 
     @Test func arbitraryColorsStayReadable() {

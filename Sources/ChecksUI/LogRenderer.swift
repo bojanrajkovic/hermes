@@ -1,5 +1,5 @@
-#if os(macOS)
-import AppKit
+import HermesUI
+import SwiftUI
 
 /// A search hit. `range` is in UTF-16 units of the line's text.
 struct LogMatch: Sendable, Equatable {
@@ -99,6 +99,22 @@ struct RenderedLog: @unchecked Sendable {
         return NSRange(location: rowStarts[row], length: end - rowStarts[row])
     }
 
+    /// The width of the widest row, in characters of the monospaced font. A tab counts as eight
+    /// characters and a UTF-16 unit outside ASCII counts as two, so the result can be too large but
+    /// never too small.
+    var widestRow: Int {
+        var widest = 0, width = 0
+        for unit in text.string.utf16 {
+            if unit == 0x0A {
+                widest = max(widest, width)
+                width = 0
+            } else {
+                width += unit == 0x09 ? 8 : unit < 0x80 ? 1 : 2
+            }
+        }
+        return max(widest, width)
+    }
+
     /// Whether the row is a group's title. The title starts after the
     /// timestamp, so the row's first character does not tell.
     func isGroupTitle(row: Int) -> Bool {
@@ -111,11 +127,14 @@ struct RenderedLog: @unchecked Sendable {
 }
 
 enum LogRenderer {
-    // Fonts are immutable once made, so sharing them across threads is safe.
-    nonisolated(unsafe) static let font = NSFont.monospacedSystemFont(
-        ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular
-    )
-    nonisolated(unsafe) static let boldFont = NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .bold)
+    /// The size of the log's font. It is not cached, because on iOS it changes with the system's text size.
+    private static var fontSize: CGFloat {
+        #if os(macOS)
+        NSFont.preferredFont(forTextStyle: .callout).pointSize
+        #else
+        Theme.codeFontSize
+        #endif
+    }
 
     /// Marks a group's title row, so the text view can show a pointing hand over it.
     static let groupTitle = NSAttributedString.Key("HermesLogGroupTitle")
@@ -125,15 +144,27 @@ enum LogRenderer {
 
     /// Builds the display text. Lines inside a group not in `expanded` are left out.
     static func render(_ document: LogDocument, expanded: Set<Int>, showTimestamps: Bool) -> RenderedLog {
+        let size = fontSize
+        let font = PlatformFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let boldFont = PlatformFont.monospacedSystemFont(ofSize: size, weight: .bold)
+        #if os(iOS)
+        // The system font draws a symbol such as ✔ as a black emoji, without the log's color. Menlo
+        // draws it as text, in the log's color.
+        let symbolFont = PlatformFont(name: "Menlo", size: size) ?? font
+        // The space around a group's title makes the row as tall as a button, so it's easy to tap.
+        let titleStyle = NSMutableParagraphStyle()
+        titleStyle.paragraphSpacing = max(0, (Theme.tapSize - boldFont.lineHeight) / 2)
+        titleStyle.paragraphSpacingBefore = titleStyle.paragraphSpacing
+        #endif
         var string = ""
         var length = 0
         var lines: [Int] = []
         var rowStarts: [Int] = []
         var textStarts: [Int] = []
         var attributes: [(NSRange, [NSAttributedString.Key: Any])] = []
-        var colors: [ColorKey: NSColor] = [:]
+        var colors: [ColorKey: PlatformColor] = [:]
 
-        func color(_ color: LogColor?, dim: Bool = false) -> NSColor {
+        func color(_ color: LogColor?, dim: Bool = false) -> PlatformColor {
             let key = ColorKey(color: color, dim: dim)
             if let cached = colors[key] { return cached }
             let made = LogPalette.color(color, dim: dim)
@@ -158,7 +189,7 @@ enum LogRenderer {
             rowStarts.append(rowStart)
 
             if showTimestamps {
-                append(clockTime(line.timestamp) + "  ", [.foregroundColor: NSColor.tertiaryLabelColor])
+                append(clockTime(line.timestamp) + "  ", [.foregroundColor: PlatformColor.tertiaryText])
             }
 
             if line.kind != .group, line.section != nil { append(groupIndent) }
@@ -168,17 +199,17 @@ enum LogRenderer {
             case .plain: break
             case .group:
                 let isOpen = line.section.map(expanded.contains) ?? false
-                append(isOpen ? "▾ " : "▸ ", [.foregroundColor: NSColor.secondaryLabelColor])
+                append(isOpen ? "▾ " : "▸ ", [.foregroundColor: PlatformColor.secondaryText])
                 lineAttributes = [.font: boldFont, groupTitle: true]
             case .error:
                 append("Error: ", [.font: boldFont])
-                lineAttributes = [.foregroundColor: color(.palette(1)), .backgroundColor: NSColor.systemRed.withAlphaComponent(0.14)]
+                lineAttributes = [.foregroundColor: color(.palette(1)), .backgroundColor: PlatformColor.systemRed.withAlphaComponent(0.14)]
             case .warning:
                 append("Warning: ", [.font: boldFont])
-                lineAttributes = [.foregroundColor: color(.palette(3)), .backgroundColor: NSColor.systemYellow.withAlphaComponent(0.16)]
+                lineAttributes = [.foregroundColor: color(.palette(3)), .backgroundColor: PlatformColor.systemYellow.withAlphaComponent(0.16)]
             case .notice:
                 append("Notice: ", [.font: boldFont])
-                lineAttributes = [.foregroundColor: color(.palette(4)), .backgroundColor: NSColor.systemBlue.withAlphaComponent(0.12)]
+                lineAttributes = [.foregroundColor: color(.palette(4)), .backgroundColor: PlatformColor.systemBlue.withAlphaComponent(0.12)]
             case .command:
                 lineAttributes = [.foregroundColor: color(.palette(4))]
             }
@@ -202,13 +233,24 @@ enum LogRenderer {
             }
 
             append("\n")
+            #if os(iOS)
+            for range in symbols(in: line.text) {
+                attributes.append((NSRange(location: textStart + range.location, length: range.length), [.font: symbolFont]))
+            }
+            if line.kind == .group {
+                attributes.append((NSRange(location: rowStart, length: length - rowStart), [.paragraphStyle: titleStyle]))
+            }
+            #endif
         }
 
-        // Wrapped lines continue under the text, not under the timestamps.
         let paragraph = NSMutableParagraphStyle()
+        #if os(macOS)
+        // Indents wrapped lines so they align with the text after the timestamp. A phone is too narrow
+        // for the indent, so iOS doesn't use it.
         if showTimestamps { paragraph.headIndent = font.maximumAdvancement.width * 15 }
+        #endif
         let text = NSMutableAttributedString(
-            string: string, attributes: [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
+            string: string, attributes: [.font: font, .foregroundColor: PlatformColor.text, .paragraphStyle: paragraph]
         )
         text.beginEditing()
         for (range, rangeAttributes) in attributes { text.addAttributes(rangeAttributes, range: range) }
@@ -217,6 +259,25 @@ enum LogRenderer {
             text: text, lines: lines, rowStarts: rowStarts, textStarts: textStarts,
             sections: document.sections, expanded: expanded, showTimestamps: showTimestamps
         )
+    }
+
+    /// Returns the ranges of characters such as ✔ and ⚠, which Unicode displays as text by default but
+    /// which also have an emoji form. Skips a character that's followed by U+FE0F, which requests the
+    /// emoji form.
+    static func symbols(in text: String) -> [NSRange] {
+        guard text.utf8.contains(where: { $0 >= 0x80 }) else { return [] }
+        var ranges: [NSRange] = []
+        var location = 0
+        for scalar in text.unicodeScalars {
+            let length = scalar.utf16.count
+            if scalar == "\u{FE0F}", let last = ranges.last, last.upperBound == location { ranges.removeLast() }
+            let properties = scalar.properties
+            if !scalar.isASCII, properties.isEmoji, !properties.isEmojiPresentation {
+                ranges.append(NSRange(location: location, length: length))
+            }
+            location += length
+        }
+        return ranges
     }
 
     /// The log as plain text, every group included.
@@ -295,13 +356,11 @@ enum LogPalette {
     }
 
     /// A color that follows the view's appearance. Nil is the default text color.
-    static func color(_ color: LogColor?, dim: Bool) -> NSColor {
-        guard let color else { return dim ? .secondaryLabelColor : .labelColor }
-        return NSColor(name: nil) { appearance in
-            let onDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    static func color(_ color: LogColor?, dim: Bool) -> PlatformColor {
+        guard let color else { return dim ? .secondaryText : .text }
+        return .adaptive { onDark in
             let rgb = resolve(color, onDark: onDark)
-            return NSColor(srgbRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: dim ? 0.6 : 1)
+            return .rgb(rgb.red, rgb.green, rgb.blue, alpha: dim ? 0.6 : 1)
         }
     }
 }
-#endif

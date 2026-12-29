@@ -1,36 +1,42 @@
-#if os(macOS)
 import GitHubKit
 import HermesUI
 import MarkdownUI
 import SwiftUI
 
-/// The trailing pane: the selected check's header and its log, steps, or summary.
-struct CheckDetailView: View {
+/// Shows one check's log, steps, or summary under a header.
+struct CheckDetailView<Header: View>: View {
     let check: Check
     let repository: RepositoryRef
     let client: GitHubClient
-    let isRerunning: Bool
-    /// Runs the job again. `nil` when it cannot run again.
-    let rerun: (() -> Void)?
+    @ViewBuilder let header: Header
 
     @State private var model = CheckDetailModel()
     @State private var retryCount = 0
+    /// The task ID of the last load that finished. Nil while a load runs.
+    @State private var loaded: [String]?
 
     var body: some View {
+        let id = [check.id, String(retryCount), check.jobID == nil ? check.state.label : ""]
         VStack(spacing: 0) {
-            CheckDetailHeader(check: check, isRerunning: isRerunning, rerun: rerun)
+            header
             Divider()
             CheckDetailContent(check: check, content: model.content) { retryCount += 1 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         // A running job is followed to its end by the model. Any other check
         // is loaded again when the list's refresh shows a new state.
-        .task(id: [check.id, String(retryCount), check.jobID == nil ? check.state.label : ""]) {
+        .task(id: id) {
+            // SwiftUI also runs this task when the view reappears, such as after the user switches tabs.
+            // Returning early keeps the log's scroll position and expanded groups.
+            guard loaded != id else { return }
+            loaded = nil
             await model.run(check: check, repository: repository, client: client)
+            if !Task.isCancelled { loaded = id }
         }
     }
 }
 
+#if os(macOS)
 struct CheckDetailHeader: View {
     let check: Check
     var isRerunning = false
@@ -68,7 +74,7 @@ struct CheckDetailHeader: View {
                 Button {
                     openURL(url)
                 } label: {
-                    Label(check.jobID == nil ? "Open Details" : "Open on GitHub", systemImage: "arrow.up.forward.square")
+                    Label(check.linkTitle, systemImage: "arrow.up.forward.square")
                 }
                 .help(url.absoluteString)
             }
@@ -82,6 +88,7 @@ struct CheckDetailHeader: View {
         [check.state.label, check.run?.workflow?.name, check.appName].compactMap { $0 }.joined(separator: " · ")
     }
 }
+#endif
 
 struct CheckDetailContent: View {
     let check: Check
@@ -139,6 +146,7 @@ struct CheckSummaryView: View {
                 if let title, !title.isEmpty {
                     Text(title)
                         .font(Theme.Fonts.sectionHeading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, Metrics.summaryInset)
                         .padding(.top, Theme.readingHeadingSpacing * 2)
                 }
@@ -150,7 +158,7 @@ struct CheckSummaryView: View {
             } description: {
                 Text("\(check.appName ?? "This check") reports its details on its own page. It has no log here.")
             } actions: {
-                if let url = check.url { Button("Open Details") { openURL(url) } }
+                if let url = check.url { Button(check.linkTitle) { openURL(url) } }
             }
         }
     }
@@ -170,18 +178,11 @@ struct JobStepsView: View {
             List {
                 Section {
                     ForEach(steps) { step in
-                        HStack(spacing: Metrics.rowSpacing) {
-                            StatusGlyph(state: step.state)
-                            Text(step.name)
-                                .font(Theme.Fonts.tableCell)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Spacer(minLength: Metrics.rowSpacing)
-                            TimingText(state: step.state, startedAt: step.startedAt, completedAt: step.completedAt)
-                        }
-                        .padding(.vertical, Metrics.rowVerticalPadding)
+                        StatusRow(
+                            state: step.state, name: step.name,
+                            timing: TimingText(state: step.state, startedAt: step.startedAt, completedAt: step.completedAt)
+                        )
                         .listRowSeparator(.hidden)
-                        .accessibilityElement(children: .combine)
                     }
                 } header: {
                     Text("Steps")
@@ -189,12 +190,15 @@ struct JobStepsView: View {
                     Text("The log appears when the job finishes.")
                 }
             }
+            #if os(macOS)
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
+            #endif
         }
     }
 }
 
+#if os(macOS)
 /// The log viewer: a bar with search and view options over the log text.
 struct LogView: View {
     @Bindable var model: LogViewModel
