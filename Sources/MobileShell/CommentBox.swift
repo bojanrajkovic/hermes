@@ -49,7 +49,7 @@ private struct CommentBox: View {
                         Image(systemName: "arrow.up.circle.fill").font(.title2)
                     }
                 }
-                .frame(width: Theme.tapSize, height: Theme.tapSize)
+                .frame(minWidth: Theme.tapSize, minHeight: Theme.tapSize)
                 .contentShape(.rect)
             }
             .disabled(!draft.canSend)
