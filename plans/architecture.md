@@ -51,7 +51,7 @@ The `Hermes` and `HermesUI` targets also import `GitHubKit` directly, and
 | `MarkdownUI` | GitHub-flavored Markdown in a `WKWebView`, including Mermaid, and a rendered ("rich") diff of two Markdown versions. Clicking an image opens it in a lightbox window. |
 | `HermesUI`   | `Theme` (type scale and metrics), small shared views, the rows and header badges that both apps show (the pull request, issue, repository, and stack rows), and the `.showing` modifier that tells the store what a view shows. |
 | `DiffUI`     | The diff viewer: file list, unified and split layouts, review comments, definition lookup. The target also has the iOS app's file list and unified diff. |
-| `ChecksUI`   | CI check lists and the log viewer. |
+| `ChecksUI`   | CI check lists, the detail of one check, and the log viewer, for both apps. |
 | `SessionsUI` | The embedded terminal and Claude Code session launching. |
 | `Hermes`     | Window, navigation, account picker, PR and issue lists, command palette, settings. |
 | `AccountsUI` | The iOS app's sign-in screens and account menu, and the model of who is signed in. |

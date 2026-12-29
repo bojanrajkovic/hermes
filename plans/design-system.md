@@ -96,11 +96,13 @@ prose column, to fit code blocks and tables.
 - **Diff viewer.** `DiffMetrics` in `Sources/DiffUI/DiffMetrics.swift` derives
   the gutter and marker widths from the code font. The code font is the
   system monospaced font at 12 points by default, adjustable from 9 to 24
-  with ⌘+ and ⌘-. The size is stored in user defaults. On iOS the code font
-  has the size of the `caption2` text style, so only the system's text size
+  with ⌘+ and ⌘-. The size is stored in user defaults. On iOS,
+  a diff's code and a check's log both use `Theme.codeFontSize`. That's the size
+  of the `caption2` text style, up to 24 points, so only the system's text size
   changes it.
 - **Checks.** `Metrics` in `Sources/ChecksUI/CheckListViews.swift` holds the
-  list and detail widths of the checks screen.
+  list and detail widths of the checks screen. `StatusRow` draws the row of a
+  check or a step on both platforms.
 
 ## Shared views
 
