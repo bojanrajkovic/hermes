@@ -52,7 +52,6 @@ struct ReviewAndMerge: View {
                 }
                 .controlSize(.large)
                 .fontWeight(.semibold)
-                // "Review · 2 pending" is wider than half of a folded phone's page.
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
 
@@ -86,12 +85,19 @@ struct ReviewAndMerge: View {
     }
 
     private func reviewButton(_ review: ChangedFiles) -> some View {
-        Button {
+        let title = review.pendingCount == 0 ? "Review" : "Review · \(review.pendingCount) pending"
+        return Button {
             isFinishingReview = true
         } label: {
-            Text(review.pendingCount == 0 ? "Review" : "Review · \(review.pendingCount) pending").frame(maxWidth: .infinity)
+            // Beside an open diff, the page is in the narrow list pane, where only the number fits.
+            ViewThatFits(in: .horizontal) {
+                Text(title)
+                Text(verbatim: "Review · \(review.pendingCount)")
+            }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
+        .accessibilityLabel(title)
     }
 
     @ViewBuilder

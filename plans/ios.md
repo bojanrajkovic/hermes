@@ -867,7 +867,7 @@ no comment is new. When the store loads a merged or closed pull request,
 `FinishReviewSheet` in `DiffUI` submits the review. Both the Review button on
 the pull request's page and the Review button above the diff open it. The
 title of the button on the page shows the number of pending comments:
-"Review · 2 pending".
+"Review · 2 pending", or "Review · 2" when the button is too narrow.
 
 The sheet has a summary field and the three verdicts: Comment, Approve, and
 Request Changes. On the user's own pull request, only Comment is enabled. Under the
