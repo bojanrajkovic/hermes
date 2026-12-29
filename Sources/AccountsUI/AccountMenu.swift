@@ -3,7 +3,7 @@ import GitHubKit
 import HermesUI
 import SwiftUI
 
-/// The current user's avatar as a toolbar button. Its menu has a picker for the owner whose
+/// The current user's avatar as a button. Its menu has a picker for the owner whose
 /// lists the app shows: the user, or one of the user's organizations. The menu also lists the
 /// signed-in users, switches between them, adds a user, and signs the current user out. Other
 /// items open the list of ignored repositories and set whether Go to Definition downloads a
@@ -14,7 +14,7 @@ public struct AccountMenu: View {
     @Binding private var owner: String
     private let showIgnoredRepositories: () -> Void
     @AppStorage(ArchiveSettings.allowsCellularKey) private var allowsCellular = false
-    /// The avatar's width and height in the toolbar.
+    /// The avatar's width and height.
     private static let avatarSize: CGFloat = 28
 
     /// - Parameters:
@@ -67,7 +67,10 @@ public struct AccountMenu: View {
                 }
             }
         } label: {
+            // The avatar is smaller than `Theme.tapSize`, so the frame extends the button's touch area to that size.
             AvatarView(url: model.current?.avatarURL, size: Self.avatarSize)
+                .frame(minWidth: Theme.tapSize, minHeight: Theme.tapSize, alignment: .trailing)
+                .contentShape(.rect)
         }
         .accessibilityLabel("Account")
     }

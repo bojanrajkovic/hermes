@@ -197,14 +197,9 @@ struct MainView: View {
         TabView(selection: $tab) {
             Tab("Inbox", systemImage: "tray", value: .inbox) {
                 stack(.inbox) {
-                    InboxView(user: user, open: $user.open[.inbox])
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                AccountMenu(model: accounts, owners: user.owners, owner: $user.owner) {
-                                    isIgnoreListShown = true
-                                }
-                            }
-                        }
+                    InboxView(user: user, open: $user.open[.inbox]) {
+                        AccountMenu(model: accounts, owners: user.owners, owner: $user.owner) { isIgnoreListShown = true }
+                    }
                 }
             }
             Tab("Repositories", systemImage: "book.closed", value: .repositories) {

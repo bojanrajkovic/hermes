@@ -36,7 +36,7 @@ struct RepositoriesView: View {
             }
         }
         .navigationTitle("Repositories")
-        .navigationSubtitle(login)
+        .navigationSubtitle(user.organization)
     }
 }
 

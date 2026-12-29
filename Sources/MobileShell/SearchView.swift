@@ -37,7 +37,7 @@ struct SearchView: View {
             if results.isEmpty { emptyState(for: query) }
         }
         .navigationTitle("Search")
-        .navigationSubtitle(user.owner)
+        .navigationSubtitle(user.organization)
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title or repo#123")
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
