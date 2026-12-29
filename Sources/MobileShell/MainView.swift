@@ -165,7 +165,7 @@ struct MainView: View {
                                 if let key = user.open[tab] {
                                     ItemPage(key: key, store: store)
                                 } else {
-                                    ContentUnavailableView("No Pull Request Selected", systemImage: "arrow.triangle.pull")
+                                    ContentUnavailableView("No Pull Request or Issue Selected", systemImage: "tray")
                                 }
                             }
                             .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
