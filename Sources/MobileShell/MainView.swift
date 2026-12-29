@@ -3,6 +3,7 @@ import AccountsUI
 import DiffUI
 import GitHubKit
 import HermesUI
+import MarkdownUI
 import StateKit
 import SwiftUI
 
@@ -128,6 +129,7 @@ struct MainView: View {
             follow(url)
             return .handled
         })
+        .environment(\.signImageURL, SignImageURLAction { image, page in await signed(image, on: page) })
         .onChange(of: link, initial: true) { followIncomingLink() }
         // Observes `lastRefresh` because `hasLoaded` becomes true before the repositories load.
         .onChange(of: store.lists(of: user.owner).lastRefresh) { followIncomingLink() }
@@ -295,6 +297,15 @@ struct MainView: View {
         case .unreadable:
             linkError = "Hermes can't open \(url.absoluteString)."
         }
+    }
+
+    /// Returns a signed URL for an image on github.com, and `image` unchanged for any other host.
+    /// If GitHub doesn't sign the URL, this also returns `image`, and the user can sign in to
+    /// github.com in the sheet.
+    private func signed(_ image: URL, on page: URL?) async -> URL {
+        guard image.host() == "github.com", let path = page?.pathComponents, path.count > 2 else { return image }
+        let repository = RepositoryRef(owner: path[1], name: path[2])
+        return (try? await store.client.signedImageURL(for: image, in: repository)) ?? image
     }
 
     /// Opens the page of a pull request or an issue in the current tab, or in the Inbox when the

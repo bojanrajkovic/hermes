@@ -58,7 +58,7 @@ macOS:
 | `GitHubKit` | Everything except the code that runs `gh`: reading the token and forwarding webhooks. |
 | `RepoKit` | The `SourceTree` protocol, `ArchiveCache`, and the trees that read files without `git`: `DirectoryTree`, `MemoryTree`, and `RemoteCommitTree`. The rest runs `git`. |
 | `HermesUI` | Everything except the code built on AppKit. |
-| `MarkdownUI` | `MarkdownView`, `MarkdownDiffView`, the web view that hosts the bundled page, and the page itself. The image viewer is Mac-only. |
+| `MarkdownUI` | `MarkdownView`, `MarkdownDiffView`, the web view that hosts the bundled page, and the page itself. The image window is Mac-only, and the image sheet is iOS-only. |
 | `DiffUI` | The models, the row layout, and the code that draws a line. The file list and the diff view in [Files and diff](#files-and-diff) build only for iOS. The Mac's views are Mac-only, and so are the working-tree and local-branch sources. |
 | `ChecksUI` | The check list's model, the views that draw one check, the log parser, and `ChecksList`, which builds only for iOS. The Mac's check list and the log viewer are Mac-only. The check detail model is Mac-only too, because it stores the log viewer's model. |
 | `AccountsUI` | Everything. Its model also compiles on macOS, where the tests run. Its views are iOS-only. |
@@ -69,11 +69,10 @@ On iOS, shared code works differently in these places:
 - **`GitHubClient` requests its token from the `TokenStore`.** The initializer
   without a `token` argument reads the token from `gh`, so it exists on macOS
   only. The iOS app uses `init(login:tokens:)`. See [Tokens](#tokens).
-- **`MarkdownView` opens an image's URL and ignores links to anchors.** A tap
-  on an image opens the image's URL through `openURL`, because the image
-  viewer is an AppKit window. A tap on a link to an anchor in the same comment
-  doesn't scroll to the anchor, because the screen scrolls the page and the
-  web view doesn't.
+- **`MarkdownView` opens an image in a sheet and ignores links to anchors.**
+  [Markdown](#markdown) describes the sheet. The Mac opens an image in an AppKit
+  window instead. A tap on a link to an anchor in the same comment doesn't scroll to the
+  anchor, because the screen scrolls the page and the web view doesn't.
 - **`DiffModel` reads the diff from GitHub, and files through `headTree`.**
   `RepoCache` is an empty type on iOS, because an iOS app can't run `git`. So
   the model loads the diff from GitHub, and reads a file at the head commit
@@ -807,6 +806,39 @@ same draft, so the user can't send the comment twice.
 bundled page in a `WKWebView`, as on the Mac. The web view is as tall as the
 Markdown, so the screen scrolls and the web view doesn't. A link opens
 through SwiftUI's `openURL` action, which `MainView` sets. See [Links](#links).
+
+Tapping an image opens it in a sheet with `SFSafariViewController`, the system's
+in-app browser, where the user can pinch to zoom. An image inside a link opens
+the link instead.
+
+An image attached in a private repository loads only with a github.com session,
+and the in-app browser can't read the app's token or Safari's cookies. So for an
+image on github.com, `MainView` first calls `GitHubClient.signedImageURL(for:in:)`,
+which requests a signed URL from GitHub's Markdown renderer, `POST /markdown`.
+The signed URL works without a session and expires after 5 minutes. If GitHub
+doesn't sign the URL, the sheet opens the original URL, and the user can sign in
+to github.com there. An image on any other host always opens from its original
+URL.
+
+```mermaid
+sequenceDiagram
+    participant P as Markdown page
+    participant S as ImageSheet
+    participant M as MainView
+    participant G as GitHub
+    P->>S: the tapped image's URL
+    S->>M: signImageURL
+    opt the image is on github.com
+        M->>G: POST /markdown
+        G-->>M: HTML with the signed URL
+    end
+    M-->>S: the URL to load
+    S->>S: shows SFSafariViewController
+```
+
+The Markdown page itself loads each image from the URL in the Markdown, without a
+session. An image attached in a private repository therefore doesn't show in
+the page, on iOS or on the Mac.
 
 ### Checks
 

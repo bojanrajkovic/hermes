@@ -205,6 +205,7 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     }
     #else
     var openURL: @MainActor (URL) -> Void = { UIApplication.shared.open($0) }
+    var openImage: @MainActor (URL) -> Void = { _ in }
     #endif
 
     override init() {
@@ -281,9 +282,9 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
             webView.scrollToVisible(NSRect(x: 0, y: top, width: 1, height: height))
         #else
         case .image(let url):
-            // shortcut: a remote image opens through `openURL`, as a link does, and a local image doesn't open.
-            // Add a viewer when the iOS app shows Markdown files from a repository.
-            if url.scheme != BundleSchemeHandler.scheme { openURL(url) }
+            // shortcut: a local image doesn't open, because the in-app browser accepts only http and https URLs.
+            // Add a viewer when the iOS app shows Markdown with local images.
+            if url.scheme != BundleSchemeHandler.scheme { openImage(url) }
         case .scroll:
             // shortcut: on iOS, a tap on a link to a place in the same comment, such as a footnote,
             // doesn't scroll to that place.
@@ -337,6 +338,10 @@ struct MarkdownWebView: PlatformViewRepresentable {
         controller.onSelectMarker = onSelectMarker
         let openURL = context.environment.openURL
         controller.openURL = { openURL($0) }
+        #if os(iOS)
+        let openImage = context.environment.openImage
+        controller.openImage = { openImage?($0) }
+        #endif
         controller.update(payload)
     }
 }
@@ -351,6 +356,14 @@ struct SizedMarkdownWebView: View {
     @State private var contentHeight: CGFloat = 1
 
     var body: some View {
+        #if os(iOS)
+        page.modifier(ImageSheet(page: payload.baseURL))
+        #else
+        page
+        #endif
+    }
+
+    @ViewBuilder private var page: some View {
         switch payload.sizing {
         case .fill:
             MarkdownWebView(payload: payload, onStartComment: onStartComment, onSelectMarker: onSelectMarker)
