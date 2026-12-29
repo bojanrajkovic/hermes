@@ -99,17 +99,19 @@ extension GitHubStore {
     /// Searches what the store has loaded for the account `owner`: its open pull requests, and
     /// the issues of each of its repositories whose issue list has loaded. A bare repository
     /// name in a reference can mean any of the account's repositories.
-    public func search(_ query: SearchQuery, in owner: String) -> [SearchResult] {
-        let pullRequests = openPullRequests(of: owner)
+    /// - Parameter ignored: Repositories to leave out. A reference that includes the owner, such as
+    ///   `owner/repo#123`, still finds an item in an ignored repository.
+    public func search(_ query: SearchQuery, in owner: String, ignoring ignored: Set<RepositoryRef> = []) -> [SearchResult] {
+        let pullRequests = openPullRequests(of: owner).filter { !ignored.contains($0.repository) }
         // The account's repository list omits a repository that the viewer can't push to, so the loop
         // adds the repository of each open pull request.
-        var repositories = lists(of: owner).repositories
+        var repositories = lists(of: owner).repositories.filter { !ignored.contains($0) }
         var seen = Set(repositories)
         for pullRequest in pullRequests where seen.insert(pullRequest.repository).inserted {
             repositories.append(pullRequest.repository)
         }
         // Sorts the repositories by name, so that titles with the same score keep their order from one search to the next.
-        let issues = issueLists.keys.filter { $0.owner == owner }.sorted { $0.name < $1.name }
+        let issues = issueLists.keys.filter { $0.owner == owner && !ignored.contains($0) }.sorted { $0.name < $1.name }
             .flatMap { repository in listedIssues(of: repository).map { (repository: repository, issue: $0) } }
         return searchResults(for: query, pullRequests: pullRequests, issues: issues, repositories: repositories)
     }

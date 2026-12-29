@@ -27,7 +27,7 @@ What is built and works, and what is known not to work or is unverified.
 - Relay tenants: opening a `hermes://relay.join` link joins a tenant and signs in through the browser. Hermes tells the relay which organization a tenant belongs to, when it knows, so the relay can tell a member with no repository yet from someone outside it. Each tenant keeps a connection to its relay, and a change in a repository the tenant covers reloads its pull request, and the review threads or checks on screen, at once. Those repositories get no webhook forwarder. When a repository is renamed, deleted, archived, or transferred, Hermes reloads the account's repository list at once. Creating a repository or joining a team changes the repositories a tenant covers, and the relay closes the connection so Hermes reconnects. Hermes then reloads the repository list of each account that gained or lost a repository on that account's next refresh. Settings shows each tenant's connection, when it last sent an event, and its relay's commit. Connections are logged at notice level, so `log show` keeps them, and each event at info level. See [plans/relay-client.md](plans/relay-client.md#checking-a-tenant).
 - Applied payloads: a forwarder's or a relay's delivery about a pull request's title, labels, draft state, state, reviewers, or auto-merge changes its row at once with no request. New commits change the row at once and then load the rest. An edited description, a review request, a conversation comment, and a review show in the open pull request at once. So do a reply in a review thread, a thread being resolved or reopened, a commit status, and a check run. A delivery that arrives late does not undo a newer one, and a load that was running when a delivery was applied runs once more. Deliveries write to the store whether or not a screen is up, so a tab opened later shows them. A delivery about a plain issue reloads that issue and its repository's issue list, not the whole account. See [plans/webhooks.md](plans/webhooks.md).
 - Relay discovery: an owner can publish a tenant as `hermes-relay.json` in the account's `.github-private` repository, after confirming. Publish is on the tenant's row in Settings, also for a tenant the owner joined by a link. Hermes looks there once a launch for each of the viewer's accounts and offers a tenant it finds, so members need no join link. A tenant turned down is not asked about again, and Settings lists it with a Connect button.
-- Ignored repositories: a list in Settings, picked from the repositories Hermes has loaded. Their pull requests leave every list, the sidebar, and ⌘K. `HERMES_SHOW_IGNORED=1` switches the list off for one run.
+- Ignored repositories: a list in Settings, picked from the repositories Hermes has loaded. Their pull requests leave every list, the sidebar, and ⌘K. In a release build, the list syncs with the iOS app through iCloud. See [plans/store.md](plans/store.md#the-ignore-list). `HERMES_SHOW_IGNORED=1` switches the list off for one run.
 - Inbox navigation: filters across repositories, then the repositories, with one list in the middle column.
 - Back and forward: ⌘[ and ⌘] and the list column's chevron buttons return to the window's
   earlier sidebar scope, list, item, and tab. Each window has its own history. Switching accounts
@@ -224,6 +224,10 @@ What is built and works, and what is known not to work or is unverified.
   loaded, the tab shows a row that loads the item from GitHub.
 - The account menu has a picker for the owner whose lists show: the user, or
   one of the user's organizations. The app saves the selection for the next launch.
+- The user can ignore a repository by swiping its row in the Repositories tab.
+  The account menu opens a sheet where the user can add and remove ignored
+  repositories. The list syncs with the Mac app through iCloud. See
+  [plans/ios.md](plans/ios.md#ignored-repositories).
 - The app saves the lists when it goes to the background, and shows them at
   the next launch before GitHub responds.
 - A tap on a pull request opens its page. The page shows the title, author,
@@ -328,6 +332,11 @@ What is built and works, and what is known not to work or is unverified.
   it hasn't run yet. The next published release is its first run. Installing
   with mise was tested against the v0.5.0 zip, not one the workflow built.
 
+- **Syncing the ignore list.** Sync between real devices is untested, because
+  the tests use a fake iCloud store and the simulator has no iCloud account. A
+  Mac build signed with the Developer ID certificate and the provisioning
+  profile launches. Two steps with the iCloud entitlement are also untested:
+  notarizing the Mac app and archiving the iOS app.
 - **The shared targets on iOS.** They compile for iOS, and the tests run on
   macOS. The iOS app runs the sign-in code, the code that loads and builds the
   lists, and the diff's models and syntax highlighting. The rest of the shared

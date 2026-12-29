@@ -5,22 +5,25 @@ import StateKit
 import SwiftUI
 
 /// The Repositories tab. It lists the account's repositories that have an open pull request
-/// or an open issue, and a tap on a repository lists its pull requests and its issues.
+/// or an open issue, and a tap on a repository lists its pull requests and its issues. Swiping
+/// a repository shows an Ignore button.
 struct RepositoriesView: View {
-    let store: GitHubStore
-    /// The owner whose repositories the tab lists.
-    let login: String
+    let user: UserModel
 
     var body: some View {
+        let store = user.github
+        let login = user.owner
         let sections = repositorySections(
-            repositories: store.repositories(of: login), pullRequests: store.openPullRequests(of: login),
-            showingAllBots: false
+            repositories: user.repositories, pullRequests: user.pullRequests, showingAllBots: false
         )
 
         List {
             RefreshError(store: store, login: login)
             ForEach(sections) { section in
                 NavigationLink(value: TabPage.repository(section.ref)) { RepositoryRow(section: section) }
+                    .swipeActions {
+                        Button("Ignore", systemImage: "eye.slash") { user.ignoreList.repositories.insert(section.ref) }
+                    }
             }
         }
         .listStyle(.plain)

@@ -199,7 +199,9 @@ scanner target.
    `SIGN_IDENTITY` is not available, it signs ad hoc.
 
 The entitlements file turns the App Sandbox off. Hermes runs `gh`, `git`, and
-`claude`, and reads checkouts outside its container.
+`claude`, and reads checkouts outside its container. For a release,
+`make sign` signs the app again with `Hermes/Release.entitlements`. See
+[iCloud and the provisioning profile](#icloud-and-the-provisioning-profile).
 
 ## App icon
 
@@ -272,7 +274,7 @@ Other tests run only when an environment variable is set:
 | `HERMES_SNAPSHOT_DIR=<dir>` | `ChecksUITests` snapshots written as PNGs. |
 | `HERMES_SNAPSHOT_COMMIT=owner/name@sha[#check-id]` | With `HERMES_SNAPSHOT_DIR`, a snapshot of the checks screen for that commit, with check run `check-id` selected. `HERMES_SNAPSHOT_SETTLE=<seconds>` sets how long the app waits before the snapshot, 6 seconds by default. Reads only. |
 | `DIFFUI_RENDER=<dir>` | `RenderTests` in `DiffUITests`: renders of the diff viewer written as PNGs, a scroll timing, and a check that the list keeps its scroll position through a reload. The table below lists its inputs. |
-| `HERMES_SHOW_IGNORED=1` | Run the app with the ignore list in Settings switched off, so ignored repositories such as `hermes-playground` show again. The saved list is untouched. |
+| `HERMES_SHOW_IGNORED=1` | Run the Mac or iOS app with the ignore list switched off, so ignored repositories such as `hermes-playground` show again. The saved list doesn't change. |
 | `HERMES_DEMO=1`, `HERMES_SCREEN=<screen>` | Read by a debug build of the iPhone and iPad app. See [ios.md](ios.md#building-for-ios). |
 | `HERMES_TOKEN=<token>` | A debug build of the iPhone and iPad app signs in with this GitHub token, keeps the sign-in in memory instead of the Keychain, and loads its lists from GitHub. The app writes to GitHub as that user. See [ios.md](ios.md#building-for-ios). |
 | `HERMES_LIVE_ARCHIVE=<owner>/<name>@<commit>`, `HERMES_LIVE_SYMBOL=<name>` | Read by `swift test --filter DiffUITests.LiveArchiveTests`. The test downloads that commit's archive from GitHub, unpacks it, and searches it for the symbol. It prints the archive's size, the unpacked size, how long each step took, and the Mac's load average. |
@@ -364,10 +366,13 @@ The `release` environment holds these secrets and runs only from `v*` tags:
 | `P12_PASSWORD` | The `.p12` password |
 | `NOTARY_KEY_P8` | The App Store Connect API key that notarizes |
 | `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | That key's ID and issuer |
+| `PROVISION_PROFILE_BASE64` | The Developer ID provisioning profile, in base64 |
 
 The job creates a temporary keychain with a random password, and deletes it at
-the end. The signing identity comes from the certificate, so no team ID is
-configured.
+the end. It writes the provisioning profile to a file in the runner's temporary
+directory and passes the path to `make dist` as `PROVISION_PROFILE`. The
+job reads the signing identity from the certificate, and `make sign` reads the
+team ID from the profile.
 
 Immutable releases stay off: the job uploads the zip after the release is
 published, and an immutable release refuses new assets. If the job fails, the
@@ -378,11 +383,12 @@ build (below). `make github-release` replaces assets an earlier attempt left.
 
 `make dist` runs the pipeline. It needs an exact `vX.Y.Z` tag at `HEAD` that
 matches the `VERSION` file, a Developer ID certificate in a keychain
-(`TEAM_ID` or `CERT_NAME`), and the notary API key stored once with
+(`TEAM_ID` or `CERT_NAME`), the Developer ID provisioning profile
+(`PROVISION_PROFILE`), and the notary API key stored once with
 `make notary-setup NOTARY_KEY=<.p8> NOTARY_KEY_ID=<id> NOTARY_ISSUER_ID=<uuid>`.
 
 ```
-check-version → clean → release → sign → zip-notary → notarize → staple → zip-release → checksum → verify-release
+check-version → clean → release → sign → zip-notary → notarize → staple → zip-release → checksum → check-launch → verify-release
 ```
 
 Apple's notary service takes a zip, and stapling writes the ticket into the
@@ -392,11 +398,35 @@ notarized. The shipped zip leaves out resource forks and extended attributes.
 Utility write into the bundle, and those break its signature. `make
 github-release` uploads the zip and its checksum to the published release.
 
+### iCloud and the provisioning profile
+
+The ignore list syncs through iCloud's key-value store, which needs an
+entitlement. At launch, macOS terminates an app that has this entitlement
+unless the app is signed with a Developer ID certificate and contains a
+provisioning profile that allows the entitlement. So the Mac app has two entitlements files:
+
+| Build | Entitlements | Signature | Syncs |
+|---|---|---|---|
+| `make build`, `make run`, `make install` | `Hermes/Hermes.entitlements` | Ad hoc, or `DEV_IDENTITY` | No |
+| `make sign`, `make dist` | `Hermes/Release.entitlements` | Developer ID, with the profile embedded | Yes |
+
+`build.sh` copies the profile into the app. `make sign` then replaces
+`__TEAM_ID__` in the release entitlements with the team ID from the profile, and
+signs the app. It fails when `PROVISION_PROFILE` is empty, or when the file is
+missing or empty.
+
+`make check-launch` starts the app's executable, checks that it's still
+running after five seconds, and stops it. `make verify-release` runs this check
+because `codesign --verify` passes even when macOS would terminate the app at
+launch over its entitlements.
+
+### Releasing from your Mac
+
 To release from your Mac instead of CI:
 
 ```sh
 git fetch --tags && git checkout vX.Y.Z
-make dist github-release TEAM_ID=XXXXXXXXXX
+make dist github-release TEAM_ID=XXXXXXXXXX PROVISION_PROFILE=<file>
 ```
 
 ### Checking a release

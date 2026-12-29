@@ -24,7 +24,7 @@ enum Main {
 /// and sends each link to a window.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let store = AppStore()
+    let store = AppStore(cloud: NSUbiquitousKeyValueStore.default)
 
     /// Asks before quitting while Claude sessions run: they do not survive it.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

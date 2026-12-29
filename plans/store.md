@@ -135,6 +135,41 @@ when it is present.
 Snapshot mode (`HERMES_SNAPSHOT_DIR`) doesn't create the app delegate, so it
 neither reads nor writes the cache.
 
+## The ignore list
+
+`IgnoreList` in `StateKit` stores the repositories that the user ignores, for
+both apps. It isn't GitHub state, so it's separate from `GitHubStore`. `GitHubStore`
+still loads ignored repositories, and each app filters them out of what
+it shows.
+
+The list is saved in the app's `UserDefaults` and copied to iCloud's key-value
+store, both under the key `ignoredRepositories`. The Mac app and the iOS app
+have the same bundle ID and team, so they share one iCloud store.
+
+```mermaid
+flowchart TD
+    launch[Launch] --> has{Does iCloud have a list?}
+    has -->|"Yes, even an empty one"| take[Replace the local list]
+    has -->|"No, and the local list has entries"| upload[Copy the local list to iCloud]
+    edit[The user changes the list] --> save[Save it locally]
+    save --> upload
+    other[Another device changes the list] --> take
+```
+
+- **The last write wins.** Each change writes the whole list. If the user
+  edits it on two devices while one is offline, one of the edits is lost. Hermes
+  doesn't merge edits, because the user rarely edits the list and a merge would
+  need a key for each repository and a record of each removal.
+- **Without iCloud, the local list still works.** In a build without the
+  iCloud entitlement, `NSUbiquitousKeyValueStore` returns nil and discards writes. When
+  iCloud has no list, for example after the user signs out of iCloud, the app
+  keeps the local list.
+- **Only signed release builds sync on the Mac.** Local builds don't have the
+  entitlement. See [build-system.md](build-system.md#icloud-and-the-provisioning-profile).
+
+`HERMES_SHOW_IGNORED=1` makes `IgnoreList.inForce` empty for one run, and the
+saved list doesn't change.
+
 ## Which answer wins
 
 Two fetches can return the same fact in either order. The one that started

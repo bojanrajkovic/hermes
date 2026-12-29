@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The App Sandbox is off because Hermes runs gh, git, and claude, and reads local checkouts. -->
+	<key>com.apple.security.app-sandbox</key>
+	<false/>
+	<!-- The ignore list syncs through iCloud's key-value store. The iOS app uses the same store. -->
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>__TEAM_ID__.com.coderinserepeat.hermes</string>
+	<!-- macOS checks these two values against the embedded provisioning profile. -->
+	<key>com.apple.application-identifier</key>
+	<string>__TEAM_ID__.com.coderinserepeat.hermes</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>__TEAM_ID__</string>
+</dict>
+</plist>

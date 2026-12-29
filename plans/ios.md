@@ -134,7 +134,9 @@ extension links the package's `HermesLinks` product. See
 [The share extension](#the-share-extension). `mise.toml` pins XcodeGen.
 
 The app has the same bundle ID as the Mac app, `com.coderinserepeat.hermes`.
-The app doesn't use an iOS capability, so it doesn't need an entitlements file.
+`Mobile/Hermes.entitlements` lets the app use the same iCloud key-value store as
+the Mac app. The store syncs [the ignore list](#ignored-repositories). The share
+extension has no entitlements.
 
 ## Building for iOS
 
@@ -183,6 +185,7 @@ starts with `SIMCTL_CHILD_`.
 |----------|--------|
 | `HERMES_DEMO=1` | Signs in two invented users, kept in memory, and fills the lists with invented pull requests. The users' tokens aren't real, so the app doesn't load from GitHub. |
 | `HERMES_TOKEN=<token>` | Signs in the user that the GitHub token belongs to and loads the lists from GitHub. The app keeps the sign-in in memory instead of the Keychain. |
+| `HERMES_SHOW_IGNORED=1` | Shows the ignored repositories. The saved list doesn't change. A release build reads this variable too. |
 | `HERMES_SCREEN=sign-in` | Starts a sign-in at launch, so the screen shows a code from GitHub. |
 | `HERMES_SCREEN=repositories` | Starts on the Repositories tab. |
 | `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
@@ -255,7 +258,8 @@ make testflight
 Xcode signs the archive with the Apple account that is signed in to it.
 `project.yml` sets the team, and signing is automatic:
 `xcodebuild -allowProvisioningUpdates` lets Xcode create the certificate and
-provisioning profile that it needs. `Mobile/ExportOptions.plist` configures the
+provisioning profile that it needs. The profile must allow the
+iCloud entitlement in `Mobile/Hermes.entitlements`. `Mobile/ExportOptions.plist` configures the
 export to upload to App Store Connect and to keep the archive's build number.
 
 CI builds the app for the simulator and never uploads it, because the public
@@ -392,7 +396,8 @@ creates that user's `GitHubClient`.
   button cancels the sign-in.
 - **Somebody is signed in.** An avatar button in the Inbox's navigation bar
   opens the account menu. The menu has a picker for the owner whose lists show.
-  It also switches between users, adds a user, and signs the current user out. After a sign-out, the app shows the next signed-in user,
+  It also switches between users, adds a user, signs the current user out, and
+  opens [the ignore list](#ignored-repositories). After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
   expire, because revoking a token needs the client secret.
@@ -464,18 +469,39 @@ The iOS lists differ from the Mac's:
 - They hide a bot's pull request unless it has a failed check or conflicts.
   Only the Inbox's Bots and All filters show every bot pull request. The app
   has no setting that shows every bot pull request in every list.
-- They list repositories that the Mac ignores, because the Mac keeps its
-  ignore list in its own settings.
 - A stack always shows its pull requests.
 
 The Inbox's All chip can show a smaller number than GitHub's search for the
 owner's open pull requests (`is:pr is:open user:<owner>`). The chip doesn't count:
 
 - a pull request in an archived repository
+- a pull request in an [ignored repository](#ignored-repositories)
 - a pull request in a repository that the user can't push to, unless the pull
   request involves the user
 
 Both numbers include drafts.
+
+### Ignored repositories
+
+The iOS app and the Mac app share one list of ignored repositories, which syncs
+through iCloud. [store.md](store.md#the-ignore-list) describes the sync. The
+list applies to every signed-in user.
+
+`UserModel.pullRequests` and `UserModel.repositories` leave out the ignored
+repositories. The Inbox, the Repositories tab, and the code that picks which
+pull requests to reload by ID read these two properties. Search leaves out the ignored
+repositories too, unless the text includes the owner, as in `owner/repo#123`. A
+link to an ignored repository, or to its pull request or issue, still opens in
+the app.
+
+The user manages the list in two places:
+
+- **A swipe on a row of the Repositories tab** shows an Ignore button.
+- **Ignored Repositories… in the account menu** opens
+  `IgnoredRepositoriesView`. The sheet lists the ignored repositories, and
+  swiping a repository shows a Stop Ignoring button. Below that list are the
+  other repositories that the app has loaded. Tapping a repository there
+  ignores it. A search field filters both lists.
 
 ### Keeping the lists fresh
 
@@ -1200,7 +1226,7 @@ The Search tab searches what the store has loaded for the selected owner: the
 open pull requests, and the issues of each repository whose Issues list the
 user has opened. It doesn't use GitHub's search API. `SearchQuery` in
 `StateKit` reads the text, as it does for the Mac's command palette, and
-`GitHubStore.search(_:in:)` returns the rows:
+`GitHubStore.search(_:in:ignoring:)` returns the rows:
 
 | Text | Rows |
 |------|------|

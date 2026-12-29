@@ -20,6 +20,8 @@ final class AppModel {
     let accounts: AccountsModel
     /// The current user's state. Nil while nobody is signed in.
     private(set) var user: UserModel?
+    /// The ignored repositories. All signed-in users share this list.
+    private let ignoreList: IgnoreList
 
     private init() {
         #if DEBUG
@@ -27,6 +29,9 @@ final class AppModel {
         #else
         accounts = AccountsModel()
         #endif
+        ignoreList = Demo.isOn
+            ? IgnoreList(defaults: UserDefaults(suiteName: "hermes-demo")!, cloud: nil)
+            : IgnoreList(defaults: .standard, cloud: NSUbiquitousKeyValueStore.default)
         userChanged()
     }
 
@@ -42,7 +47,7 @@ final class AppModel {
             try? FileManager.default.removeItem(at: ArchiveCache.defaultRoot)
         }
         if let login = accounts.currentLogin, let client = accounts.client {
-            let user = UserModel(login: login, client: client)
+            let user = UserModel(login: login, client: client, ignoreList: ignoreList)
             self.user = user
             Task { await user.loadOwners() }
         } else {
@@ -72,6 +77,7 @@ final class UserModel {
     let login: String
     /// Everything the app has loaded from GitHub as this user.
     let github: GitHubStore
+    let ignoreList: IgnoreList
     /// The user's profile with their organizations. Nil until it loads.
     private(set) var viewer: ViewerProfile?
     /// The login of the owner whose lists show: the user, or one of the user's organizations.
@@ -119,11 +125,23 @@ final class UserModel {
     /// user's profile loads.
     var owners: [Account] { viewer?.accounts ?? [] }
 
+    /// The selected owner's open pull requests, without those in ignored repositories.
+    var pullRequests: [PullRequest] {
+        let ignored = ignoreList.inForce
+        return github.openPullRequests(of: owner).filter { !ignored.contains($0.repository) }
+    }
+    /// The selected owner's repositories, without the ignored ones.
+    var repositories: [Repository] {
+        let ignored = ignoreList.inForce
+        return github.repositories(of: owner).filter { !ignored.contains($0.ref) }
+    }
+
     /// - Parameters:
     ///   - client: Sends requests as `login`.
     ///   - defaults: Stores the selected owner.
-    init(login: String, client: GitHubClient, defaults: UserDefaults = .standard) {
+    init(login: String, client: GitHubClient, ignoreList: IgnoreList, defaults: UserDefaults = .standard) {
         self.login = login
+        self.ignoreList = ignoreList
         self.client = client
         self.defaults = defaults
         github = GitHubStore(client: client)
@@ -285,7 +303,7 @@ final class UserModel {
     private func watched(in owner: String) -> [ItemKey] {
         guard owner == self.owner else { return [] }
         let rows = InboxFilter.needsAttention.list(
-            github.openPullRequests(of: owner), viewer: login, attention: github.attention(of: owner), now: .now, showingAllBots: false
+            pullRequests, viewer: login, attention: github.attention(of: owner), now: .now, showingAllBots: false
         )
         return Array(open.values) + rows.pullRequests.map(\.key)
     }

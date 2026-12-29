@@ -9,9 +9,8 @@ import SwiftUI
 /// a row that loads it from GitHub when the store doesn't have it. For a pasted link, the tab
 /// lists a row that opens the link's target.
 struct SearchView: View {
-    let store: GitHubStore
-    /// The owner whose pull requests and issues the tab searches.
-    let owner: String
+    /// The tab searches the pull requests and issues of this user's selected owner.
+    let user: UserModel
     /// The pull request or issue that the tab has open.
     @Binding var open: ItemKey?
     @State private var text = Demo.screen == "search" ? "relay" : ""
@@ -20,7 +19,7 @@ struct SearchView: View {
 
     var body: some View {
         let query = SearchQuery(text)
-        let results = store.search(query, in: owner)
+        let results = user.github.search(query, in: user.owner, ignoring: user.ignoreList.inForce)
 
         List {
             if case .link = query, let url = URL(string: text.trimmingCharacters(in: .whitespaces)) {
@@ -38,7 +37,7 @@ struct SearchView: View {
             if results.isEmpty { emptyState(for: query) }
         }
         .navigationTitle("Search")
-        .navigationSubtitle(owner)
+        .navigationSubtitle(user.owner)
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title or repo#123")
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
@@ -113,7 +112,7 @@ struct SearchView: View {
             ContentUnavailableView(
                 "No Results", systemImage: "book.closed",
                 description: Text(
-                    verbatim: "None of \(owner)'s repositories match \(name). Type the owner too, as in owner/\(name)#\(number)."
+                    verbatim: "None of \(user.owner)'s repositories match \(name). Type the owner too, as in owner/\(name)#\(number)."
                 )
             )
         case .link:

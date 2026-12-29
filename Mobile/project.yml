@@ -50,6 +50,7 @@ targets:
       # has only one app with this ID.
       PRODUCT_BUNDLE_IDENTIFIER: com.coderinserepeat.hermes
       PRODUCT_NAME: Hermes
+      CODE_SIGN_ENTITLEMENTS: Hermes.entitlements
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # "Open in Hermes" in the share sheet. The extension turns a github.com link into a `hermes://`
   # link and opens the new link. It reads only the shared link, so it runs without an App Group
