@@ -687,7 +687,10 @@ the Checks row's summary.
 
 `StackPage` lists the pull requests of a stack, bottom first, under the
 stack's row. The current pull request's row is highlighted. A tap on another
-row shows that pull request's page in place of the current one.
+row shows that pull request's page in place of the current one. The list has
+the inset grouped style, as the Checks page does. On the folding iPhone the
+system puts the status bar and the buttons beside the page, and a plain list
+there ends with no margin on that side.
 
 The iOS app can't run `git`, so the members come from GitHub alone.
 `GitHubStore.loadStack(of:)` requests the stack's pull request numbers, loads

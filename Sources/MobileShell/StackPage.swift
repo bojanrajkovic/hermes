@@ -32,7 +32,6 @@ struct StackPage: View {
                     id: entry.stackID, number: entry.stackNumber, size: entry.size, baseRefName: entry.baseRefName,
                     pullRequests: members
                 ))
-                .listRowBackground(Color(.secondarySystemBackground))
             }
             ForEach(members) { member in
                 let isCurrent = member.key == pullRequest.key
@@ -49,7 +48,8 @@ struct StackPage: View {
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
         }
-        .listStyle(.plain)
+        // When the system puts the bars beside the page, a plain list has no margin on that side.
+        .listStyle(.insetGrouped)
         .overlay {
             if !members.isEmpty {
                 EmptyView()
