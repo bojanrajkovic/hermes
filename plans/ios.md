@@ -611,18 +611,20 @@ graph TD
     Stack -->|push| StackPage["StackPage"]
 ```
 
-- **The header** shows the title and number, the repository, the author, and
-  when the pull request last changed. Under them, `PullRequestBadges` in
+- **The header** is `ItemHeader`, which the issue page also uses. It shows the
+  title and number, the repository, the author, and when the pull request last
+  changed. Under them, `PullRequestBadges` in
   `HermesUI` draws the badges that the Mac's header draws: the state, the
   branches, the review decision, and whether the pull request can merge. A
-  badge for the checks follows. `FlowLayout` moves the badges that don't fit
-  onto a new row.
+  badge for the checks follows. `FlowLayout` moves the names and badges that
+  don't fit onto a new row.
 - **The Review button and the Merge menu** are under the badges of an open
   pull request. See [Finishing a review](#finishing-a-review) and
   [Merging](#merging).
 - **The rows** each show a summary and open a page. Files changed shows how
   many files the user has marked as viewed and the line counts. Checks shows
-  how many checks passed, failed, or are still running. Stack shows the pull
+  how many checks passed, failed, or are still running, and wraps when its row
+  is too narrow. Stack shows the pull
   request's position in its stack, and only a stacked pull request has it.
   `PullRequestRoute` lists the pages that Checks and Stack push.
   [The stack page](#the-stack-page) describes `StackPage`. Files changed opens

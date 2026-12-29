@@ -102,7 +102,7 @@ struct PullRequestPage: View {
             if let stack = pullRequest.stack {
                 Divider().padding(.leading, Theme.cardPadding)
                 row("Stack \(stack.position) of \(stack.size)", action: { pushed = .stack }) {
-                    Text(verbatim: "→ \(stack.baseRefName)").truncationMode(.middle)
+                    Text(verbatim: "→ \(stack.baseRefName)").lineLimit(1).truncationMode(.middle)
                 }
             }
         }
@@ -114,13 +114,13 @@ struct PullRequestPage: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.rowGlyphSpacing) {
-                // The title always shows in full, so in a narrow row the summary truncates or shows fewer values.
+                // The title always shows on one line, so in a narrow row the summary wraps or shows fewer values.
                 Text(title).font(Theme.Fonts.rowTitle).fixedSize()
                 Spacer(minLength: Theme.rowGlyphSpacing)
                 HStack(spacing: Theme.rowGlyphSpacing) { summary() }
                     .font(Theme.Fonts.rowSummary)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.trailing)
                 Image(systemName: "chevron.right")
                     .font(Theme.Fonts.pageMeta.weight(.semibold))
                     .foregroundStyle(.tertiary)

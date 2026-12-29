@@ -4,8 +4,8 @@ import HermesUI
 import SwiftUI
 
 /// The header of a pull request's or an issue's page. It shows the title and number, then the
-/// repository, the author, and the time of the last update, and then `badges`, which wrap onto
-/// as many rows as they need.
+/// repository, the author, and the time of the last update, and then `badges`. Text and badges
+/// that don't fit on one line wrap onto the next.
 struct ItemHeader<Badges: View>: View {
     let key: ItemKey
     let title: String
@@ -19,18 +19,17 @@ struct ItemHeader<Badges: View>: View {
                 .font(Theme.Fonts.detailTitle)
                 .textSelection(.enabled)
 
-            HStack(spacing: Theme.rowMetaSpacing) {
-                Text(key.repository.description).truncationMode(.middle)
-                Text(verbatim: "·")
-                AvatarView(url: author?.avatarURL)
-                Text(author?.login ?? "ghost")
-                Text(verbatim: "·")
+            // Each dot is part of the text before it, so a new line never starts with a dot.
+            FlowLayout(spacing: Theme.rowMetaSpacing) {
+                Text(verbatim: "\(key.repository) ·")
+                HStack(spacing: Theme.rowMetaSpacing) {
+                    AvatarView(url: author?.avatarURL)
+                    Text(verbatim: "\(author?.login ?? "ghost") ·")
+                }
                 TimelineView(.periodic(from: .now, by: 60)) { _ in
                     Text("updated \(updatedAt.formatted(.relative(presentation: .named, unitsStyle: .narrow)))")
                 }
-                .layoutPriority(1)
             }
-            .lineLimit(1)
             .font(Theme.Fonts.pageMeta)
             .foregroundStyle(.secondary)
 
