@@ -61,19 +61,17 @@ final class AppStore {
 
     /// Repositories left out of every list, the sidebar, and ⌘K. Their pull requests still open from a link.
     var ignoredRepositories: Set<RepositoryRef> {
-        didSet { defaults.set(ignoredRepositories.map(\.description).sorted(), forKey: Keys.ignoredRepositories) }
+        get { ignoreList.repositories }
+        set { ignoreList.repositories = newValue }
     }
 
     /// The ignore list in force: empty when the app was launched with `HERMES_SHOW_IGNORED=1`.
-    var ignored: Set<RepositoryRef> {
-        ProcessInfo.processInfo.environment["HERMES_SHOW_IGNORED"] == "1" ? [] : ignoredRepositories
-    }
+    var ignored: Set<RepositoryRef> { ignoreList.inForce }
+
+    private let ignoreList: IgnoreList
 
     /// Every repository Hermes has loaded in any account, for the ignore list's picker.
-    var knownRepositories: [RepositoryRef] {
-        Set(github.repositories.keys).union(github.pullRequests.keys.map(\.repository))
-            .sorted { $0.description.localizedStandardCompare($1.description) == .orderedAscending }
-    }
+    var knownRepositories: [RepositoryRef] { github.knownRepositories }
 
     /// A `hermes://` link to what the window used last showed. The first window of a launch opens
     /// there when macOS does not restore windows.
@@ -146,14 +144,14 @@ final class AppStore {
         static let showingAllBots = "showingAllBots"
         static let refreshInterval = "refreshInterval"
         static let finishedSetup = "finishedSetup"
-        static let ignoredRepositories = "ignoredRepositories"
         static let lastPlace = "lastPlace"
         static let webBrowser = "webBrowser"
     }
 
+    /// - Parameter cloud: The store that syncs the ignore list. Tests and snapshots pass nil, which saves the list only in `defaults`.
     init(
         client: GitHubClient = GitHubClient(), repoCache: RepoCache = RepoCache(),
-        sessions: SessionStore = SessionStore(), defaults: UserDefaults = .standard
+        sessions: SessionStore = SessionStore(), defaults: UserDefaults = .standard, cloud: (any CloudStore)? = nil
     ) {
         self.client = client
         github = GitHubStore(client: client)
@@ -169,10 +167,7 @@ final class AppStore {
         showingAllBots = defaults.bool(forKey: Keys.showingAllBots)
         webBrowser = defaults.string(forKey: Keys.webBrowser)
         hasFinishedSetup = defaults.bool(forKey: Keys.finishedSetup)
-        ignoredRepositories = Set((defaults.stringArray(forKey: Keys.ignoredRepositories) ?? []).compactMap { saved in
-            let parts = saved.split(separator: "/", maxSplits: 1).map(String.init)
-            return parts.count == 2 ? RepositoryRef(owner: parts[0], name: parts[1]) : nil
-        })
+        ignoreList = IgnoreList(defaults: defaults, cloud: cloud)
         usesWebhooks = defaults.bool(forKey: Keys.usesWebhooks)
         forwardedOrganizations = Set(defaults.stringArray(forKey: Keys.forwardedOrganizations) ?? [])
         let interval = defaults.double(forKey: Keys.refreshInterval)
