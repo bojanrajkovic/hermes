@@ -44,26 +44,7 @@ struct IssuePage: View {
 
     private func header(_ issue: Issue) -> some View {
         VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-            Text("\(Text(issue.title)) \(Text(verbatim: "#\(issue.number)").foregroundStyle(.secondary))")
-                .font(Theme.Fonts.detailTitle)
-                .textSelection(.enabled)
-
-            HStack(spacing: Theme.rowMetaSpacing) {
-                Text(key.repository.description).truncationMode(.middle)
-                Text(verbatim: "·")
-                AvatarView(url: issue.author?.avatarURL)
-                Text(issue.author?.login ?? "ghost")
-                Text(verbatim: "·")
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    Text("updated \(issue.updatedAt.formatted(.relative(presentation: .named, unitsStyle: .narrow)))")
-                }
-                .layoutPriority(1)
-            }
-            .lineLimit(1)
-            .font(Theme.Fonts.pageMeta)
-            .foregroundStyle(.secondary)
-
-            FlowLayout(spacing: Theme.rowMetaSpacing) {
+            ItemHeader(key: key, title: issue.title, author: issue.author, updatedAt: issue.updatedAt) {
                 if issue.state == .open {
                     Badge("Open", systemImage: "smallcircle.filled.circle", tint: .green)
                 } else {

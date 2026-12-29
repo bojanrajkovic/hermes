@@ -70,31 +70,10 @@ struct PullRequestPage: View {
     }
 
     private func header(_ pullRequest: PullRequest) -> some View {
-        VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-            Text("\(Text(pullRequest.title)) \(Text(verbatim: "#\(pullRequest.number)").foregroundStyle(.secondary))")
-                .font(Theme.Fonts.detailTitle)
-                .textSelection(.enabled)
-
-            HStack(spacing: Theme.rowMetaSpacing) {
-                Text(pullRequest.repository.description).truncationMode(.middle)
-                Text(verbatim: "·")
-                AvatarView(url: pullRequest.author?.avatarURL)
-                Text(pullRequest.author?.login ?? "ghost")
-                Text(verbatim: "·")
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    Text("updated \(pullRequest.updatedAt.formatted(.relative(presentation: .named, unitsStyle: .narrow)))")
-                }
-                .layoutPriority(1)
-            }
-            .lineLimit(1)
-            .font(Theme.Fonts.pageMeta)
-            .foregroundStyle(.secondary)
-
-            FlowLayout(spacing: Theme.rowMetaSpacing) {
-                PullRequestBadges(pullRequest: pullRequest)
-                let checks = StatusKind(pullRequest.checkState)
-                Badge(checks.label, systemImage: checks.symbol, tint: checks.tint)
-            }
+        ItemHeader(key: key, title: pullRequest.title, author: pullRequest.author, updatedAt: pullRequest.updatedAt) {
+            PullRequestBadges(pullRequest: pullRequest)
+            let checks = StatusKind(pullRequest.checkState)
+            Badge(checks.label, systemImage: checks.symbol, tint: checks.tint)
         }
     }
 
