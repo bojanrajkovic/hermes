@@ -640,6 +640,9 @@ graph TD
   diff, not from the timeline.
 - **The comment box** is at the bottom of the page. See
   [The comment box](#the-comment-box).
+- **At an accessibility text size**, the Merge menu is under the Review button,
+  each row's summary is under its title, and a long badge wraps. The page then
+  fits the list pane, which is its narrowest place.
 - **The Open on GitHub button** is in the navigation bar. It opens the pull
   request in the browser.
 

@@ -6,6 +6,7 @@ import StateKit
 import SwiftUI
 
 /// The Review button and the Merge menu of an open pull request, side by side under its badges.
+/// At an accessibility text size, the menu is under the button.
 ///
 /// The Review button opens the sheet that submits the review, and its title shows the number
 /// of pending comments. The Merge menu offers the Mac's choices, from `MergeChoices`: the merge methods
@@ -17,6 +18,7 @@ struct ReviewAndMerge: View {
     let store: GitHubStore
     @Environment(\.tabFiles) private var files
     @Environment(\.isDemo) private var isDemo
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isFinishingReview = Demo.screen == "review"
     /// The merge that the user is asked to confirm.
     @State private var pending: PendingMerge?
@@ -45,7 +47,9 @@ struct ReviewAndMerge: View {
         if pullRequest.state == .open {
             let choices = choices
             VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-                HStack(spacing: Theme.rowGlyphSpacing) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Theme.rowGlyphSpacing)) : AnyLayout(HStackLayout(spacing: Theme.rowGlyphSpacing))
+                layout {
                     // The review is in the `ChangedFiles` that the tab stores for its open pull request.
                     if let review = files?.open, review.pullRequest == key { reviewButton(review) }
                     mergeControl(choices)

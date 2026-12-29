@@ -21,6 +21,7 @@ struct PullRequestPage: View {
     @State private var pushed: PullRequestRoute? = Demo.screen == "checks" ? .checks : Demo.screen == "stack" ? .stack : nil
     @Environment(\.isDemo) private var isDemo
     @Environment(\.tabFiles) private var files
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -113,15 +114,20 @@ struct PullRequestPage: View {
     private func row(
         _ title: String, action: @escaping () -> Void, @ViewBuilder summary: () -> some View
     ) -> some View {
-        Button(action: action) {
+        // At an accessibility text size, the title and the summary don't fit side by side, so the summary is under the title.
+        let isStacked = typeSize.isAccessibilitySize
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: Theme.rowGlyphSpacing))
+        return Button(action: action) {
             HStack(spacing: Theme.rowGlyphSpacing) {
-                // The title always shows on one line, so in a narrow row the summary wraps or shows fewer values.
-                Text(title).font(Theme.Fonts.rowTitle).fixedSize()
-                Spacer(minLength: Theme.rowGlyphSpacing)
-                HStack(spacing: Theme.rowGlyphSpacing) { summary() }
-                    .font(Theme.Fonts.rowSummary)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.trailing)
+                layout {
+                    // Beside the summary, the title shows on one line, and in a narrow row the summary wraps or shows fewer values.
+                    Text(title).font(Theme.Fonts.rowTitle).fixedSize(horizontal: !isStacked, vertical: true)
+                    HStack(spacing: Theme.rowGlyphSpacing) { summary() }
+                        .font(Theme.Fonts.rowSummary)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(isStacked ? .leading : .trailing)
+                        .frame(maxWidth: .infinity, alignment: isStacked ? .leading : .trailing)
+                }
                 Image(systemName: "chevron.right")
                     .font(Theme.Fonts.pageMeta.weight(.semibold))
                     .foregroundStyle(.tertiary)
