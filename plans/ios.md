@@ -569,14 +569,15 @@ On a wide screen, `MainView` animates these changes:
 
 | Change | Animation | With Reduce Motion |
 |---|---|---|
-| The files open or close | The files slide in from the trailing edge over the item's page, and slide back out when they close | Crossfade |
+| The files open or close | Crossfade | Crossfade |
 | Another item opens | Crossfade | Crossfade |
 | The list pane hides or shows | The page slides with the pane | None |
 
-Both slides use `Theme.pushSpring`, which matches the animation that a
+The slide uses `Theme.pushSpring`, which matches the animation that a
 navigation stack uses to push a page. When the files open or close, the list
-pane pushes or pops the pull request's page at the same time, so the files and
-that page move together.
+pane pushes or pops the pull request's page. The files and the
+page beside the pane crossfade because, if they slid, the pull request's page
+would move in two places at once.
 
 ### Issues
 

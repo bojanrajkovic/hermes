@@ -74,11 +74,9 @@ struct MainView: View {
                 .refreshing(user.owner, in: store)
                 // A change of owner creates the tabs again, so the Inbox's filter and each tab's navigation stack reset.
                 .id(user.owner)
-                // Keeps the pane above the pull request's page, which moves toward the pane while the files slide in.
-                .zIndex(1)
             if isWide {
                 HStack(spacing: 0) {
-                    if !isPaneHidden { Divider().ignoresSafeArea().zIndex(1) }
+                    if !isPaneHidden { Divider().ignoresSafeArea() }
                     detail(isPaneHidden: isPaneHidden)
                         // Each tab has its own pages, so selecting another tab creates this view again.
                         .id(tab)
@@ -141,12 +139,15 @@ struct MainView: View {
         }
     }
 
-    /// Shows the open item's page beside the list pane. When the changed files are open, they cover that page.
+    /// Shows the open item's page beside the list pane, or the changed files when they're open.
     ///
-    /// The files slide in and out while the list pane pushes and pops the pull request's page. When the
-    /// user opens another item, the list doesn't move, so the new item's page fades in.
+    /// One page fades into the other. When the files open, the list pane pushes the pull request's page.
+    /// If the page also slid on this side, it would move in two places at once.
     private func detail(isPaneHidden: Bool) -> some View {
         let files = user.files[tab]
+        // The transition has its own animation, so only the opacity animates. An `animation` modifier would also
+        // animate the new page's first layout, and the page would grow into place.
+        let crossfade = AnyTransition.opacity.animation(.easeInOut(duration: Theme.crossfadeDuration))
         return withFiles(of: tab) {
             ZStack {
                 if let files {
@@ -154,34 +155,24 @@ struct MainView: View {
                         FilesChangedPage(files: files, store: store)
                             .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
                     }
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-                    .zIndex(1)
+                    .transition(crossfade)
                 } else {
-                    // This `ZStack` has its own transition. The page fades when the open item changes, and the
-                    // `ZStack` moves when the files open or close.
-                    ZStack {
-                        NavigationStack {
-                            Group {
-                                if let key = user.open[tab] {
-                                    ItemPage(key: key, store: store)
-                                } else {
-                                    ContentUnavailableView("No Pull Request or Issue Selected", systemImage: "tray")
-                                }
+                    NavigationStack {
+                        Group {
+                            if let key = user.open[tab] {
+                                ItemPage(key: key, store: store)
+                            } else {
+                                ContentUnavailableView("No Pull Request or Issue Selected", systemImage: "tray")
                             }
-                            .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
                         }
-                        // When the open item changes, the stack resets to the new item's page.
-                        .id(user.open[tab])
-                        .transition(.opacity)
+                        .toolbar { sidebarButton(isPaneHidden: isPaneHidden) }
                     }
-                    // This page moves a short distance while the files cover it, as the lower page does when a
-                    // navigation stack pushes another page.
-                    .transition(reduceMotion ? .opacity : .offset(x: -Theme.listPaneWidth / 3))
+                    // When the open item changes, the stack resets to the new item's page.
+                    .id(user.open[tab])
+                    .transition(crossfade)
                 }
             }
         }
-        .animation(.easeInOut(duration: Theme.crossfadeDuration), value: user.open[tab])
-        .animation(reduceMotion ? .easeInOut(duration: Theme.crossfadeDuration) : push, value: files != nil)
     }
 
     /// Adds the button that hides or shows the list pane. While nothing is open, the pane always shows,
