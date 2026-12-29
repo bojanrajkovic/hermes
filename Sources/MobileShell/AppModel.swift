@@ -177,7 +177,7 @@ final class UserModel {
         return filesVisits[pullRequest.id]
     }
 
-    /// The directory that stores the text this user hasn't sent.
+    /// The directory for this user's unsent text.
     private var draftsRoot: URL {
         #if DEBUG
         if Demo.isOn { return Demo.draftsRoot }
@@ -185,8 +185,9 @@ final class UserModel {
         return Drafts.defaultRoot.appending(path: "users/\(login)")
     }
 
-    /// Returns the unsent conversation comment on a pull request or an issue. Every page of the item shares one
-    /// instance, so a comment that is being sent can't be sent again after the page moves to another part of the screen.
+    /// Returns the unsent conversation comment on a pull request or an issue. Every page that shows the item
+    /// uses the same instance, so the user can't send a comment twice if the page moves to another part of the screen
+    /// during the request.
     /// - Parameter subjectID: The node ID of the pull request or issue.
     func commentDraft(on key: ItemKey, subjectID: String) -> CommentDraft {
         if let draft = commentDrafts[key] { return draft }

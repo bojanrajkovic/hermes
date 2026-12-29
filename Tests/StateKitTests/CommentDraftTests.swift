@@ -29,7 +29,7 @@ struct CommentDraftTests {
         #expect(Drafts.comment(root: root, key: key).isEmpty)
     }
 
-    @Test func aRefusedCommentKeepsTheTextAndSaysWhy() async {
+    @Test func aRejectedCommentKeepsTheTextAndSetsTheFailure() async {
         let draft = draft("Looks good")
         stub.enqueue(#"null, "errors":[{"message":"Unable to create comment because issue is locked."}]"#)
 

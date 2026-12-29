@@ -5,7 +5,7 @@ import StateKit
 import SwiftUI
 
 /// Shows an issue's title, state, and labels, then its description, the pull requests that
-/// close it, and its comments. A box at the bottom of the page adds a comment. The page reads
+/// close it, and its comments. The comment box is at the bottom of the page. The page reads
 /// everything that it shows from the store.
 struct IssuePage: View {
     let key: ItemKey

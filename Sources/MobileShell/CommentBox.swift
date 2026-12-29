@@ -5,8 +5,8 @@ import StateKit
 import SwiftUI
 
 extension View {
-    /// Adds a box under a pull request's or an issue's page for a comment that isn't part of a
-    /// review. The box stays at the bottom of the page while the page scrolls, and moves up with the keyboard.
+    /// Adds a comment box at the bottom of a pull request's or an issue's page. The comment isn't
+    /// part of a review. The box stays in place while the page scrolls, and moves up with the keyboard.
     /// - Parameter subjectID: The node ID of the pull request or issue.
     func commentBox(on key: ItemKey, subjectID: String) -> some View {
         modifier(CommentBoxModifier(key: key, subjectID: subjectID))
@@ -68,7 +68,7 @@ private struct CommentBox: View {
         }
     }
 
-    /// Sends the comment, and closes the keyboard once GitHub has accepted it, so the page shows the comment.
+    /// Sends the comment. When GitHub accepts it, closes the keyboard so the new comment is visible.
     private func send() {
         Task {
             await draft.send()

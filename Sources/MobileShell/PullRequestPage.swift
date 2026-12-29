@@ -12,8 +12,8 @@ enum PullRequestRoute: Hashable {
 }
 
 /// A pull request's overview: its title and badges, the Review button and the Merge menu, the
-/// rows that open its files, checks, and stack, then its description and timeline. A box at the
-/// bottom of the page adds a comment. The page reads everything it shows from the store.
+/// rows that open its files, checks, and stack, then its description and timeline. The comment box
+/// is at the bottom of the page. The page reads everything it shows from the store.
 struct PullRequestPage: View {
     let key: ItemKey
     let store: GitHubStore
@@ -120,7 +120,8 @@ struct PullRequestPage: View {
         return Button(action: action) {
             HStack(spacing: Theme.rowGlyphSpacing) {
                 layout {
-                    // Beside the summary, the title shows on one line, and in a narrow row the summary wraps or shows fewer values.
+                    // When the title and summary are side by side, the title stays on one line. In a narrow row, the
+                    // summary wraps or shows fewer values.
                     Text(title).font(Theme.Fonts.rowTitle).fixedSize(horizontal: !isStacked, vertical: true)
                     HStack(spacing: Theme.rowGlyphSpacing) { summary() }
                         .font(Theme.Fonts.rowSummary)

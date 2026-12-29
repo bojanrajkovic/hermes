@@ -48,7 +48,8 @@ struct StackPage: View {
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
         }
-        // When the system puts the bars beside the page, a plain list has no margin on that side.
+        // On the folding iPhone, the system puts the bars beside the page, and the rows of a plain
+        // list extend to the edge on that side.
         .listStyle(.insetGrouped)
         .overlay {
             if !members.isEmpty {
