@@ -674,7 +674,8 @@ lists, the store also reloads the issue lists that it has loaded.
 `IssuePage` shows one issue.
 
 - **The header** shows the title and number, the repository, the author, when
-  the issue last changed, the state, the labels, and the assignees.
+  the issue last changed, the labels, and the assignees. Only a closed issue has a
+  [status line](#the-status-line), which shows "Closed".
 - **The description and comments** use the card that draws a comment on the
   pull request page. The page loads them when it opens, and again when the
   issue's update time changes. GitHub returns the first 100 comments.
@@ -692,7 +693,7 @@ request, its detail, and its checks from the store.
 
 ```mermaid
 graph TD
-    Page["PullRequestPage<br/>title, author, badges"] --> Buttons["ReviewAndMerge<br/>Review button, Merge menu"]
+    Page["PullRequestPage<br/>title, author, branches, status line"] --> Buttons["ReviewAndMerge<br/>Review button, Merge menu"]
     Page --> Rows
     subgraph Rows["Rows"]
         Files["Files changed"]
@@ -707,12 +708,9 @@ graph TD
 
 - **The header** is `ItemHeader`, which the issue page also uses. It shows the
   title and number, the repository, the author, and when the pull request last
-  changed. Under them, `PullRequestBadges` in
-  `HermesUI` draws the badges that the Mac's header draws: the state, the
-  branches, the review decision, and whether the pull request can merge. A
-  badge for the checks follows. When the names or badges don't fit on one row,
-  `FlowLayout` wraps them onto the next.
-- **The Review button and the Merge menu** are under the badges of an open
+  changed. Under them are the head and base branches, and then the
+  [status line](#the-status-line).
+- **The Review button and the Merge menu** are under the status line of an open
   pull request. See [Finishing a review](#finishing-a-review) and
   [Merging](#merging).
 - **The rows** each show a summary and open a page. Files changed shows how
@@ -733,7 +731,7 @@ graph TD
 - **The comment box** is at the bottom of the page. See
   [The comment box](#the-comment-box).
 - **At an accessibility text size**, the Merge menu is under the Review button,
-  each row's summary is under its title, and a long badge wraps.
+  each row's summary is under its title, and the status line wraps.
   Without these changes, the page would be wider than the list pane.
 - **The Open on GitHub button** is in the navigation bar. It opens the pull
   request in the browser.
@@ -742,6 +740,40 @@ The store polls GitHub for the pull request while the page is on screen,
 because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull
 request, its detail, and its checks. When the detail fails to load, the
 timeline shows the error with a Try Again button.
+
+### The status line
+
+The status line says what blocks the pull request from merging. It has a colored
+dot, then the strongest blocker in bold, then the other blockers, each in its own
+color. VoiceOver reads the line as one element. `pullRequestStatus` in `StateKit`
+chooses the blockers and their order, and `StatusLine` in `MobileShell` draws them.
+
+| Order | Text | Color |
+|-------|------|-------|
+| 1 | Waiting for a review, when the review is requested from the user | orange |
+| 2 | Changes requested | red |
+| 3 | 2 checks failing | red |
+| 3 | Required check missing | orange |
+| 4 | Conflicts with main | red |
+| 5 | Needs rebase, or Behind main | red |
+| 6 | Waiting for a review, when it isn't requested from the user | orange |
+| 7 | Checks running | orange |
+| 8 | Draft | gray |
+
+Rows 1 to 6 follow the order of `AttentionReason`, so the page and the Inbox agree
+on the strongest blocker. The status line leaves out failed checks that aren't
+required. The Checks row counts every failed check.
+
+When no blocker in the table applies, the line shows one of these:
+
+| Text | Color | When |
+|------|-------|------|
+| Ready to merge | green | GitHub allows the merge |
+| Merge requirements not met | orange | GitHub blocks the merge for a reason that the app doesn't load, such as an unresolved conversation |
+| Checking whether this can merge | gray | The merge state hasn't loaded, or GitHub is still computing it |
+
+A merged pull request shows only "Merged", in purple. A pull request that was closed
+without merging shows only "Closed", in red.
 
 ### The comment box
 
@@ -1045,8 +1077,9 @@ the rules.
   [Merging a stack](github.md#merging-a-stack).
 - A draft shows a Ready for Review button in the menu's place when the viewer
   can push.
-- When the pull request can't merge, the menu is disabled and a line under
-  the buttons gives the reason.
+- The menu is disabled when all of its choices are unavailable. The
+  [status line](#the-status-line) says what blocks the merge, but it leaves
+  out a missing permission to merge.
 - After a merge the store loads each merged pull request and the owner's
   lists again.
   When GitHub refuses a merge, an alert shows GitHub's reason, and the app

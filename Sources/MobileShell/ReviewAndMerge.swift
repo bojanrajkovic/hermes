@@ -5,14 +5,13 @@ import HermesUI
 import StateKit
 import SwiftUI
 
-/// The Review button and the Merge menu of an open pull request, side by side under its badges.
+/// The Review button and the Merge menu of an open pull request, side by side under its status line.
 /// At an accessibility text size, the menu is under the button.
 ///
 /// The Review button opens the sheet that submits the review, and its title shows the number
 /// of pending comments. The Merge menu offers the Mac's choices, from `MergeChoices`: the merge methods
 /// that the repository allows, merging past unmet requirements, and auto-merge. A draft shows
-/// a Ready for Review button in the menu's place. A line under the buttons says why the pull
-/// request can't merge.
+/// a Ready for Review button in the menu's place.
 struct ReviewAndMerge: View {
     let pullRequest: PullRequest
     let store: GitHubStore
@@ -46,24 +45,19 @@ struct ReviewAndMerge: View {
         // Only an open pull request can be reviewed or merged.
         if pullRequest.state == .open {
             let choices = choices
-            VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(spacing: Theme.rowGlyphSpacing)) : AnyLayout(HStackLayout(spacing: Theme.rowGlyphSpacing))
-                layout {
-                    // The review is in the `ChangedFiles` that the tab stores for its open pull request.
-                    if let review = files?.open, review.pullRequest == key { reviewButton(review) }
-                    mergeControl(choices)
-                }
-                .controlSize(.large)
-                .fontWeight(.semibold)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-
-                if !canMarkReady, !choices.canMerge {
-                    Text(choices.help).font(Theme.Fonts.pageMeta).foregroundStyle(.secondary)
-                }
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: Theme.rowGlyphSpacing)) : AnyLayout(HStackLayout(spacing: Theme.rowGlyphSpacing))
+            layout {
+                // The review is in the `ChangedFiles` that the tab stores for its open pull request.
+                if let review = files?.open, review.pullRequest == key { reviewButton(review) }
+                mergeControl(choices)
             }
-            // A sheet inherits its parent's text style, so this sheet is attached outside the stack that sets the buttons' text style.
+            .controlSize(.large)
+            .fontWeight(.semibold)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            // A sheet inherits the text style of the view that it's attached to. This modifier comes after the
+            // buttons' text style, so the sheet doesn't inherit that style.
             .sheet(isPresented: $isFinishingReview) {
                 if let review = files?.open {
                     FinishReviewSheet(files: review) { files?.show(pullRequest) }

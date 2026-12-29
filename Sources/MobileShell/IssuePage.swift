@@ -46,12 +46,12 @@ struct IssuePage: View {
     private func header(_ issue: Issue) -> some View {
         VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
             ItemHeader(key: key, title: issue.title, author: issue.author, updatedAt: issue.updatedAt) {
-                if issue.state == .open {
-                    Badge("Open", systemImage: "smallcircle.filled.circle", tint: .green)
-                } else {
-                    Badge("Closed", systemImage: "checkmark.circle", tint: .purple)
+                if issue.state == .closed { StatusLine("Closed", tint: .purple) }
+                if !issue.labels.isEmpty {
+                    FlowLayout(spacing: Theme.rowMetaSpacing) {
+                        ForEach(issue.labels, id: \.self) { LabelChip(name: $0.name, hexColor: $0.color) }
+                    }
                 }
-                ForEach(issue.labels, id: \.self) { LabelChip(name: $0.name, hexColor: $0.color) }
             }
 
             if !issue.assignees.isEmpty {
