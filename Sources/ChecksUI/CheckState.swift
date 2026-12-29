@@ -184,9 +184,29 @@ extension Check {
     /// Whether GitHub can run the check again: an Actions job that failed or was cancelled.
     /// Other apps' checks and legacy statuses are run again by their own service.
     var canRerun: Bool { jobID != nil && [.failed, .cancelled].contains(state) }
+
+    /// Whether the app may have a log, steps, or a summary to show for the check. This is false for a
+    /// skipped job, which has no log, and for a legacy status, which is only a link. It's true for every
+    /// check run of another app, because only a request to GitHub shows whether one has a summary.
+    var mayHaveContent: Bool { jobID == nil ? run != nil : state != .skipped }
+
+    /// The title of the button that opens `url`. A check from another app can link to that app's site
+    /// instead of GitHub.
+    var linkTitle: String { jobID == nil ? "Open Details" : "Open on GitHub" }
 }
 
 extension CheckList {
+    /// Returns the current version of `check` from a reloaded list. GitHub assigns a new ID when a check
+    /// runs again. If the old ID is missing, this looks for the new attempt by name, workflow, and app.
+    /// If the list has neither, it returns `check` unchanged.
+    static func current(_ check: Check, in checks: [Check]) -> Check {
+        func isAttempt(_ other: Check) -> Bool {
+            guard let run = check.run, let otherRun = other.run else { return false }
+            return run.name == otherRun.name && run.workflow == otherRun.workflow && run.appName == otherRun.appName
+        }
+        return checks.first { $0.id == check.id } ?? checks.first(where: isAttempt) ?? check
+    }
+
     /// The workflow runs that have a job to run again, each once, in list order.
     static func rerunnableRuns(_ checks: [Check]) -> [Int] {
         var seen = Set<Int>()

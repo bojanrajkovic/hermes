@@ -52,8 +52,7 @@ private struct CheckRunResponse: Decodable, Sendable {
     let output: CheckRunOutput
 }
 
-#if os(macOS)
-/// What the detail pane shows for the selected check.
+/// What the detail of one check shows.
 @Observable @MainActor
 final class CheckDetailModel {
     enum Content {
@@ -140,4 +139,3 @@ final class CheckDetailModel {
         }
     }
 }
-#endif

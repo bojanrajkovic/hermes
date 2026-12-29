@@ -42,6 +42,30 @@ func run(
         #expect(!Check.status(.init(context: "c", state: .failure, targetURL: nil, description: nil)).canRerun)
     }
 
+    @Test func aCheckWithOnlyALinkHasNoPage() {
+        #expect(run("a", .completed, .failure).mayHaveContent)
+        #expect(run("a", .inProgress, nil).mayHaveContent)
+        // GitHub has no log for a job that it skipped.
+        #expect(!run("a", .completed, .skipped).mayHaveContent)
+        // Another app's check may have a summary, whatever its conclusion.
+        #expect(run("a", .completed, .skipped, workflow: nil, app: "Vercel").mayHaveContent)
+        #expect(!Check.status(.init(context: "c", state: .success, targetURL: nil, description: "Deployed")).mayHaveContent)
+    }
+
+    @Test func anOpenCheckFollowsItsNextAttempt() {
+        let failed = run("tests", .completed, .failure, id: 1)
+        let other = run("build", id: 2)
+        let refreshed = run("tests", id: 1)
+        let rerun = run("tests", .queued, nil, id: 3)
+        // A check with the same name in a different workflow, or from a different app, isn't a new attempt.
+        let lookalikes = [run("tests", workflow: "pr", id: 4), run("tests", workflow: nil, id: 5, app: "Vercel")]
+
+        #expect(CheckList.current(failed, in: [other, refreshed]) == refreshed)
+        #expect(CheckList.current(failed, in: lookalikes + [other, rerun]) == rerun)
+        // The job can be missing from the list for a moment while GitHub queues it again.
+        #expect(CheckList.current(failed, in: lookalikes + [other]) == failed)
+    }
+
     @Test func eachRunWithAFailedJobIsRunAgainOnce() {
         func job(_ name: String, _ conclusion: CheckRun.Conclusion, runID: Int) -> Check {
             .run(CheckRun(

@@ -251,9 +251,14 @@ What is built and works, and what is known not to work or is unverified.
   pull request merges with the ones below it. See
   [plans/ios.md](plans/ios.md#merging).
 - The Checks row opens the checks, grouped by workflow. A tap on a check opens
-  it on github.com. The Stack row opens a list of the stack's pull requests,
-  including the merged and closed pull requests. A tap on a pull request shows
-  its page.
+  a page with the log of a finished job, the steps of a queued or running job,
+  or the check's summary. If the app has nothing to show for a check, the tap
+  opens its link instead. The log has Find, line wrapping, timestamps, and
+  sharing. A failed job's page has a button that runs the job again, and a
+  button at the end of the list runs all the failed jobs again. See
+  [plans/ios.md](plans/ios.md#checks).
+- The Stack row opens a list of the stack's pull requests, including the merged
+  and closed pull requests. A tap on a pull request shows its page.
 - The Files changed row opens the diffs of the pull request's changed files in
   one scroll. They are in the unified layout, with syntax colors and the
   changed words emphasized. Each file has a header that sticks to the top
@@ -405,6 +410,10 @@ What is built and works, and what is known not to work or is unverified.
   attached image from a signed URL that GitHub returns. Images attached in a
   public repository load from signed URLs in both apps. Nobody has checked an
   image attached in a private repository.
+- **Check logs on a device.** The check page was tested in the simulator, with
+  invented checks and with a failed job in a public repository. Both re-run
+  buttons ran that job again. Nobody has used the page or shared a log on a
+  phone or an iPad.
 - **Issues, the stack page, and Search on a device.** They were checked in
   the simulator, with invented data and with data that a debug build loaded
   from GitHub using `HERMES_TOKEN`. Nobody has used them on a phone or an

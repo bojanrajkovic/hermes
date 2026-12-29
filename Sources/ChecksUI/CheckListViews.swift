@@ -20,12 +20,13 @@ enum Metrics {
 /// color only reinforces it.
 struct StatusGlyph: View {
     let state: CheckState
+    @ScaledMetric private var width = Metrics.glyphWidth
 
     var body: some View {
         Image(systemName: state.symbol)
             .symbolEffect(.rotate, options: .repeat(.continuous), isActive: state == .running)
             .foregroundStyle(color)
-            .frame(width: Metrics.glyphWidth)
+            .frame(width: width)
             .accessibilityLabel(state.label)
             .help(state.label)
     }
@@ -45,6 +46,7 @@ struct TimingText: View {
     let state: CheckState
     let startedAt: Date?
     let completedAt: Date?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -60,8 +62,8 @@ struct TimingText: View {
         }
         .font(Theme.Fonts.meta.monospacedDigit())
         .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .fixedSize()
+        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
     }
 }
 
@@ -126,23 +128,35 @@ struct CheckRow: View {
     let check: Check
 
     var body: some View {
+        StatusRow(state: check.state, name: check.name, detail: check.appName ?? check.statusDescription, timing: TimingText(check: check))
+    }
+}
+
+/// Shows the glyph, name, optional detail, and duration of a check or a step. At accessibility text
+/// sizes, the text wraps and the duration moves below it.
+struct StatusRow: View {
+    let state: CheckState
+    let name: String
+    var detail: String?
+    let timing: TimingText
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
         HStack(spacing: Metrics.rowSpacing) {
-            StatusGlyph(state: check.state)
+            StatusGlyph(state: state)
             VStack(alignment: .leading, spacing: 1) {
-                Text(check.name)
-                    .font(Theme.Fonts.tableCell)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let detail = check.appName ?? check.statusDescription {
+                Text(name).font(Theme.Fonts.tableCell)
+                if let detail {
                     Text(detail)
                         .font(Theme.Fonts.meta)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
                 }
+                if typeSize.isAccessibilitySize { timing }
             }
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .truncationMode(.tail)
             Spacer(minLength: Metrics.rowSpacing)
-            TimingText(check: check)
+            if !typeSize.isAccessibilitySize { timing }
         }
         .padding(.vertical, Metrics.rowVerticalPadding)
         .accessibilityElement(children: .combine)

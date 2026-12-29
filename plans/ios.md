@@ -7,7 +7,8 @@ lists a pull request's changed files and shows each file's diff with its
 review threads. From a diff, it shows the lines that the diff leaves out, the
 whole file, and a Markdown file's rendered diff. The user can mark a file as
 viewed, comment on lines, reply to threads, submit a review, comment on a pull
-request or an issue, and merge. The app lists a repository's issues,
+request or an issue, and merge. The app shows a check's log, steps, or summary,
+and runs failed jobs again. It also lists a repository's issues,
 shows an issue, and searches the loaded pull requests and issues. It opens
 `hermes://` links, and its share extension opens github.com links.
 
@@ -60,7 +61,7 @@ macOS:
 | `HermesUI` | Everything except the code built on AppKit. |
 | `MarkdownUI` | `MarkdownView`, `MarkdownDiffView`, the web view that hosts the bundled page, and the page itself. The image window is Mac-only, and the image sheet is iOS-only. |
 | `DiffUI` | The models, the row layout, and the code that draws a line. The file list and the diff view in [Files and diff](#files-and-diff) build only for iOS. The Mac's views are Mac-only, and so are the working-tree and local-branch sources. |
-| `ChecksUI` | The check list's model, the views that draw one check, the log parser, and `ChecksList`, which builds only for iOS. The Mac's check list and the log viewer are Mac-only. The check detail model is Mac-only too, because it stores the log viewer's model. |
+| `ChecksUI` | The models, the log's parser, search, and renderer, and the views that draw a check, its steps, and its summary. Each app has its own check list, check header, and log view. The log view uses `NSTextView` on the Mac and `UITextView` on iOS. |
 | `AccountsUI` | Everything. Its model also compiles on macOS, where the tests run. Its views are iOS-only. |
 | `MobileShell` | Everything. On macOS only `LinkRoute` compiles, because it has tests. |
 
@@ -97,9 +98,10 @@ and code that starts a process, because iOS can't run `gh` or `git`.
 - A file with both shared and Mac-only code wraps only its Mac-only
   declarations in `#if os(macOS)`.
 - Shared code that needs a platform type uses a small type alias.
-  `PlatformImage` in `HermesUI` is `NSImage` or `UIImage`, and `DiffUI` has
-  `PlatformColor` and `PlatformFont` for the code that draws a line. Add an
-  alias only when code on both platforms needs the type.
+  `PlatformImage` in `HermesUI` is `NSImage` or `UIImage`. `HermesUI`
+  also defines `PlatformColor` and `PlatformFont` for the code that draws a
+  diff's lines and a check's log. Add an alias only when code on both platforms
+  needs the type.
 
 iOS-only code goes inside `#if os(iOS)` in the same two ways. The iOS app's
 views are iOS-only, because they use UIKit's pasteboard and iOS toolbar
@@ -193,6 +195,9 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=pull-request` | Opens the first pull request in the Inbox. |
 | `HERMES_SCREEN=timeline` | Opens the first pull request in the Inbox, scrolled to the end of its timeline. |
 | `HERMES_SCREEN=checks` | Opens the checks of the first pull request in the Inbox. |
+| `HERMES_SCREEN=check` | Opens the page of a failed job, with its log. |
+| `HERMES_SCREEN=check-steps` | Opens the page of a running job, with its steps. |
+| `HERMES_SCREEN=check-summary` | Opens the page of a check that has a summary. |
 | `HERMES_SCREEN=files` | Opens the changed files of the first pull request in the Inbox. |
 | `HERMES_SCREEN=diff` | Opens the same files, scrolled to the middle of one file, so the file's header is stuck to the top. |
 | `HERMES_SCREEN=jump` | Opens the same files, with the sheet that lists them. |
@@ -225,7 +230,11 @@ requests form a stack whose bottom pull request is merged. The invented review
 has two pending comments, saved in a temporary directory that each launch
 creates.
 
-GitHub rejects the invented users' tokens. A control that writes to GitHub,
+`DemoChecks` responds to requests for a check's log, steps, and summary with
+invented data. It returns a 403 error for every request to run a job again, so
+the demo shows the app's error alert.
+
+GitHub rejects the invented users' tokens. Any other control that writes to GitHub,
 such as a viewed circle or Submit, sends a request with an invented token. The
 app then signs that user out, as it does after any rejected token.
 
@@ -824,9 +833,59 @@ and on the Mac. See
 
 `ChecksList` in `ChecksUI` lists the checks of the head commit, grouped by
 workflow, with each check's state and duration. `CheckList.grouped` groups
-them, as on the Mac. A tap on a check opens its page on github.com. The list
-polls while it is on screen, and a pull down reloads it. `ChecksCount` draws
-the Checks row's summary.
+them, as on the Mac. The list polls while it is on screen, and a pull down
+reloads it. `ChecksCount` draws the Checks row's summary.
+
+A tap on a check pushes `CheckPage`, or opens the check's link in the browser
+when the app has nothing to show. `Check.mayHaveContent` makes that choice using
+only the data that the list has loaded:
+
+| Check | Tap |
+|-------|-----|
+| A GitHub Actions job | Pushes the page |
+| A skipped job, which has no log | Opens the link |
+| A check run of another app | Pushes the page, because only a request for the check run tells whether it has a summary |
+| A legacy status, or a required check that nothing reported | Opens the link, if it has one |
+
+Above the content, the page shows the check's name, state, and duration, and a
+button that opens the check in the browser. `CheckDetailModel` loads the
+content on both platforms:
+
+```mermaid
+stateDiagram-v2
+    state "Steps, reloaded every 5 seconds" as Steps
+    state "No log: Retry and Open on GitHub" as NoLog
+    [*] --> Steps: queued or running job
+    [*] --> Log: finished job
+    [*] --> Summary: check run of another app
+    Steps --> Log: the job finishes
+    Log --> NoLog: GitHub has no log
+```
+
+A failed job's page has a Re-run Job button. The list ends with a Re-run Failed
+Jobs button when it has a job that can run again. Both apps use
+`Check.canRerun` and `CheckList.rerunnableRuns` to decide when to show these
+buttons. `ChecksModel` sends the request and then reloads the list. If the
+request fails, an alert shows the error from GitHub. GitHub assigns a new ID to
+a job that runs again, so `CheckList.current` finds the new attempt in the
+reloaded list and the page switches to it.
+
+`LogView` shows the log in a `UITextView` that uses TextKit 1. TextKit 1
+supports non-contiguous layout, so the view doesn't have to lay out a long log
+all at once. The log view differs from the Mac's in these ways:
+
+- **Wrapping.** Lines wrap by default. A `UITextView` scrolls only up and
+  down. When wrapping is off, the text view is as wide as the longest row, and
+  a scroll view around it scrolls sideways.
+- **Find.** The log uses the system's find bar. `LogFindSession` connects the
+  bar to the search that both platforms share, so Find also searches collapsed
+  groups. `LogLayoutManager` tints the matches.
+- **Symbols.** The system font draws a symbol such as ✔ as an emoji, without
+  the log's color. `LogRenderer.symbols` finds those characters, and the log
+  shows them in Menlo.
+- **Content height.** UIKit estimates the height of text that isn't laid out
+  yet. If the estimate is too small, UIKit doesn't draw the rows past it.
+  `LogUITextView` corrects the height after each layout.
 
 ### The stack page
 
@@ -955,9 +1014,10 @@ graph TD
 - **Drawing.** `LineRowCell` draws a line with `LineRowPainter`, which the
   Mac's `NativeLineCell` also uses. The painter fills the tints and the
   comment badge, and draws the line numbers and the code with string drawing.
-- **Font.** The code font is the monospaced system font at the size of the
-  `caption2` text style, so it follows the system's text size. The size is
-  small because a phone's diff is narrow, and fewer lines wrap in a small font.
+- **Font.** The code font is the monospaced system font at
+  `Theme.codeFontSize`. That's the size of the `caption2` text style, so the
+  font follows the system's text size. The size is small because a phone's diff is narrow,
+  and fewer lines wrap in a small font.
 - **Hunks.** The row above a hunk shows the function heading from the hunk's
   `@@` line, or the `@@` range when the heading is empty. Its buttons show the
   lines that the diff leaves out. See [File contents](#file-contents).

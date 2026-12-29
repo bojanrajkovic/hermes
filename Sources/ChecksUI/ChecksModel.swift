@@ -1,6 +1,7 @@
 import Foundation
 import GitHubKit
 import Observation
+import StateKit
 
 /// One checks screen's own state: the selected check and reruns. The checks themselves are
 /// the store's, which keeps them fresh while any screen shows the commit.
@@ -29,10 +30,17 @@ final class ChecksModel {
         checks.first { $0.id == selection }
     }
 
-    /// Asks GitHub to run jobs again.
-    ///
+    /// Asks GitHub to run jobs again, then reloads the commit's checks. If a request fails,
+    /// `rerunError` contains the reason and the checks don't reload.
+    func rerun(_ request: Rerun, on commit: CommitKey, in store: GitHubStore) async {
+        guard await send(request, repository: commit.repository, client: store.client) else { return }
+        // GitHub queues the new attempt a moment after it responds, so wait before reloading the checks.
+        try? await Task.sleep(for: Self.rerunSettle)
+        await store.loadChecks(commit)
+    }
+
     /// - Returns: Whether GitHub took every request. On failure `rerunError` says why.
-    func rerun(_ rerun: Rerun, repository: RepositoryRef, client: GitHubClient) async -> Bool {
+    private func send(_ rerun: Rerun, repository: RepositoryRef, client: GitHubClient) async -> Bool {
         isRerunning = true
         defer { isRerunning = false }
         do {

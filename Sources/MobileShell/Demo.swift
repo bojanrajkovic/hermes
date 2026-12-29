@@ -54,6 +54,14 @@ enum Demo {
     static let isOn = false
     static let screen: String? = nil
     #endif
+    /// True when `screen` shows a pull request's checks or the page of one check.
+    static let showsChecks = ["checks", "check", "check-steps", "check-summary"].contains(screen)
+
+    /// Returns the check whose page `screen` shows over the list of checks.
+    static func openedCheck(in checks: [Check]) -> Check? {
+        let names = ["check": "Compile and test", "check-steps": "Compile and test", "check-summary": "Bundle size"]
+        return names[screen ?? ""].flatMap { name in checks.first { $0.name == name } }
+    }
 }
 
 #if DEBUG
@@ -283,32 +291,48 @@ extension Demo {
         ]
     }
 
-    /// Returns eight invented checks in three workflows. Their states match the rollup that
-    /// `pullRequest`'s row shows.
+    /// Returns ten invented checks: eight jobs in three workflows, a check of another app that has a
+    /// summary, and a legacy status. Their states match the rollup that `pullRequest`'s row shows.
+    /// `DemoChecks` has the jobs' steps and logs, and the summary.
     private static func checks(of pullRequest: PullRequest) -> [Check] {
         let started = pullRequest.updatedAt.addingTimeInterval(-600)
         let names = [
             ("CI", "Compile and test", 412), ("CI", "Lint", 38), ("CI", "Relay checks", 95), ("CI", "iOS build", 301),
             ("Docs", "Links", 12), ("Docs", "Spelling", 9), ("CodeQL", "Analyze (swift)", 520), ("CodeQL", "Analyze (javascript)", 141),
         ]
-        return names.enumerated().map { index, entry in
+        let jobs = names.enumerated().map { index, entry in
             let (workflow, name, seconds) = entry
             var status = CheckRun.Status.completed
             var conclusion: CheckRun.Conclusion? = .success
+            var id = index + 1
+            var started = started
             switch (pullRequest.checkState, index) {
-            case (.failed, 0): conclusion = .failure
-            case (.pending, 0): (status, conclusion) = (.inProgress, nil)
-            case (.pending, 3): (status, conclusion) = (.queued, nil)
+            case (.failed, 0): (id, conclusion) = (DemoChecks.failedJob, .failure)
+            case (.pending, 0):
+                (id, status, conclusion) = (DemoChecks.runningJob, .inProgress, nil)
+                started = .now.addingTimeInterval(-DemoChecks.runningSeconds)
+            case (.pending, 3): (id, status, conclusion) = (DemoChecks.queuedJob, .queued, nil)
             default: break
             }
-            return .run(CheckRun(
-                databaseID: index + 1, name: name, status: status, conclusion: conclusion,
+            return Check.run(CheckRun(
+                databaseID: id, name: name, status: status, conclusion: conclusion,
                 startedAt: status == .queued ? nil : started,
                 completedAt: status == .completed ? started.addingTimeInterval(Double(seconds)) : nil,
                 detailsURL: URL(string: "https://github.com/\(pullRequest.repository)/actions/runs/\(index + 1)"),
                 appName: "GitHub Actions", workflow: .init(name: workflow, runID: workflow.count)
             ))
         }
+        return jobs + [
+            .run(CheckRun(
+                databaseID: jobs.count + 1, name: "Bundle size", status: .completed, conclusion: .success, startedAt: started,
+                completedAt: started.addingTimeInterval(24), detailsURL: URL(string: "https://example.com/bundle-size"),
+                appName: "Size Report", workflow: nil
+            )),
+            .status(StatusContext(
+                context: "preview", state: .success, targetURL: URL(string: "https://example.com/preview"),
+                description: "The preview is ready"
+            )),
+        ]
     }
 }
 
@@ -323,6 +347,7 @@ extension Demo {
         let environment = ProcessInfo.processInfo.environment
         let accounts: AccountsModel
         if isOn {
+            URLProtocol.registerClass(DemoChecks.self)
             accounts = AccountsModel(storage: MemoryStorage(demoUsers), defaults: UserDefaults(suiteName: "hermes-demo")!)
         } else if let token = environment["HERMES_TOKEN"], !token.isEmpty {
             let storage = MemoryStorage([])

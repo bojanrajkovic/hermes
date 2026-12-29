@@ -1,4 +1,5 @@
 import DiffKit
+import HermesUI
 import SwiftUI
 import SyntaxKit
 
@@ -66,21 +67,10 @@ enum DiffColors {
     private static let tag = adaptive(light: 0x116329, dark: 0x7EE787)
 
     private static func adaptive(light: Int, dark: Int) -> Color {
-        func color(_ hex: Int) -> PlatformColor {
-            let red = CGFloat((hex >> 16) & 0xFF) / 255, green = CGFloat((hex >> 8) & 0xFF) / 255, blue = CGFloat(hex & 0xFF) / 255
-            #if os(macOS)
-            return NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
-            #else
-            return UIColor(red: red, green: green, blue: blue, alpha: 1)
-            #endif
+        @Sendable func color(_ hex: Int) -> PlatformColor {
+            .rgb(Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255)
         }
-        #if os(macOS)
-        return Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? color(dark) : color(light)
-        })
-        #else
-        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? color(dark) : color(light) })
-        #endif
+        return Color(platformColor: .adaptive { color($0 ? dark : light) })
     }
 }
 

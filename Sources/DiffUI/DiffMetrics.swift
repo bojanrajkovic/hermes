@@ -1,3 +1,4 @@
+import HermesUI
 import SwiftUI
 
 /// The code font's size. The Mac stores the size and the layout in user defaults. On iOS
@@ -8,9 +9,7 @@ enum DiffDefaults {
     static let fontSizeKey = "DiffUI.codeFontSize"
     static let fontSize = 12.0
     #else
-    /// The size of the smallest caption text style, which grows and shrinks with the system's
-    /// text size. The size is small because a phone's diff is narrow, and fewer lines wrap in a small font.
-    static var fontSize: Double { UIFont.preferredFont(forTextStyle: .caption2).pointSize }
+    static var fontSize: Double { Theme.codeFontSize }
     #endif
     static let fontSizeRange = 9.0...24.0
 }
