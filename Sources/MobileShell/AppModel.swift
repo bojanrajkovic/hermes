@@ -105,6 +105,8 @@ final class UserModel {
     /// instance, so the pending comments have one model.
     private(set) var openFiles: [AppTab: ChangedFiles] = [:]
 
+    /// The unsent comment of each pull request and issue that the user opened.
+    @ObservationIgnored private var commentDrafts: [ItemKey: CommentDraft] = [:]
     private let client: GitHubClient
     private let defaults: UserDefaults
     @ObservationIgnored private var isLoadingOwners = false
@@ -175,14 +177,29 @@ final class UserModel {
         return filesVisits[pullRequest.id]
     }
 
+    /// The directory that stores the text this user hasn't sent.
+    private var draftsRoot: URL {
+        #if DEBUG
+        if Demo.isOn { return Demo.draftsRoot }
+        #endif
+        return Drafts.defaultRoot.appending(path: "users/\(login)")
+    }
+
+    /// Returns the unsent conversation comment on a pull request or an issue. Every page of the item shares one
+    /// instance, so a comment that is being sent can't be sent again after the page moves to another part of the screen.
+    /// - Parameter subjectID: The node ID of the pull request or issue.
+    func commentDraft(on key: ItemKey, subjectID: String) -> CommentDraft {
+        if let draft = commentDrafts[key] { return draft }
+        let draft = CommentDraft(key: key, subjectID: subjectID, store: github, root: draftsRoot)
+        draft.load()
+        commentDrafts[key] = draft
+        return draft
+    }
+
     /// Creates the changed files of `pullRequest`. They mark a comment as new when somebody else
     /// added it after the user's last visit, and they save the review's pending comments in this
     /// user's directory.
     private func changedFiles(of pullRequest: PullRequest) -> ChangedFiles {
-        var draftsRoot = Drafts.defaultRoot.appending(path: "users/\(login)")
-        #if DEBUG
-        if Demo.isOn { draftsRoot = Demo.draftsRoot }
-        #endif
         let files = ChangedFiles(
             pullRequest: pullRequest, store: github, lastVisit: lastFilesVisit(of: pullRequest), archives: archives,
             draftsRoot: draftsRoot

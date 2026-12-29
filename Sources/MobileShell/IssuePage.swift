@@ -5,8 +5,8 @@ import StateKit
 import SwiftUI
 
 /// Shows an issue's title, state, and labels, then its description, the pull requests that
-/// close it, and its comments. The page is read-only. It reads everything that it shows from
-/// the store.
+/// close it, and its comments. A box at the bottom of the page adds a comment. The page reads
+/// everything that it shows from the store.
 struct IssuePage: View {
     let key: ItemKey
     let store: GitHubStore
@@ -31,6 +31,7 @@ struct IssuePage: View {
             .frame(maxWidth: Theme.conversationMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .commentBox(on: key, subjectID: issue.id)
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
         .refreshable { await Task { await refresh() }.value }
         .toolbar {

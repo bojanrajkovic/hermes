@@ -75,6 +75,8 @@ public enum Theme {
     /// A comment editor's height. Past the maximum, its text scrolls.
     public static let composerMinHeight: CGFloat = 90
     public static let composerMaxHeight: CGFloat = 260
+    /// How many lines the iOS comment box grows to. Past them, its text scrolls.
+    public static let commentBoxMaxLines = 6
 
     // MARK: Reading column
     /// The padding around the setup sheet's welcome text.

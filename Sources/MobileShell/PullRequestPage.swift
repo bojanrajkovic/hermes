@@ -12,8 +12,8 @@ enum PullRequestRoute: Hashable {
 }
 
 /// A pull request's overview: its title and badges, the Review button and the Merge menu, the
-/// rows that open its files, checks, and stack, then its description and timeline. It reads
-/// everything it shows from the store.
+/// rows that open its files, checks, and stack, then its description and timeline. A box at the
+/// bottom of the page adds a comment. The page reads everything it shows from the store.
 struct PullRequestPage: View {
     let key: ItemKey
     let store: GitHubStore
@@ -61,6 +61,7 @@ struct PullRequestPage: View {
             .frame(maxWidth: Theme.conversationMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .commentBox(on: key, subjectID: pullRequest.id)
         .defaultScrollAnchor(Demo.screen == "timeline" ? .bottom : .top)
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
         .refreshable { await Task { await refresh() }.value }

@@ -215,8 +215,10 @@ What is built and works, and what is known not to work or is unverified.
   that have open pull requests or open issues, and a tap on a repository shows
   its pull requests and its issues.
 - A tap on an issue opens its page: the title, state, labels, and assignees,
-  then the description, the linked pull requests, and the comments. The page
-  is read-only.
+  then the description, the linked pull requests, and the comments.
+- A box at the bottom of a pull request's or an issue's page sends a comment
+  outside any review. Unsent text is saved on the device. See
+  [plans/ios.md](plans/ios.md#the-comment-box).
 - The Search tab finds the loaded pull requests and issues by title, and by a
   reference such as `repo#123`. For a reference to a number that isn't
   loaded, the tab shows a row that loads the item from GitHub.
@@ -226,7 +228,7 @@ What is built and works, and what is known not to work or is unverified.
   the next launch before GitHub responds.
 - A tap on a pull request opens its page. The page shows the title, author,
   and badges. Under them are rows for the changed files, the checks, and the
-  stack, then the description and a read-only timeline with review threads.
+  stack, then the description and a timeline with review threads.
   On an unfolded phone or an iPad, the lists are in a pane beside the page. A
   sidebar button hides or shows the pane. In portrait, the pane hides when the
   user opens an item or its files. See [plans/ios.md](plans/ios.md#hiding-the-list-pane).

@@ -6,7 +6,8 @@ request's overview: its state, description, timeline, checks, and stack. It
 lists a pull request's changed files and shows each file's diff with its
 review threads. From a diff, it shows the lines that the diff leaves out, the
 whole file, and a Markdown file's rendered diff. The user can mark a file as
-viewed, comment on lines, reply to threads, submit a review, and merge. The app lists a repository's issues,
+viewed, comment on lines, reply to threads, submit a review, comment on a pull
+request or an issue, and merge. The app lists a repository's issues,
 shows an issue, and searches the loaded pull requests and issues. It opens
 `hermes://` links, and its share extension opens github.com links.
 
@@ -578,7 +579,7 @@ time. The next page loads when the last row scrolls into view, and that row
 shows how many of the issues have loaded. On each refresh of the owner's
 lists, the store also reloads the issue lists that it has loaded.
 
-`IssuePage` is a read-only page for one issue.
+`IssuePage` shows one issue.
 
 - **The header** shows the title and number, the repository, the author, when
   the issue last changed, the state, the labels, and the assignees.
@@ -589,7 +590,8 @@ lists, the store also reloads the issue lists that it has loaded.
   opens the pull request in the app. A linked pull request can be in another
   repository, so `LinkedPullRequest` stores its repository too.
 
-A pull down reloads the issue, its description, and its comments.
+The page ends with the [comment box](#the-comment-box). A pull down reloads the
+issue, its description, and its comments.
 
 ## The pull request page
 
@@ -634,8 +636,10 @@ graph TD
   activity, and the commits. `activity(of:)` in `GitHubKit` returns the
   activity, which is the comments, the reviews, and the review threads, sorted
   by date. A thread is sorted by the date of its first comment, and a resolved
-  thread starts collapsed. The timeline is read-only: the user replies to a
-  thread from its line in the diff.
+  thread starts collapsed. The user replies to a thread from its line in the
+  diff, not from the timeline.
+- **The comment box** is at the bottom of the page. See
+  [The comment box](#the-comment-box).
 - **The Open on GitHub button** is in the navigation bar. It opens the pull
   request in the browser.
 
@@ -643,6 +647,23 @@ The store polls GitHub for the pull request while the page is on screen,
 because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull
 request, its detail, and its checks. When the detail fails to load, the
 timeline shows the error with a Try Again button.
+
+### The comment box
+
+`commentBox(on:subjectID:)` in `MobileShell` adds a text field and a Send
+button to the pull request's page and to the issue's page. The comment is
+separate from any review. The box stays at the bottom of the page while the
+page scrolls, because a long conversation would otherwise hide it. It moves up
+with the keyboard, and a drag on the page closes the keyboard. The field grows
+to `Theme.commentBoxMaxLines` lines, and then its text scrolls.
+
+`CommentDraft` in `StateKit` holds the text and sends it, for this box and for
+the Mac's. When GitHub accepts the comment, the store adds it to the
+conversation. When GitHub refuses it, an alert shows GitHub's reason and the
+text stays. Unsent text is saved in the user's directory with the pending
+reviews. `UserModel` keeps one `CommentDraft` for each item, so a comment that
+is being sent can't be sent twice when the page moves between the list pane and
+the rest of the screen.
 
 ### Markdown
 
