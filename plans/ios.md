@@ -526,9 +526,10 @@ over the card's color.
 
 The iOS lists differ from the Mac's:
 
-- They hide a bot's pull request unless it has a failed check or conflicts.
-  Only the Inbox's Bots and All filters show every bot pull request. The app
-  has no setting that shows every bot pull request in every list.
+- The Repositories tab and a repository's page show every open pull request.
+  The Inbox hides a bot pull request unless the pull request has a failed check
+  or conflicts; only the Inbox's Bots and All filters show every bot pull
+  request. The setting that shows every bot pull request exists only on the Mac.
 - A stack always shows its pull requests.
 
 The Inbox menu's count for All can be smaller than the number of results from
