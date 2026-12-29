@@ -6,6 +6,7 @@ import Observation
 import os
 import RepoKit
 import StateKit
+import SwiftUI
 import SyntaxKit
 
 /// Whether a comment counts as new: somebody else wrote it after the user's last visit.
@@ -112,8 +113,9 @@ public enum ArchiveStatus: Equatable, Sendable {
 public final class ChangedFiles {
     /// The pull request that the files belong to.
     public let pullRequest: ItemKey
-    /// The file that the app shows whole, on a page over the diff. Nil when no whole file is open.
-    var openedFile: OpenedFile?
+    /// The files open on whole-file pages, in the order that the user opened them. The first page is over
+    /// the diff, and each later page is over the previous page. Empty when no whole file is open.
+    private(set) var openedFiles: [OpenedFile] = []
     /// Whether the sheet that lists the files shows over the diff.
     public var showsFileList = false
     /// Whether the app has the repository's files at the head commit.
@@ -225,7 +227,7 @@ public final class ChangedFiles {
     public func closePages() {
         showsDefinition = false
         showsFileList = false
-        openedFile = nil
+        openedFiles = []
         renderedFile = nil
         review?.focusedLine = nil
     }
@@ -282,7 +284,7 @@ public final class ChangedFiles {
 
     /// Whether the definition sheet shows. Setting it to false closes the sheet, clears its
     /// pages, and removes the diff's mark.
-    public var showsDefinition: Bool {
+    var showsDefinition: Bool {
         get { model.definitions.isOpen }
         set {
             // After "Show in Diff", SwiftUI sets this to false when it dismisses the sheet. The
@@ -293,9 +295,11 @@ public final class ChangedFiles {
         }
     }
 
-    /// Looks up the definition of an identifier that the user tapped in `path`'s diff, and
-    /// marks the identifier.
-    func lookUp(_ name: String, at mark: SymbolMark, in path: String) {
+    /// Looks up the definition of an identifier that the user tapped in `path`.
+    ///
+    /// - Parameter mark: Where the diff draws a box around the identifier. Nil when the identifier is on a
+    ///   whole-file page.
+    func lookUp(_ name: String, at mark: SymbolMark? = nil, in path: String) {
         self.mark = mark
         model.definitions.lookUp(.definition, name: name, from: path)
     }
@@ -307,8 +311,8 @@ public final class ChangedFiles {
         model.definitions.searchAgain()
     }
 
-    /// Closes the definition sheet and scrolls the diff to a row, with `name` marked on it. Expands
-    /// the row's file if the file is collapsed.
+    /// Closes the definition sheet and every whole-file page, scrolls the diff to a row, and marks
+    /// `name` on the row. Expands the row's file if the file is collapsed.
     func showInDiff(_ row: RowID, name: String) {
         guard let file = model.files.first(where: { $0.id == row.file }) else { return }
         // The app holds back a large file's rows until the user asks for them. Load them now.
@@ -317,6 +321,7 @@ public final class ChangedFiles {
         mark = mark(of: name, on: shown, in: file)
         model.reveal(row)
         model.definitions.reset()
+        openedFiles = []
     }
 
     /// Returns the mark for `name` on a row of `file`. It marks the first identifier with that
@@ -347,13 +352,26 @@ public final class ChangedFiles {
         )
     }
 
-    /// Shows a whole file over the diff, as it is at the head commit, and closes the
-    /// definition sheet.
+    /// Pushes a whole-file page that shows a file at the head commit. The page goes over the diff and
+    /// any whole-file pages that are already open. Closes the definition sheet.
     ///
     /// - Parameter line: The zero-based line that the page scrolls to and marks.
     func openFile(_ path: String, line: Int) {
-        openedFile = OpenedFile(path: path, line: line)
+        openedFiles.append(OpenedFile(path: path, line: line))
         showsDefinition = false
+    }
+
+    /// Returns a binding to the file at `depth` in the stack of whole-file pages, where 0 is the page
+    /// over the diff. SwiftUI sets the binding to nil when the user goes back from that page. The setter
+    /// then removes that page and any pages above it, and closes the definition sheet.
+    func openedFile(at depth: Int) -> Binding<OpenedFile?> {
+        Binding { [self] in
+            openedFiles.indices.contains(depth) ? openedFiles[depth] : nil
+        } set: { [self] file in
+            guard file == nil, openedFiles.count > depth else { return }
+            openedFiles = Array(openedFiles.prefix(depth))
+            showsDefinition = false
+        }
     }
 
     /// Shows the whole of a changed file at its first change, as the Mac does. A deleted

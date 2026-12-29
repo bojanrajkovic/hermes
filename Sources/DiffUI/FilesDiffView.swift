@@ -72,8 +72,9 @@ public struct FilesDiffView: View {
         .sheet(isPresented: $files.showsFileList) { ChangedFilesList(files: files) }
         .sheet(isPresented: $isFinishingReview) { FinishReviewSheet(files: files) }
         .viewedError(of: model)
-        .lineComments(in: files, isActive: files.renderedFile == nil)
-        .navigationDestination(item: $files.openedFile) { FileContentView(files: files, opened: $0) }
+        .lineComments(in: files, isActive: !isCovered)
+        .definitionSheet(in: files, isActive: !isCovered)
+        .navigationDestination(item: files.openedFile(at: 0)) { FileContentView(files: files, opened: $0, depth: 0) }
         .navigationDestination(isPresented: Binding { files.renderedFile != nil } set: { if !$0 { files.renderedFile = nil } }) {
             if let file = files.renderedFile { RenderedFilePage(file: file, files: files) }
         }
@@ -81,14 +82,17 @@ public struct FilesDiffView: View {
         .onChange(of: files.archive == .ready) { model.loadNearFiles() }
     }
 
+    /// Whether a whole-file page or a rendered file's page is over the diff.
+    private var isCovered: Bool { !files.openedFiles.isEmpty || files.renderedFile != nil }
+
     private var diff: some View {
         let model = files.model
         let review = model.review
         _ = typeSize
         let content = DiffCollectionContent(
             sections: diffSections(files: model.files, review: review?.layout, writing: review?.writingLine, isNew: files.isNew),
-            headerHeight: FileHeader.height, mark: files.mark, hasSheet: files.showsDefinition, selectionFile: review?.selection?.file,
-            selection: review?.selection?.lines ?? [], request: model.scroll.request
+            headerHeight: FileHeader.height, mark: files.mark, hasSheet: files.showsDefinition && !isCovered,
+            selectionFile: review?.selection?.file, selection: review?.selection?.lines ?? [], request: model.scroll.request
         )
         return DiffCollectionView(content: content, files: files)
             // The rows scroll under the tab bar, and UIKit insets the collection view's content for
@@ -98,9 +102,9 @@ public struct FilesDiffView: View {
     }
 }
 
-/// The bar that shows above the diff while the user moves an outdated draft. The next long press on
-/// a line moves the draft to that line.
-private struct MoveDraftBar: View {
+/// The bar that shows above the diff or a whole-file page while the user moves an outdated draft. The next
+/// long press on a line of the diff moves the draft to that line.
+struct MoveDraftBar: View {
     let review: ReviewModel
 
     var body: some View {

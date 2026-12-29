@@ -25,6 +25,8 @@ struct DiffMetrics: Equatable {
     let lineHeight: CGFloat
     static let gutterPadding: CGFloat = 8
     static let rowPadding: CGFloat = 1
+    /// The width of the bar beside each added or changed line on the iOS whole-file page.
+    static let changeBarWidth: CGFloat = 3
     static let headerPaddingHorizontal: CGFloat = 10
     static let headerPaddingVertical: CGFloat = 6
     static let fileSpacing: CGFloat = 14

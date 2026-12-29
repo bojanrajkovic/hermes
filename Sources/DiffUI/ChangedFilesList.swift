@@ -119,9 +119,14 @@ extension View {
     /// Shows why GitHub refused the last viewed mark, in a bar at the bottom of this view. The
     /// model clears the reason after a few seconds, because it already took the mark back.
     func viewedError(of model: DiffModel) -> some View {
+        bottomNote(model.viewedError.map { "Couldn't mark as viewed: \($0)" })
+    }
+
+    /// Shows a short note in a bar at the bottom of this view. The caller clears the note.
+    func bottomNote(_ text: String?) -> some View {
         safeAreaInset(edge: .bottom) {
-            if let error = model.viewedError {
-                Label("Couldn't mark as viewed: \(error)", systemImage: "exclamationmark.triangle.fill")
+            if let text {
+                Label(text, systemImage: "exclamationmark.triangle.fill")
                     .font(Theme.Fonts.pageMeta)
                     .padding(Theme.cardPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)

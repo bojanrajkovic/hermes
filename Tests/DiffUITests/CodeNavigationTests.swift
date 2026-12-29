@@ -197,7 +197,7 @@ struct CodeLayoutTests {
     }
 
     private func name(at point: CGPoint, width: CGFloat = 2_000) -> String? {
-        layout(width: width).identifier(at: point, of: line, among: identifiers)?.name
+        layout(width: width).identifier(at: point, in: line.text, among: identifiers)?.name
     }
 
     @Test func aPointOnAnIdentifierFindsIt() {

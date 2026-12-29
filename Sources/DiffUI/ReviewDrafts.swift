@@ -113,7 +113,6 @@ extension DiffKit.DiffSide {
     }
 }
 
-/// What sits under one line of the diff.
 /// The mark in the diff for a line that has comments.
 struct LineBadge: Hashable, Sendable {
     enum Style: Hashable, Sendable {
@@ -128,8 +127,16 @@ struct LineBadge: Hashable, Sendable {
     /// Threads and new-thread drafts. 0 for a line with only the comment being written.
     let count: Int
     let style: Style
+
+    /// Returns the text that VoiceOver reads after the line's text, such as "2 comment threads, with new
+    /// comments". Returns nil for a line with only the comment being written.
+    func spoken(hasNewComments: Bool) -> String? {
+        guard count > 0 else { return nil }
+        return (count == 1 ? "1 comment thread" : "\(count) comment threads") + (hasNewComments ? ", with new comments" : "")
+    }
 }
 
+/// The threads and drafts that the diff shows under one line.
 struct LineItems: Hashable, Sendable {
     var threads: [ReviewThread] = []
     var drafts: [DraftComment] = []
@@ -248,11 +255,7 @@ struct ReviewLayout: Hashable, Sendable {
     func markers(for file: FileDiff.ID) -> [Int: Int] {
         var markers: [Int: Int] = [:]
         for (numbers, items) in lines[file] ?? [:] {
-            let line: Int? = switch numbers {
-            case .addition(let new), .context(_, let new): new
-            case .deletion: nil
-            }
-            if let line { markers[line] = items.threads.count + items.drafts.count }
+            if let line = numbers.newNumber { markers[line] = items.threads.count + items.drafts.count }
         }
         return markers
     }

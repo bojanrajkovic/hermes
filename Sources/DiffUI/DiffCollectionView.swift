@@ -583,12 +583,6 @@ private final class LineRowCell: UICollectionViewCell {
     /// The line numbers and code, ready to draw. Built on the first draw and after the appearance changes.
     private var texts: [LineText?]?
 
-    /// The diameter of the dot on the badge of a line that has new comments.
-    private static let newDotSize: CGFloat = 6
-    /// How far to the side of an identifier a tap still counts as a tap on it. A character of
-    /// the code font is narrower than a fingertip.
-    private static let tapSlop: CGFloat = 5
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .systemBackground
@@ -625,10 +619,7 @@ private final class LineRowCell: UICollectionViewCell {
         setNeedsDisplay()
 
         var label = row.cells.map { spokenLine($0.line) }.joined(separator: "\n")
-        if let badge, badge.count > 0 {
-            label += badge.count == 1 ? ". 1 comment thread" : ". \(badge.count) comment threads"
-            if hasNewComments { label += ", with new comments" }
-        }
+        if let spoken = badge?.spoken(hasNewComments: hasNewComments) { label += ". " + spoken }
         accessibilityLabel = label
         // A tap on the badge shows the line's threads, and VoiceOver's double tap sends that tap.
         accessibilityHint = badge == nil ? nil : "Shows the comments"
@@ -643,17 +634,14 @@ private final class LineRowCell: UICollectionViewCell {
         return Syntax.identifiers(in: line.text, language: Language(path: path)).lines.first ?? []
     }
 
-    /// Returns the identifier at `point`, or within `tapSlop` to the left or right of the point.
-    /// The point is in the cell's coordinates.
+    /// Returns the identifier that the user tapped. `point` is in the cell's coordinates.
     func identifier(at point: CGPoint) -> Identifier? {
         guard let side = sides.first, let cell = side.cell else { return nil }
         let identifiers = identifiers
         guard !identifiers.isEmpty else { return nil }
         let layout = CodeLayout(LineRowPainter.codeString(cell.text, metrics: metrics), width: side.codeWidth, metrics: metrics)
         let local = CGPoint(x: point.x - side.codeX, y: point.y - DiffMetrics.rowPadding)
-        return [0, -Self.tapSlop, Self.tapSlop].lazy
-            .compactMap { layout.identifier(at: CGPoint(x: local.x + $0, y: local.y), of: cell.line, among: identifiers) }
-            .first
+        return layout.tappedIdentifier(at: local, in: cell.line.text, among: identifiers)
     }
 
     /// The point that VoiceOver's double tap taps. On a line with a badge, the point is on the
@@ -706,32 +694,16 @@ private final class LineRowCell: UICollectionViewCell {
         for (index, side) in sides.enumerated() {
             guard let cell = side.cell, let text = texts[index] else { continue }
             if let mark {
-                // Draws a tinted box behind the marked identifier, on each line that it wraps onto.
-                let layout = CodeLayout(text.code, width: side.codeWidth, metrics: metrics)
-                for rect in layout.rects(of: NSRange(displayRange(of: mark, in: cell.line.text))) {
-                    let box = UIBezierPath(
-                        roundedRect: rect.offsetBy(dx: side.codeX, dy: DiffMetrics.rowPadding).insetBy(dx: -2, dy: 0), cornerRadius: 3
-                    )
-                    UIColor.tintColor.withAlphaComponent(0.22).setFill()
-                    box.fill()
-                    UIColor.tintColor.setStroke()
-                    box.stroke()
-                }
+                LineRowPainter.drawMark(
+                    of: mark, in: cell.line.text, layout: CodeLayout(text.code, width: side.codeWidth, metrics: metrics),
+                    at: CGPoint(x: side.codeX, y: DiffMetrics.rowPadding)
+                )
             }
             LineRowPainter.drawText(text, of: cell.line, side: side, metrics: metrics, scale: scale, isDark: isDark)
             guard let badge else { continue }
             let badgeRect = LineRowPainter.badgeRect(of: badge, side: side, metrics: metrics)
             LineRowPainter.drawBadge(badge, in: badgeRect, metrics: metrics)
-            if hasNewComments {
-                // A dot on the badge's top trailing corner, with a ring in the row's color around it.
-                let dot = CGRect(
-                    x: badgeRect.maxX - Self.newDotSize / 2 - 1, y: badgeRect.minY, width: Self.newDotSize, height: Self.newDotSize
-                )
-                UIColor.systemBackground.setFill()
-                UIBezierPath(ovalIn: dot.insetBy(dx: -1, dy: -1)).fill()
-                UIColor.systemRed.setFill()
-                UIBezierPath(ovalIn: dot).fill()
-            }
+            if hasNewComments { LineRowPainter.drawNewDot(onBadgeIn: badgeRect) }
         }
     }
 }

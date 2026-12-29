@@ -311,7 +311,7 @@ final class NativeLineCell: NSView {
     func identifier(at point: CGPoint) -> Identifier? {
         guard let index = sideIndex(at: point), let line = sides[index].cell?.line, let layout = layout(side: index) else { return nil }
         let local = CGPoint(x: point.x - sides[index].codeX, y: point.y - DiffMetrics.rowPadding)
-        return layout.identifier(at: local, of: line, among: identifiers[index] ?? [])
+        return layout.identifier(at: local, in: line.text, among: identifiers[index] ?? [])
     }
 
     /// Where the identifier at `point` is drawn, in the cell's coordinates: its first line when it wraps.
