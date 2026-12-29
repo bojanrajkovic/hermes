@@ -128,6 +128,11 @@ final class UserModel {
     /// user's profile loads.
     var owners: [Account] { viewer?.accounts ?? [] }
 
+    /// The selected owner's login when the lists show an organization, and an empty string when
+    /// they show the user's own lists. Screens show this login as a subtitle, so the subtitle
+    /// appears only for an organization.
+    var organization: String { owner == login ? "" : owner }
+
     /// The selected owner's open pull requests, without those in ignored repositories.
     var pullRequests: [PullRequest] {
         let ignored = ignoreList.inForce

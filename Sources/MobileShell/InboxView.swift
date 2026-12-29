@@ -7,9 +7,11 @@ import SwiftUI
 /// The Inbox tab. It lists the pull requests under one cross-repository filter, with one card for
 /// each repository. The large title is the filter's short title, and a tap on it opens a menu of
 /// the filters. The `needsAttention` filter is selected at launch.
-struct InboxView: View {
+struct InboxView<Account: View>: View {
     @Bindable var user: UserModel
     @Binding var open: ItemKey?
+    /// The avatar button. The bar puts it at the trailing end of the title's line.
+    @ViewBuilder let account: Account
     @State private var filter = InboxFilter.needsAttention
 
     var body: some View {
@@ -48,38 +50,50 @@ struct InboxView: View {
                 )
             }
         }
-        // A large title in the navigation bar scrolls away with the list. This inset contains the title and the
-        // filter menu, so both stay on screen while the list scrolls.
+        // A large title in the navigation bar scrolls away with the list. This inset contains the title, the
+        // filter menu, and the avatar button, so they stay on screen while the list scrolls.
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Menu {
-                    Picker("Filter", selection: $filter) {
-                        ForEach(InboxFilter.allCases) { filter in
-                            let count = pullRequests.count {
-                                filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
-                            }
-                            Label("\(filter.shortTitle) (\(count))", systemImage: filter.symbol)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: Theme.rowMetaSpacing) {
-                        Text(filter.shortTitle).lineLimit(1).minimumScaleFactor(0.5)
-                        Image(systemName: "chevron.down").font(Theme.Fonts.paneHeading)
-                    }
-                    .font(Theme.Fonts.pageTitle)
-                    .foregroundStyle(Color(.label))
+                HStack(spacing: Theme.rowMetaSpacing) {
+                    filterMenu(pullRequests, viewer: viewer, attention: attention, now: now)
+                    Spacer(minLength: 0)
+                    account
                 }
-                .accessibilityAddTraits(.isHeader)
-                Text(owner).font(Theme.Fonts.rowSummary).foregroundStyle(.secondary)
+                if !user.organization.isEmpty {
+                    Text(user.organization).font(Theme.Fonts.rowSummary).foregroundStyle(.secondary)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.detailInset)
+            .padding(.vertical, Theme.rowMetaSpacing)
             .background(Color(.systemGroupedBackground))
+            .overlay(alignment: .bottom) { Divider() }
         }
-        // The Back button's menu shows the navigation title, so the view sets one and hides it in the navigation bar.
+        // The view hides the navigation bar because the bar above the list replaces it. It still sets a navigation
+        // title, because the Back button's menu shows that title.
         .navigationTitle(filter.shortTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(removing: .title)
+        .toolbarVisibility(.hidden, for: .navigationBar)
+    }
+
+    private func filterMenu(_ pullRequests: [PullRequest], viewer: String, attention: AttentionSignals, now: Date) -> some View {
+        Menu {
+            Picker("Filter", selection: $filter) {
+                ForEach(InboxFilter.allCases) { filter in
+                    let count = pullRequests.count {
+                        filter.matches($0, viewer: viewer, attention: attention, now: now, showingAllBots: filter == .all)
+                    }
+                    Label("\(filter.shortTitle) (\(count))", systemImage: filter.symbol)
+                }
+            }
+        } label: {
+            HStack(spacing: Theme.rowMetaSpacing) {
+                Text(filter.shortTitle).lineLimit(1).minimumScaleFactor(0.5)
+                Image(systemName: "chevron.down").font(Theme.Fonts.paneHeading)
+            }
+            .font(Theme.Fonts.pageTitle)
+            .foregroundStyle(Color(.label))
+        }
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

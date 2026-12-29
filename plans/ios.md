@@ -394,7 +394,7 @@ creates that user's `GitHubClient`.
   the code and opens GitHub, and the time when the code expires. When the
   sign-in fails, the sheet shows the reason and a Try Again button. The Cancel
   button cancels the sign-in.
-- **Somebody is signed in.** An avatar button in the Inbox's navigation bar
+- **Somebody is signed in.** An avatar button beside the Inbox's title
   opens the account menu. The menu has a picker for the owner whose lists show.
   It also switches between users, adds a user, signs the current user out, and
   opens [the ignore list](#ignored-repositories). After a sign-out, the app shows the next signed-in user,
@@ -425,9 +425,11 @@ After sign-in, `RootView` shows `MainView`, which has these tabs:
 ### The Inbox
 
 The large title is the current filter's title. A tap on it opens a menu of the
-six filters, each with its count. `InboxView` hides the navigation bar's
-title and draws its own bar above the list. That bar contains the large title, the
-menu, and the owner's login, and it stays in place while the list scrolls.
+six filters, each with its count. `InboxView` hides the navigation bar and
+draws its own bar above the list. That bar has the large title with its menu and,
+on the same line, the avatar button that opens the account menu. When the lists
+show an organization, the organization's login is under the title. A separator
+divides the bar from the list. The bar stays in place while the list scrolls.
 
 `InboxView` draws its own bar because the navigation bar can't show a large title that
 has a menu and stays in place. iOS shows a `toolbarTitleMenu` only on an inline
@@ -460,8 +462,9 @@ launch.
 The lists show one owner at a time: the signed-in user, or one of the user's
 organizations. The Mac shows one account per window in the same way. When the
 user belongs to an organization, the account menu has a picker of owners, and
-`ViewerProfile.accounts` in `GitHubKit` supplies its rows. The Inbox and
-Repositories screens show the owner's login as a subtitle under the title.
+`ViewerProfile.accounts` in `GitHubKit` supplies its rows. The Inbox,
+Repositories, and Search screens show the owner's login under the title only
+when the owner is an organization.
 
 `UserModel` stores the selected owner's login in `UserDefaults`, under a key
 for each user. At launch the app shows the saved owner, or the user's own
