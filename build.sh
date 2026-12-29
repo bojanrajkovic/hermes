@@ -54,6 +54,12 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$EXECUTABLE" "$APP/Contents/MacOS/$APP_NAME"
 
+# Local symbols are about a quarter of a release executable, so strip them.
+# Hermes.dSYM, which SwiftPM writes beside the executable that it builds, contains every symbol.
+if [ "$CONFIG" = "release" ]; then
+	strip -x "$APP/Contents/MacOS/$APP_NAME"
+fi
+
 # Info.plist — substitute version placeholders.
 sed -e "s/__SHORT_VERSION__/$VERSION/g" \
     -e "s/__BUILD_VERSION__/$BUILD_NUMBER/g" \

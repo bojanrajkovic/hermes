@@ -35,7 +35,7 @@ flowchart LR
 | `make ios` | Builds the iPhone and iPad app for the simulator. Needs mise. |
 | `make ios-project` | Writes `Mobile/HermesMobile.xcodeproj`, which you can open in Xcode. Needs mise. |
 | `make testflight` | Archives the iPhone and iPad app, signs it with the Apple account that is signed in to Xcode, and uploads it to App Store Connect. `make ios-archive` stops after the archive. |
-| `make release` | Release build into `build/Hermes.app`. |
+| `make release` | Release build into `build/Hermes.app`. `build.sh` strips the local symbols from a release executable. `.build/release/Hermes.dSYM` contains every symbol, so use it to symbolicate a crash report from that build. |
 | `make packages` | Run after a version change in `Package.swift`. Resolves the packages and re-copies the four grammar scanners in `Sources/TreeSitterScanners`. After a hand edit to `Package.swift`, it fails until `Package.resolved` has the new hash. See [PROBLEMS.md](../PROBLEMS.md). |
 | `make icon` | Draws both apps' icons. |
 | `make install` | Copies the app to `/Applications` and registers it with LaunchServices. |
