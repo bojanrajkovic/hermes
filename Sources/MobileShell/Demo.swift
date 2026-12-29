@@ -172,9 +172,11 @@ extension Demo {
                 createdAt: opened.addingTimeInterval(hours * 3600)
             )
         }
-        func thread(_ id: String, line: Int, resolved: Bool, _ comments: [Comment]) -> ReviewThread {
+        func thread(
+            _ id: String, path: String = "Sources/Hermes/Relays.swift", line: Int, resolved: Bool, _ comments: [Comment]
+        ) -> ReviewThread {
             ReviewThread(
-                id: "\(pullRequest.id)_\(id)", path: "Sources/Hermes/Relays.swift", line: line, startLine: nil,
+                id: "\(pullRequest.id)_\(id)", path: path, line: line, startLine: nil,
                 diffSide: .right, startDiffSide: nil, isResolved: resolved, isOutdated: false, comments: comments
             )
         }
@@ -216,6 +218,9 @@ extension Demo {
                 ]),
                 thread("t2", line: 106, resolved: true, [
                     comment("t2a", by: reviewer, hours: 5.5, "This comment is out of date."),
+                ]),
+                thread("t3", path: "Sources/StateKit/Polling.swift", line: 12, resolved: false, [
+                    comment("t3a", by: reviewer, hours: 6, "Is five minutes short enough for a repository without a relay?"),
                 ]),
             ]
         )

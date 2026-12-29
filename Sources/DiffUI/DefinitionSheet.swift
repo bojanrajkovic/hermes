@@ -3,25 +3,32 @@ import GitHubKit
 import HermesUI
 import SwiftUI
 
-/// The sheet over the diff that shows where a tapped identifier is defined: its name, its
-/// kind and place, and the code around the defining line. Its buttons list the lines that
+extension View {
+    /// Shows a sheet with the definition of the identifier that the user tapped.
+    ///
+    /// - Parameter isActive: False while a page covers this view, because the page shows the sheet instead.
+    func definitionSheet(in files: ChangedFiles, isActive: Bool) -> some View {
+        sheet(isPresented: Binding { isActive && files.showsDefinition } set: { files.showsDefinition = $0 }) {
+            DefinitionSheet(files: files)
+        }
+    }
+}
+
+/// The sheet that shows where a tapped identifier is defined. It opens over the diff or a whole-file
+/// page, and shows the identifier's name, its kind and place, and the code around the defining line. Its buttons list the lines that
 /// use the name, show the definition in the diff, and open the whole file at the definition.
 /// For a name with several definitions, the sheet shows a list to pick from.
 ///
 /// Until the app has the repository's archive, a search covers only the pull request's
 /// changed files. The sheet then shows a note that the search covered only those files, and
 /// offers to download the repository and search again.
-public struct DefinitionSheet: View {
-    private let files: ChangedFiles
+private struct DefinitionSheet: View {
+    let files: ChangedFiles
     /// The code font follows the system's text size. Reading the size here makes SwiftUI draw the
     /// code again when the size changes.
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    public init(files: ChangedFiles) {
-        self.files = files
-    }
-
-    public var body: some View {
+    var body: some View {
         let definitions = files.model.definitions
         _ = typeSize
         return VStack(spacing: 0) {
@@ -45,7 +52,7 @@ public struct DefinitionSheet: View {
         .environment(\.diffMetrics, DiffMetrics())
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        // The diff stays usable above a half-height sheet, so a tap on another identifier looks that one up.
+        // The user can still tap the code above a half-height sheet to look up another identifier.
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
     }
 

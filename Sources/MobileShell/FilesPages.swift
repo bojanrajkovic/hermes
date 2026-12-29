@@ -24,10 +24,10 @@ extension EnvironmentValues {
     @Entry var tabFiles: TabFiles?
 }
 
-/// The page that shows the diffs of a pull request's changed files. A tap on an identifier shows
-/// its definition in a sheet, and `FilesDiffView` shows its own sheets and pages.
+/// The page that shows the diffs of a pull request's changed files. `FilesDiffView` shows its own
+/// sheets and pages.
 struct FilesChangedPage: View {
-    @Bindable var files: ChangedFiles
+    let files: ChangedFiles
     let store: GitHubStore
 
     var body: some View {
@@ -38,7 +38,6 @@ struct FilesChangedPage: View {
             .id(ObjectIdentifier(files))
             .archiveProgress(of: files)
             .showing(.pullRequest(files.pullRequest), in: store)
-            .sheet(isPresented: $files.showsDefinition) { DefinitionSheet(files: files) }
             #if DEBUG
             // A thread has a line only after the diff loads, so the demo opens its sheets then.
             .task(id: files.hasLoaded) {

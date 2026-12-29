@@ -138,3 +138,26 @@ struct FileNameTests {
         #expect(path.directory == nil)
     }
 }
+
+struct NewFileLineTests {
+    private let file = Diff(parsing: sample).files[0]
+
+    /// Returns the diff's line for a line number in the new file. The whole-file page uses it to decide whether to
+    /// draw the change bar and whether to allow a comment.
+    private func line(_ number: Int) -> DiffLine? { file.line(at: DiffPosition(side: .right, line: number)) }
+
+    @Test func anAddedOrChangedLineIsAnAddition() {
+        #expect([4, 5].map { line($0)?.text } == ["FOUR", "four and a half"])
+        #expect([4, 5].map { line($0)?.kind } == [.addition, .addition])
+    }
+
+    @Test func anUnchangedLineInAHunkIsContext() {
+        #expect([2, 3, 6, 7].map { line($0)?.kind } == [.context, .context, .context, .context])
+        #expect(line(6)?.text == "five")
+    }
+
+    @Test func aLineOutsideEveryHunkIsNotInTheDiff() {
+        #expect(line(1) == nil)
+        #expect(line(8) == nil)
+    }
+}

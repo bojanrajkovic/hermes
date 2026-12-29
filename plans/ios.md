@@ -1085,6 +1085,9 @@ graph TD
 The line's sheet and the definition sheet never show together. A tap or a long
 press on a line closes the definition sheet first.
 
+The [whole-file page](#the-whole-file-page) shows the same badges and opens the
+same sheets, because it reads the same `ReviewModel`.
+
 `UserModel` saves each signed-in user's pending reviews in a separate
 directory, `users/<login>` in the app's Application Support directory, so two
 users on one device don't share a review.
@@ -1213,8 +1216,8 @@ graph TD
 - **A whole file.** Open File in the menu of a file's header pushes
   `FileContentView`, scrolled to the file's first change. The definition
   sheet's Open File button pushes it scrolled to the definition's line. In
-  both cases the page marks the line that it scrolls to. Its code isn't
-  tappable, and a long press on a line doesn't start a comment. Open File is
+  both cases the page marks the line that it scrolls to. See
+  [The whole-file page](#the-whole-file-page). Open File is
   disabled in the menu for a deleted file and for a binary file. It's also
   disabled when GitHub didn't send a file's diff and the line counts are 0,
   because that file can be binary.
@@ -1227,9 +1230,45 @@ graph TD
   screen, the page has narrower gutters than on the Mac. Each badge is inside
   its block and has a 44-point touch target.
 
+### The whole-file page
+
+`FileContentView` shows the file at the head commit. Deleted lines and the
+comments on them appear only in the diff. The page can also show a file that
+the pull request doesn't change, without bars or badges.
+
+`FileDiff.line(at:)` finds the diff's line for each line of the page. The
+page uses the result to draw the gutter and to handle a long press:
+
+| Line of the file | Gutter | Long press |
+|------------------|--------|------------|
+| Added or changed | Green bar | Starts a comment |
+| Unchanged, in a hunk | No bar | Starts a comment |
+| Outside every hunk | No bar | Shows "GitHub accepts comments only on lines in the diff." for 3 seconds |
+
+- **Comments.** A comment from the page covers one line. A comment on a range
+  of lines starts in the diff. While the user moves an outdated draft, the page
+  shows the same bar as the diff, and a long press moves the draft.
+- **Definitions.** A tap on an identifier opens the definition sheet, as in the
+  diff. See [The sheet](#the-sheet).
+- **A new head commit.** When a push changes the file's diff, the page reads
+  the file again. The lines are disabled until the text and the diff are from
+  the same commit.
+
+`ChangedFiles.openedFiles` lists the open pages. Each page presents the next
+one, and only the top page presents sheets.
+
+```mermaid
+flowchart LR
+    diff["Diff"] -->|Open File| first["File page"]
+    first -->|"Open File in the sheet"| second["File page"]
+    second -->|Back| first
+    first -->|Back| diff
+    second -->|"Show in Diff"| diff
+```
+
 ## Code navigation
 
-A tap on an identifier in a diff opens a sheet that shows where the identifier
+A tap on an identifier in a diff or on the whole-file page opens a sheet that shows where the identifier
 is defined. The sheet's References button lists the lines that use the name.
 The searches are the Mac's: `DefinitionSearch` and `ReferenceSearch` search a
 `SourceTree`, and a `DefinitionModel` stores the sheet's pages. See
@@ -1322,7 +1361,8 @@ the callers that ask for a commit, and each caller shows the same progress.
 
 `ArchiveProgressBar` in `DiffUI` is a thin bar with the label above it. The
 `archiveProgress(of:)` modifier stacks it above the diff, under the line with
-the viewed count. The whole-file page has no lookups, so it has no bar.
+the viewed count. On the whole-file page, the definition sheet
+shows the progress instead.
 
 | Status | What the bar shows |
 |--------|--------------------|
@@ -1372,10 +1412,10 @@ Library/Caches/Hermes/archives/<owner>/<name>/<commit>/
 
 ### The sheet
 
-`DefinitionSheet` in `DiffUI` is the sheet, and `FilesChangedPage` in
-`MobileShell` presents it. It opens at half height, and the diff above it
-stays usable: a tap on another identifier looks that one up. The sheet closes
-when the user goes back from the diff.
+`DefinitionSheet` in `DiffUI` is the sheet. The page on top presents it,
+whether that's the diff or a whole-file page. The sheet opens at half height,
+and the user can still tap the code above it to look up another identifier. It
+closes when the user goes back.
 
 - **The header** shows the name, and for a definition its kind and
   `path:line`. A Back button returns to the sheet's previous page.
@@ -1384,18 +1424,19 @@ when the user goes back from the diff.
 - **Several definitions** show as a list to pick from.
 - **References** show the lines that use the name, grouped by file. A tap on
   a line shows the code around it.
-- **Show in Diff** closes the sheet and scrolls the diff to the line, with the
-  name marked. It expands the line's file when the file is collapsed. It is enabled when the diff shows the line, or holds the
+- **Show in Diff** closes the sheet and every whole-file page, scrolls the
+  diff to the line, and marks the name. It expands the line's file when the file is collapsed. It is enabled when the diff shows the line, or holds the
   line back as part of a large file's diff, which the button then loads.
-- **Open File** closes the sheet and shows the whole file at the line. See
-  [File contents](#file-contents).
+- **Open File** closes the sheet and pushes a page with the whole file, scrolled
+  to the line. From a whole-file page, it pushes another page, so Back returns
+  through the files to the diff.
 
-The diff draws a box around the tapped identifier while the sheet is open, and
-scrolls a tapped line in the lower half of the screen up above the sheet. It
-keeps room under its last row for as long as the sheet is open, so a line at
-the end of a file can scroll above the sheet too.
+While the sheet is open, the diff and the whole-file page draw a box around the
+tapped identifier. If the sheet would cover the tapped line, they scroll the
+line above the sheet. They also add room under their last row, so a line at the
+end of a file can scroll above the sheet too.
 
-`LineRowCell` finds the tapped identifier with `CodeLayout`, which lays a
+The diff's `LineRowCell` and the page's `CodeLineRow` find the tapped identifier with `CodeLayout`, which lays a
 line's code out with TextKit as the row draws it. The Mac's `NativeLineCell`
 uses the same type for the pointer. A tap within 5 points of an identifier
 counts as a tap on it. For VoiceOver, each line has a "Go to Definition of"

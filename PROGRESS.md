@@ -294,7 +294,10 @@ What is built and works, and what is known not to work or is unverified.
   [plans/ios.md](plans/ios.md#code-navigation).
 - A hunk's row in a diff has buttons that show the lines that the diff leaves
   out. Open File, in the menu of a file's header and in the definition sheet,
-  shows the whole file at the head commit. A Markdown file's menu has
+  shows the whole file at the head commit. That page marks the lines that the
+  pull request added or changed. It shows the same comments as the diff and
+  opens the same definition sheet. A long press on a line outside the diff shows
+  a note that GitHub accepts comments only on lines in the diff. A Markdown file's menu has
   Rendered, which shows the file as a page with its changes marked and its Mermaid diagrams
   drawn. The app reads a file from the downloaded repository, and from GitHub
   when it doesn't have the download. See
@@ -451,5 +454,7 @@ What is built and works, and what is known not to work or is unverified.
 - Find references searches the head commit, so it doesn't list a use that the
   pull request deletes.
 - On iOS, until the app has downloaded the repository, a lookup searches only
-  the pull request's changed files. The code in the sheet and on the
-  whole-file page isn't tappable, so a lookup always starts from the diff.
+  the pull request's changed files. The code in the
+  definition sheet isn't tappable. The whole-file page leaves out deleted
+  lines and the comments on them. A comment that starts on the page covers only
+  one line.
