@@ -332,7 +332,8 @@ scenes:
 To cut a release, bump `VERSION` on `main`, then publish a release on GitHub
 with a new tag `vX.Y.Z` and the release notes. Publishing creates the tag, and
 `.github/workflows/release.yml` builds, signs, notarizes, and attests the app,
-then attaches `Hermes-X.Y.Z-macos-arm64.zip` and its `.sha256` to the release.
+then attaches `Hermes-X.Y.Z-macos-arm64.zip`, its `.sha256`, and
+`Hermes-X.Y.Z.dSYM.zip` to the release.
 A tag ruleset lets only admins and the owner's GitHub App for releases create
 tags. Publishing a release creates a tag, so only they can publish one.
 
@@ -355,7 +356,7 @@ sequenceDiagram
     Apple-->>Job: Accepted
     Job->>Job: Staple, zip, checksum, verify
     Job->>GitHub: Attest the zip's build provenance
-    Job->>GitHub: make github-release (upload zip and .sha256)
+    Job->>GitHub: make github-release (upload zip, .sha256, and dSYM zip)
 ```
 
 The `release` environment holds these secrets and runs only from `v*` tags:
@@ -388,7 +389,7 @@ matches the `VERSION` file, a Developer ID certificate in a keychain
 `make notary-setup NOTARY_KEY=<.p8> NOTARY_KEY_ID=<id> NOTARY_ISSUER_ID=<uuid>`.
 
 ```
-check-version → clean → release → sign → zip-notary → notarize → staple → zip-release → checksum → check-launch → verify-release
+check-version → clean → release → sign → zip-notary → notarize → staple → zip-release → checksum → zip-dsym → check-launch → verify-release
 ```
 
 Apple's notary service takes a zip, and stapling writes the ticket into the
@@ -396,7 +397,18 @@ app. So the zip that ships is made after stapling, not the one that was
 notarized. The shipped zip leaves out resource forks and extended attributes.
 `ditto` would store them as `._` files, which unzip tools other than Archive
 Utility write into the bundle, and those break its signature. `make
-github-release` uploads the zip and its checksum to the published release.
+github-release` uploads the zip, its checksum, and the dSYM zip to the
+published release.
+
+`build.sh` strips the release executable, so a crash report from a release
+shows addresses where most function names would be. `Hermes-X.Y.Z.dSYM.zip`
+contains that release's symbols. To turn an address into a name, unzip the
+dSYM zip and pass `atos` the executable's load address and the address, both
+from the crash report:
+
+```sh
+atos -o Hermes.dSYM/Contents/Resources/DWARF/Hermes -arch arm64 -l <load address> <address>
+```
 
 ### iCloud and the provisioning profile
 

@@ -53,6 +53,9 @@ DIST_DIR      := dist
 NOTARY_ZIP    := $(DIST_DIR)/$(APP_NAME)-$(VERSION)-notary.zip
 # mise's github backend picks a release asset by the OS and architecture in its name.
 RELEASE_ZIP   := $(DIST_DIR)/$(APP_NAME)-$(VERSION)-macos-arm64.zip
+# The zip of Hermes.dSYM, which contains the symbols that build.sh strips from the release
+# executable. Its name leaves out the OS and architecture, so mise picks the app's zip.
+DSYM_ZIP      := $(DIST_DIR)/$(APP_NAME)-$(VERSION).dSYM.zip
 
 # Dev signing identity (used by ./build.sh). Falls back to ad-hoc ("-") if
 # the named identity is missing — fine for `make run` on your own machine.
@@ -77,7 +80,7 @@ PROVISION_PROFILE ?=
 
 .PHONY: all deps build check ios-check ios ios-project ios-archive testflight test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
-        checksum check-launch verify-release dist github-release print-version relay-check packages
+        checksum zip-dsym check-launch verify-release dist github-release print-version relay-check packages
 
 all: build
 
@@ -105,7 +108,7 @@ help:
 	@echo "Release pipeline (CI runs these when a release is published; see plans/build-system.md):"
 	@echo "  notary-setup      One-time: store the notary API key in keychain profile $(NOTARY_PROFILE)"
 	@echo "  dist              Build → sign → notarize → staple → zip → checksum (needs tag v\$$(VERSION) at HEAD)"
-	@echo "  github-release    Upload \$$(RELEASE_ZIP) + .sha256 to the published v\$$(VERSION) release"
+	@echo "  github-release    Upload \$$(RELEASE_ZIP), its .sha256, and \$$(DSYM_ZIP) to the published v\$$(VERSION) release"
 	@echo "  ios-archive       Build a signed release archive of the iPhone and iPad app"
 	@echo "  testflight        Run ios-archive, then upload the archive to TestFlight"
 	@echo "  print-version     Print resolved release VERSION"
@@ -283,7 +286,7 @@ clean:
 
 # ---------------------------------------------------------------------------
 # Release pipeline: sign → zip-notary → notarize → staple → zip-release →
-# checksum → verify-release. The two-zip dance is on purpose: Apple's notary
+# checksum → zip-dsym → verify-release. The two-zip dance is on purpose: Apple's notary
 # service operates on a zip; stapling writes the ticket back into the .app;
 # the zip we distribute must be a fresh one taken AFTER stapling.
 #
@@ -294,7 +297,7 @@ clean:
 #     PROVISION_PROFILE=<file>
 # ---------------------------------------------------------------------------
 
-dist: check-version clean release sign zip-notary notarize staple zip-release checksum verify-release
+dist: check-version clean release sign zip-notary notarize staple zip-release checksum zip-dsym verify-release
 	@echo "✓ release artifact ready: $(RELEASE_ZIP)"
 	@echo "  next: make github-release"
 
@@ -369,6 +372,14 @@ checksum: zip-release
 	cd "$(DIST_DIR)" && shasum -a 256 "$$(basename $(RELEASE_ZIP))" > "$$(basename $(RELEASE_ZIP)).sha256"
 	@echo "✓ wrote $(RELEASE_ZIP).sha256"
 
+# Zip Hermes.dSYM, which SwiftPM writes beside the release executable. A crash report from the
+# stripped app shows addresses, and atos reads the dSYM to turn them into names.
+zip-dsym: release
+	@mkdir -p "$(DIST_DIR)"
+	rm -f "$(DSYM_ZIP)"
+	ditto -c -k --keepParent "$$(swift build -c release --show-bin-path)/$(APP_NAME).dSYM" "$(DSYM_ZIP)"
+	@echo "✓ wrote $(DSYM_ZIP)"
+
 # Start the app, check that it's still running after five seconds, and stop it. macOS terminates an app
 # at launch if the app's signature doesn't allow its entitlements. `codesign --verify` still passes for
 # such an app.
@@ -386,6 +397,7 @@ github-release:
 	@if [ -z "$(VERSION)" ]; then echo "✗ VERSION required (tag or override)"; exit 1; fi
 	@if [ ! -f "$(RELEASE_ZIP)" ]; then echo "✗ $(RELEASE_ZIP) not found — run make dist first"; exit 1; fi
 	@if [ ! -f "$(RELEASE_ZIP).sha256" ]; then echo "✗ $(RELEASE_ZIP).sha256 not found — run make dist first"; exit 1; fi
+	@if [ ! -f "$(DSYM_ZIP)" ]; then echo "✗ $(DSYM_ZIP) not found — run make dist first"; exit 1; fi
 	@# --clobber lets a re-run of a failed release replace assets an earlier attempt uploaded.
-	gh release upload "v$(VERSION)" "$(RELEASE_ZIP)" "$(RELEASE_ZIP).sha256" --clobber
+	gh release upload "v$(VERSION)" "$(RELEASE_ZIP)" "$(RELEASE_ZIP).sha256" "$(DSYM_ZIP)" --clobber
 	@echo "✓ uploaded to v$(VERSION)"
