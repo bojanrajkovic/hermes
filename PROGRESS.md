@@ -345,7 +345,8 @@ What is built and works, and what is known not to work or is unverified.
   phone, a debug build using `HERMES_TOKEN` wrote to pull requests in the
   playground repository. It marked a file as viewed, added a line comment, a
   range comment, and a reply, submitted two reviews, and merged with two
-  methods. When GitHub refused a merge, the app showed GitHub's reason. Nobody
+  methods. It also posted a comment to a pull request and to an issue from the
+  comment box. When GitHub refused a merge, the app showed GitHub's reason. Nobody
   has:
   - approved or requested changes, because the test pull requests were the
     viewer's own

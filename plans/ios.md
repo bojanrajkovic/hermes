@@ -468,6 +468,17 @@ The iOS lists differ from the Mac's:
   ignore list in its own settings.
 - A stack always shows its pull requests.
 
+The Inbox's All chip can show a smaller number than GitHub's search for the
+owner's open pull requests (`is:pr is:open user:<owner>`). The chip doesn't count:
+
+- a bot's pull request, unless it has a failed check or conflicts. The Bots
+  chip counts all of them.
+- a pull request in an archived repository
+- a pull request in a repository that the user can't push to, unless the pull
+  request involves the user
+
+Drafts count in both numbers.
+
 ### Keeping the lists fresh
 
 The store polls GitHub for the selected owner's lists while the tabs are on
