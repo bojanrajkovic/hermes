@@ -6,10 +6,10 @@ import Testing
 @Suite struct PullRequestStatusTests {
     private func status(
         _ pullRequest: PullRequest, merge state: MergeStateStatus? = .clean, required: [String] = [], checks: [Check] = [],
-        signals: AttentionSignals = AttentionSignals()
+        signals: AttentionSignals = AttentionSignals(), canPush: Bool = true
     ) -> PullRequestStatus {
         let readiness = state.map {
-            MergeReadiness(state: $0, allowedMethods: [.squash], defaultMethod: .squash, viewerCanPush: true, requiredChecks: required)
+            MergeReadiness(state: $0, allowedMethods: [.squash], defaultMethod: .squash, viewerCanPush: canPush, requiredChecks: required)
         }
         return pullRequestStatus(of: pullRequest, viewer: "bojan", signals: signals, readiness: readiness, checks: checks)
     }
@@ -49,6 +49,11 @@ import Testing
 
     @Test func aBlockedMergeWithNoKnownReasonIsNotReady() {
         #expect(status(pullRequest(1, review: .approved), merge: .blocked) == .blocked(.otherRequirement, others: []))
+    }
+
+    @Test func notReadyWhenTheViewerCannotPush() {
+        #expect(status(pullRequest(1, review: .approved), canPush: false) == .blocked(.noPermission, others: []))
+        #expect(status(pullRequest(1, checks: .failed), canPush: false) == .blocked(.checksFailing(count: nil), others: []))
     }
 
     @Test func anUnknownMergeStateIsNotReady() {
