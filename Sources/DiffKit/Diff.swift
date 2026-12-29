@@ -171,6 +171,14 @@ public struct DiffLine: Sendable, Hashable, Identifiable {
         case context(old: Int, new: Int)
         case addition(new: Int)
         case deletion(old: Int)
+
+        /// The 1-based line number in the new file. `nil` for a deletion.
+        public var newNumber: Int? {
+            switch self {
+            case .context(_, let new), .addition(let new): new
+            case .deletion: nil
+            }
+        }
     }
 
     public let numbers: Numbers
@@ -196,12 +204,7 @@ public struct DiffLine: Sendable, Hashable, Identifiable {
     }
 
     /// The 1-based line number in the new file. `nil` for a deletion.
-    public var newNumber: Int? {
-        switch numbers {
-        case .context(_, let new), .addition(let new): new
-        case .deletion: nil
-        }
-    }
+    public var newNumber: Int? { numbers.newNumber }
 
     /// `numbers`. It is unique within a file, including lines revealed by
     /// context expansion.

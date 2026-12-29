@@ -1,4 +1,3 @@
-import DiffKit
 import SwiftUI
 import SyntaxKit
 
@@ -66,11 +65,27 @@ struct CodeLayout {
         return rects
     }
 
-    /// Finds the identifier of `line` that is drawn at `point`. Returns nil when the point isn't on an identifier.
+    /// Finds the identifier that is drawn at `point`. Returns nil when the point isn't on an identifier.
     ///
-    /// - Parameter identifiers: The line's identifiers, with ranges in the line's own text.
-    func identifier(at point: CGPoint, of line: DiffLine, among identifiers: [Identifier]) -> Identifier? {
+    /// - Parameters:
+    ///   - source: The line's own text.
+    ///   - identifiers: The line's identifiers, with ranges in `source`.
+    func identifier(at point: CGPoint, in source: String, among identifiers: [Identifier]) -> Identifier? {
         guard let offset = offset(at: point) else { return nil }
-        return identifiers.first { displayRange(of: $0.range, in: line.text).contains(offset) }
+        return identifiers.first { displayRange(of: $0.range, in: source).contains(offset) }
     }
+
+    #if os(iOS)
+    /// How far to the side of an identifier a tap still counts as a tap on it. A character of
+    /// the code font is narrower than a fingertip.
+    private static let tapSlop: CGFloat = 5
+
+    /// Finds the identifier at `point`, where the user tapped, or within `tapSlop` points to the left or
+    /// right of `point`.
+    func tappedIdentifier(at point: CGPoint, in source: String, among identifiers: [Identifier]) -> Identifier? {
+        [0, -Self.tapSlop, Self.tapSlop].lazy
+            .compactMap { identifier(at: CGPoint(x: point.x + $0, y: point.y), in: source, among: identifiers) }
+            .first
+    }
+    #endif
 }

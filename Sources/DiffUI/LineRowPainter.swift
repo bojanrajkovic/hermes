@@ -118,9 +118,14 @@ enum LineRowPainter {
 
     /// The capsule a line's comment badge is drawn in: the trailing end of its side.
     static func badgeRect(of badge: LineBadge, side: LineSide, metrics: DiffMetrics) -> CGRect {
+        badgeRect(of: badge, rowWidth: side.x + side.width, metrics: metrics)
+    }
+
+    /// Returns the frame of a line's comment badge, at the trailing end of a row that is `rowWidth` points wide.
+    static func badgeRect(of badge: LineBadge, rowWidth: CGFloat, metrics: DiffMetrics) -> CGRect {
         let width = badgeWidth(badge, metrics: metrics)
         return CGRect(
-            x: side.x + side.width - width - badgeInset, y: DiffMetrics.rowPadding, width: width, height: metrics.lineHeight
+            x: rowWidth - width - badgeInset, y: DiffMetrics.rowPadding, width: width, height: metrics.lineHeight
         ).integral
     }
 
@@ -171,6 +176,36 @@ enum LineRowPainter {
             count.draw(at: CGPoint(x: rect.minX + badgePadding + badgeIconWidth + badgeGap, y: rect.midY - size.height / 2))
         }
     }
+
+    #if os(iOS)
+    /// Draws a tinted box behind a marked identifier, on each line that it wraps onto.
+    ///
+    /// - Parameters:
+    ///   - range: The identifier's UTF-16 offsets in `source`.
+    ///   - source: The line's own text.
+    ///   - origin: Where the row draws the code.
+    static func drawMark(of range: Range<Int>, in source: String, layout: CodeLayout, at origin: CGPoint) {
+        for rect in layout.rects(of: NSRange(displayRange(of: range, in: source))) {
+            let box = UIBezierPath(roundedRect: rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -2, dy: 0), cornerRadius: 3)
+            UIColor.tintColor.withAlphaComponent(0.22).setFill()
+            box.fill()
+            UIColor.tintColor.setStroke()
+            box.stroke()
+        }
+    }
+
+    /// The diameter of the dot on the badge of a line that has new comments.
+    private static let newDotSize: CGFloat = 6
+
+    /// Draws a red dot, with a ring in the row's color, on the top trailing corner of a badge.
+    static func drawNewDot(onBadgeIn rect: CGRect) {
+        let dot = CGRect(x: rect.maxX - newDotSize / 2 - 1, y: rect.minY, width: newDotSize, height: newDotSize)
+        UIColor.systemBackground.setFill()
+        UIBezierPath(ovalIn: dot.insetBy(dx: -1, dy: -1)).fill()
+        UIColor.systemRed.setFill()
+        UIBezierPath(ovalIn: dot).fill()
+    }
+    #endif
 
     /// A white, semibold SF Symbol.
     private static func symbol(_ name: String, pointSize: CGFloat) -> PlatformImage? {
