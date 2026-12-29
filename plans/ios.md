@@ -436,8 +436,9 @@ first screen.
 current user changes. A `UserModel` owns that user's `GitHubStore`, and every
 list reads its rows from the store, as on the Mac. The store reloads its
 `watched` pull requests by ID on each refresh. On iOS, these are the pull
-request that each tab has open and the selected owner's attention list. The
-store reloads an open issue when it reloads the issue list of the issue's
+request that each tab has open and every pull request in the selected owner's
+attention list, including the stack members that don't need the user's
+attention. The store reloads an open issue when it reloads the issue list of the issue's
 repository.
 
 The store's cache works as [store.md](store.md#cache-between-launches)

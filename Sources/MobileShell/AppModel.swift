@@ -262,16 +262,14 @@ final class UserModel {
     }
 
     /// Returns the pull requests that the store reloads by ID on each refresh of `owner`, most
-    /// important first: the pull requests that the tabs have open, then the attention list.
+    /// important first: the pull requests that the tabs have open, then every row of the attention
+    /// list. The rows include the stack members that don't need the user's attention.
     private func watched(in owner: String) -> [ItemKey] {
         guard owner == self.owner else { return [] }
-        let attention = github.attention(of: owner)
-        let now = Date.now
-        let needingViewer = github.openPullRequests(of: owner).filter {
-            InboxFilter.needsAttention.matches($0, viewer: login, attention: attention, now: now, showingAllBots: false)
-        }
-        return Array(open.values)
-            + attentionList(needingViewer, viewer: login, signals: attention, now: now).map(\.pullRequest.key)
+        let rows = InboxFilter.needsAttention.list(
+            github.openPullRequests(of: owner), viewer: login, attention: github.attention(of: owner), now: .now, showingAllBots: false
+        )
+        return Array(open.values) + rows.pullRequests.map(\.key)
     }
 }
 #endif
