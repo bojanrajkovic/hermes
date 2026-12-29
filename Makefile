@@ -31,7 +31,9 @@ export DEVELOPER_DIR := $(XCODE_APP)/Contents/Developer
 endif
 
 APP_NAME      := Hermes
-ENTITLEMENTS  := Hermes/Hermes.entitlements
+# The entitlements for a release build. `make sign` replaces __TEAM_ID__ with the team ID from the
+# provisioning profile.
+RELEASE_ENTITLEMENTS := Hermes/Release.entitlements
 IOS_PROJECT   := Mobile/HermesMobile.xcodeproj
 IOS_APP       := build/ios/Build/Products/Debug-iphonesimulator/Hermes.app
 IOS_ARCHIVE   := build/Hermes.xcarchive
@@ -68,11 +70,14 @@ NOTARY_PROFILE  ?= hermes-notary
 NOTARY_KEYCHAIN ?=
 NOTARY_KEYCHAIN_ARG := $(if $(NOTARY_KEYCHAIN),--keychain "$(NOTARY_KEYCHAIN)",)
 
+# The path of the Developer ID provisioning profile to embed in a release build. Only `make sign`
+# requires it. At launch, macOS terminates an app that has the iCloud entitlement but no profile that
+# allows the entitlement.
 PROVISION_PROFILE ?=
 
 .PHONY: all deps build check ios-check ios ios-project ios-archive testflight test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
-        checksum verify-release dist github-release print-version relay-check packages
+        checksum check-launch verify-release dist github-release print-version relay-check packages
 
 all: build
 
@@ -285,7 +290,8 @@ clean:
 # The release workflow runs it when a release is published. To run it locally, from the
 # release's tag:
 #
-#   git fetch --tags && git checkout v0.6.0 && make dist github-release TEAM_ID=XXXXXXXXXX
+#   git fetch --tags && git checkout v0.6.0 && make dist github-release TEAM_ID=XXXXXXXXXX \
+#     PROVISION_PROFILE=<file>
 # ---------------------------------------------------------------------------
 
 dist: check-version clean release sign zip-notary notarize staple zip-release checksum verify-release
@@ -321,9 +327,14 @@ notary-setup:
 
 sign: release
 	@if [ -z "$(CERT_NAME)" ]; then echo "✗ CERT_NAME required (set TEAM_ID, or pass CERT_NAME=...)"; exit 1; fi
+	@if [ -z "$(PROVISION_PROFILE)" ]; then echo "✗ PROVISION_PROFILE required (the path of the Developer ID provisioning profile)"; exit 1; fi
+	@if [ ! -s "$(PROVISION_PROFILE)" ]; then echo "✗ PROVISION_PROFILE is missing or empty: $(PROVISION_PROFILE)"; exit 1; fi
 	@echo "→ signing $(APP) as $(CERT_NAME)"
+	@team=$$(security cms -D -i "$(PROVISION_PROFILE)" | plutil -extract TeamIdentifier.0 raw -) \
+	  || { echo "✗ no team ID in $(PROVISION_PROFILE)"; exit 1; }; \
+	sed "s/__TEAM_ID__/$$team/" "$(RELEASE_ENTITLEMENTS)" > build/Release.entitlements
 	codesign --force --options runtime --timestamp \
-	  --entitlements "$(ENTITLEMENTS)" \
+	  --entitlements build/Release.entitlements \
 	  --sign "$(CERT_NAME)" "$(APP)"
 	codesign --verify --strict --verbose=2 "$(APP)"
 
@@ -358,7 +369,15 @@ checksum: zip-release
 	cd "$(DIST_DIR)" && shasum -a 256 "$$(basename $(RELEASE_ZIP))" > "$$(basename $(RELEASE_ZIP)).sha256"
 	@echo "✓ wrote $(RELEASE_ZIP).sha256"
 
-verify-release: zip-release
+# Start the app, check that it's still running after five seconds, and stop it. macOS terminates an app
+# at launch if the app's signature doesn't allow its entitlements. `codesign --verify` still passes for
+# such an app.
+check-launch:
+	@"$(APP)/Contents/MacOS/$(APP_NAME)" & pid=$$!; sleep 5; \
+	if kill $$pid 2>/dev/null; then echo "✓ $(APP) launches"; \
+	else wait $$pid; echo "✗ $(APP) exited with status $$? within five seconds of launch"; exit 1; fi
+
+verify-release: zip-release check-launch
 	spctl --assess --type execute --verbose "$(APP)"
 	codesign --verify --deep --strict --verbose=2 "$(APP)"
 
