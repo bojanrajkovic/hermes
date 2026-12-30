@@ -83,6 +83,7 @@ const registration = {
   token: "ab12",
   environment: "production",
   teams: ["c".repeat(64)],
+  ignored: ["d".repeat(64)],
   reasons: ["review", "conflicts"],
 };
 
@@ -132,14 +133,14 @@ async function rows(tenant: string): Promise<Record<string, SqlStorageValue>[]> 
 
 const review = {
   action: "submitted",
-  repository: { id: 7 },
+  repository: { id: 7, full_name: "acme/site" },
   pull_request: { number: 5, user: { id: 1 } },
   review: { id: 91, body: null },
   sender: { id: 2 },
 };
 const synchronize = {
   action: "synchronize",
-  repository: { id: 7 },
+  repository: { id: 7, full_name: "acme/site" },
   pull_request: { number: 5, user: { id: 1 } },
   sender: { id: 1 },
 };
@@ -172,6 +173,7 @@ describe("a phone that asks for notifications", () => {
         user: await nameHash("user", "1"),
         login: await nameHash("login", "ann"),
         teams: JSON.stringify(registration.teams),
+        ignored: JSON.stringify(registration.ignored),
         reasons: '["review","conflicts"]',
         expires_on: Math.floor(Date.now() / 1000 / day) + 30,
         silent_push_at: 0,
@@ -238,6 +240,17 @@ describe("a stored phone", () => {
       { token: "ab12", reason: "review" },
     ]);
     expect(sent[0]?.authorization).toBe(sent[1]?.authorization);
+  });
+
+  it("is skipped when a delivery comes from a repository that its user ignores", async () => {
+    const tenant = await registeredTenant();
+    const sent = gitHubAndApple();
+    const ignored = [await nameHash("repository", "acme/site")];
+    await hello(tenant, { ...registration, ignored, reasons: ["review"] });
+
+    await deliver(tenant, "pull_request_review", review);
+
+    expect(sent).toEqual([]);
   });
 
   it("is deleted when its user is removed, and other users' phones stay", async () => {
@@ -324,7 +337,7 @@ describe("silent pushes", () => {
     await deliver(tenant, "pull_request", synchronize);
     const first = Date.now();
     await deliver(tenant, "pull_request", synchronize);
-    await deliver(tenant, "status", { repository: { id: 7 } });
+    await deliver(tenant, "status", { repository: { id: 7, full_name: "acme/site" } });
     expect(sent.map(({ reason }) => reason)).toEqual(["silent"]);
     expect(await alarm(tenant)).toBe((Math.floor(first / 1000) + 20 * 60) * 1000);
 

@@ -22,6 +22,7 @@ async function phoneOf({ id, login }: User, changes: Partial<Phone> = {}): Promi
     user: await nameHash("user", String(id)),
     login: await nameHash("login", login),
     teams: [await nameHash("team", "acme/reviewers")],
+    ignored: [],
     reasons: [...PushReason.options],
     expiresOn: 30,
     silentPushAt: 0,
@@ -34,7 +35,7 @@ async function phoneOf({ id, login }: User, changes: Partial<Phone> = {}): Promi
 async function alerts(event: string, payload: object, phones?: Phone[]): Promise<string[]> {
   const plan = await pushPlan(
     event,
-    { repository: { id: 7 }, organization: { login: "Acme" }, ...payload },
+    { repository: { id: 7, full_name: "Acme/Site" }, organization: { login: "Acme" }, ...payload },
     phones ?? [await phoneOf(ann), await phoneOf(bob)],
   );
   assert(plan.action === "send", "the delivery sends nothing");
@@ -91,6 +92,19 @@ describe("a review request", () => {
     expect(await alerts("pull_request", payload, [eve])).toEqual([]);
   });
 
+  it("skips a phone whose user ignores the repository, even when the name differs in case", async () => {
+    const payload = {
+      action: "review_requested",
+      pull_request: { number: 5 },
+      requested_reviewer: bob,
+    };
+    const ignoring = await phoneOf(bob, { ignored: [await nameHash("repository", "acme/site")] });
+    const other = await phoneOf(bob, { ignored: [await nameHash("repository", "acme/docs")] });
+
+    expect(await alerts("pull_request", payload, [ignoring])).toEqual([]);
+    expect(await alerts("pull_request", payload, [other])).toEqual(["token-bob review_requested"]);
+  });
+
   it("skips a phone that has the reason turned off", async () => {
     const payload = {
       action: "review_requested",
@@ -110,7 +124,7 @@ describe("a submitted review", () => {
     const phone = await phoneOf(ann);
     const payload = {
       action: "submitted",
-      repository: { id: 7 },
+      repository: { id: 7, full_name: "Acme/Site" },
       pull_request: pull,
       review,
       sender: bob,
@@ -141,7 +155,7 @@ describe("a new comment", () => {
     const phone = await phoneOf(ann);
     const payload = {
       action: "created",
-      repository: { id: 7 },
+      repository: { id: 7, full_name: "Acme/Site" },
       issue: onPullRequest,
       comment,
       sender: bob,
@@ -157,7 +171,7 @@ describe("a new comment", () => {
     const phone = await phoneOf(ann);
     const payload = {
       action: "created",
-      repository: { id: 7 },
+      repository: { id: 7, full_name: "Acme/Site" },
       pull_request: pull,
       comment,
       sender: bob,

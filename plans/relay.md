@@ -353,6 +353,7 @@ The `push` part of a hello:
   "token": "<Apple's device token, in hex>",
   "environment": "production",
   "teams": ["<SHA-256 of team:acme/reviewers, in hex>"],
+  "ignored": ["<SHA-256 of repository:acme/site, in hex>"],
   "reasons": ["review_requested", "mention", "ready_to_merge"]
 }
 ```
@@ -362,6 +363,10 @@ The `push` part of a hello:
 - `teams` contains a hash for each of the user's teams. The phone computes each
   hash from `team:<organization>/<slug>`, lowercased. The relay can't check that
   the user is in those teams.
+- `ignored` contains a hash for each repository on the user's ignore list. The
+  phone computes each hash from `repository:<owner>/<name>`, lowercased. The
+  relay skips the phone when a delivery comes from one of those repositories,
+  because a phone can't discard a notification that Apple delivers.
 - `reasons` lists what to notify about. The relay ignores reasons that it
   doesn't recognize. An empty list deletes the phone's row.
 
@@ -383,7 +388,8 @@ Each phone has one row, keyed by its device token. A new hello replaces it.
 | Environment | `production` or `sandbox`. |
 | User | SHA-256 of `user:<GitHub user ID>`. |
 | Login | SHA-256 of `login:<GitHub login>`, lowercased. |
-| Teams | The team hashes the phone sent. |
+| Teams | The team hashes that the phone sent. |
+| Ignored repositories | The repository hashes that the phone sent. |
 | Reasons | The reasons from the phone's last hello. |
 | Expiry day | 30 days after the phone's last hello. |
 | Last silent push | When the relay last sent this phone a silent push. It waits 20 minutes before it sends another. |
@@ -416,8 +422,9 @@ pick the phones to notify:
 | `check_suite`, `completed`, with conclusion `failure`, `timed_out`, or `startup_failure` | `checks_failed` | The delivery's sender, who pushed the commit. For a fork's commit, GitHub sends a check suite with an empty pull request list, so the relay skips that delivery. |
 
 The relay doesn't notify people about their own actions, except for failed
-checks. A phone gets at most one notification per delivery. When a comment or a
-review also mentions the user, the reason is `mention`.
+checks. It also skips a phone whose `ignored` list contains the hash of the
+delivery's repository. A phone gets at most one notification per delivery. When
+a comment or a review also mentions the user, the reason is `mention`.
 
 The relay finds mentions by parsing the text as Markdown with
 [`mdast-util-from-markdown`](https://github.com/syntax-tree/mdast-util-from-markdown).

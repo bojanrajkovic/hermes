@@ -37,6 +37,11 @@ export type Phone = {
   login: string;
   /** `nameHash("team", <organization>/<team slug>)` for each team. The phone computes these. */
   teams: string[];
+  /**
+   * `nameHash("repository", <owner>/<name>)` for each repository that the user ignores. The phone
+   * computes these.
+   */
+  ignored: string[];
   reasons: PushReason[];
   /** The last day the relay keeps this phone, in days since 1970. */
   expiresOn: number;
@@ -79,7 +84,7 @@ const Text = z.object({ id: z.number(), body: z.string().nullish() }).nullish();
 // The fields of a GitHub payload that decide who gets a notification.
 const Payload = z.object({
   action: z.string().nullish(),
-  repository: z.object({ id: z.number() }).nullish(),
+  repository: z.object({ id: z.number(), full_name: z.string() }).nullish(),
   organization: z.object({ login: z.string() }).nullish(),
   sender: Person,
   member: Person,
@@ -110,10 +115,10 @@ type NameKind = "user" | "login" | "team";
 type Audience = { reason: AlertReason; kind: NameKind; names: string[] };
 
 /**
- * The SHA-256, in hex, of a user ID, a login, or a team. The hashed text starts with the kind,
- * as in `team:acme/reviewers`.
+ * Returns the SHA-256, in hex, of a user ID, a login, a team, or a repository. The hashed text
+ * starts with the kind, as in `team:acme/reviewers`.
  */
-export async function nameHash(kind: NameKind, name: string): Promise<string> {
+export async function nameHash(kind: NameKind | "repository", name: string): Promise<string> {
   const text = new TextEncoder().encode(`${kind}:${name.toLowerCase()}`);
 
   return new Uint8Array(await crypto.subtle.digest("SHA-256", text)).toHex();
@@ -165,12 +170,14 @@ function changesState(event: string, payload: Payload): boolean {
 async function alertsFor(event: string, payload: Payload, phones: Phone[]): Promise<Alert[]> {
   const { pull_request: pull, issue, check_suite: suite, sender } = payload;
   const repository = payload.repository?.id;
+  const name = payload.repository?.full_name;
   // For a fork's commit, GitHub sends a check suite with an empty `pull_requests` list.
   const number = pull?.number ?? issue?.number ?? suite?.pull_requests?.[0]?.number;
-  if (repository === undefined || number === undefined) {
+  if (repository === undefined || name === undefined || number === undefined) {
     return [];
   }
 
+  const ignored = await nameHash("repository", name);
   const detail = detailOf(event, payload);
   // Skips the phones of the person who caused the delivery. Check suites are the exception,
   // because the sender pushed the commit and needs to know that its checks failed.
@@ -187,7 +194,7 @@ async function alertsFor(event: string, payload: Payload, phones: Phone[]): Prom
   );
 
   return phones
-    .filter((phone) => phone.user !== actor)
+    .filter((phone) => phone.user !== actor && !phone.ignored.includes(ignored))
     .flatMap((phone) => {
       const audience = audiences.find(
         ({ reason, kind, hashes }) =>

@@ -11,6 +11,7 @@ const phone: Phone = {
   user: "user-hash",
   login: "login-hash",
   teams: [],
+  ignored: [],
   reasons: [],
   expiresOn: 0,
   silentPushAt: 0,
