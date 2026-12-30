@@ -112,6 +112,7 @@ describe("sendPush", () => {
     expect(sent[0]?.body).toEqual({
       aps: {
         alert: { title: "New comment", body: "Open Hermes to see it." },
+        sound: "default",
         "mutable-content": 1,
         "thread-id": "7/5",
       },

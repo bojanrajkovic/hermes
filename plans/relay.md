@@ -440,6 +440,7 @@ this:
 {
   "aps": {
     "alert": { "title": "New comment", "body": "Open Hermes to see it." },
+    "sound": "default",
     "mutable-content": 1,
     "thread-id": "1234/56"
   },
@@ -455,6 +456,7 @@ this:
 
 The other parts of a push:
 
+- `sound` tells the phone to play its default notification sound.
 - `mutable-content` lets the phone replace the text before it shows the
   notification. If the phone can't load the pull request, it shows the title and
   body from the push.

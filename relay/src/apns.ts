@@ -107,6 +107,7 @@ function messageFor(push: Push, now: number): Message {
     body: {
       aps: {
         alert: { title: titles[reason], body: "Open Hermes to see it." },
+        sound: "default",
         "mutable-content": 1,
         "thread-id": thread,
       },
