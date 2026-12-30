@@ -66,7 +66,7 @@ public final class PushModel {
 
     /// Whether the app asks if the user wants notifications. It asks once per device, after the first connection to
     /// a relay that sends them.
-    var isAsking: Bool { isOn == nil && !relays.sendsNotifications.isEmpty }
+    var isAsking: Bool { isOn == nil && isAvailable }
 
     /// Whether any relay on this device sends notifications.
     var isAvailable: Bool { !relays.sendsNotifications.isEmpty }
