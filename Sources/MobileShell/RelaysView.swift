@@ -106,19 +106,29 @@ struct RelayOfferAlert: ViewModifier {
             } message: { offer in
                 Text("The relay at \(offer.tenant.host) tells Hermes about changes on GitHub within seconds. You'll sign in with GitHub to join it.")
             }
-            // SwiftUI shows a second alert only after it draws the view with `isShown` set to false. The task delays the next question until then.
-            .onChange(of: next, initial: true) { Task { showNext() } }
-            .onChange(of: isShown) { Task { showNext() } }
+            .task(id: next) { await showNext() }
     }
 
-    private var next: RelayOffer? { isCovered ? nil : model.offer }
+    /// The question to show next. It's nil while a sheet or another question is on screen. A join link can arrive while
+    /// the user reads a question, and if the new question replaced the old one, the user could join the wrong tenant.
+    private var next: RelayOffer? { isCovered || isShown ? nil : model.offer }
 
-    /// Shows the next question, unless one is on screen. A join link can arrive while the user reads a question. If the
-    /// question changed then, the user could join the wrong tenant.
-    private func showNext() {
-        guard !isShown, let next else { return }
+    /// Waits for the previous alert or sheet to close, and then shows the next question. If `isShown` becomes true while
+    /// an alert or sheet is closing, iOS doesn't show the new alert, and `isShown` stays true.
+    private func showNext() async {
+        guard let next else { return }
+        repeat {
+            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+        } while isPresenting
         shown = next
         isShown = true
+    }
+
+    /// Whether an alert or a sheet is on screen, including one that is closing.
+    private var isPresenting: Bool {
+        UIApplication.shared.connectedScenes.contains {
+            ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil
+        }
     }
 }
 #endif
