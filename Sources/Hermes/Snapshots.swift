@@ -81,7 +81,15 @@ enum Snapshots {
         try await scene("setup-account", size: setupSize, SetupSheet(viewer: viewer, finish: {}), model: model)
         try await scene("setup-checkouts", size: setupSize, SetupSheet(viewer: viewer, finish: {}, page: .checkouts), model: model)
         try await scene("setup-updates", size: setupSize, SetupSheet(viewer: viewer, finish: {}, page: .updates), model: model)
+        try await scene("setup-notifications", size: setupSize, SetupSheet(viewer: viewer, finish: {}, page: .notifications), model: model)
         try await scene("relay-setup", size: setupSize, RelaySetupSheet(), model: model)
+        // The Notifications pane before any relay names reasons, and with notifications on.
+        let paneSize = NSSize(width: Theme.settingsMinWidth, height: Theme.settingsDefaultHeight)
+        try await scene("settings-notifications-none", size: paneSize, NotificationSettingsView(), model: model)
+        defaults.set([tenants[0].id], forKey: Relays.namesReasonsKey)
+        let notified = WindowModel(defaults: defaults)
+        notified.store.notifier.turn(on: true)
+        try await scene("settings-notifications-on", size: paneSize, NotificationSettingsView(), model: notified)
         model.store.hasFinishedSetup = true
 
         // The personal account.

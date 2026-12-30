@@ -4,14 +4,16 @@ import SessionsUI
 import SwiftUI
 
 /// First-run setup, shown once over the first window after sign-in: who
-/// Hermes signed in as, where the user's checkouts live, and whether to get
-/// changes through webhooks or a relay. The last two stay editable in Settings.
+/// Hermes signed in as, where the user's checkouts live, whether to get
+/// changes through webhooks or a relay, and whether to show notifications.
+/// All but the first stay editable in Settings.
 struct SetupSheet: View {
-    enum Page: Int, CaseIterable { case account, checkouts, updates }
+    enum Page: Int, CaseIterable { case account, checkouts, updates, notifications }
 
     let viewer: ViewerProfile
     let finish: () -> Void
     @State var page = Page.account
+    @Environment(AppStore.self) private var store
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,6 +21,7 @@ struct SetupSheet: View {
             case .account: account
             case .checkouts: checkouts
             case .updates: updates
+            case .notifications: notifications
             }
             Divider()
             HStack {
@@ -86,6 +89,22 @@ struct SetupSheet: View {
             }
             WebhooksSection()
             RelaySection()
+        }
+        .formStyle(.grouped)
+    }
+
+    private var notifications: some View {
+        Form {
+            Section {
+                Text("Hermes can notify you about review requests, comments, failed checks, and more. To choose which ones, open Notifications in Settings.")
+                    .fixedSize(horizontal: false, vertical: true)
+                if !store.notifier.isAvailable {
+                    Text("Notifications come from a relay, and none of your relays sends them. They arrive once you connect to one that does.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            AllowNotificationsSection()
         }
         .formStyle(.grouped)
     }
