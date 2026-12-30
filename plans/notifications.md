@@ -229,14 +229,14 @@ The Notifications pane in Settings has Allow Notifications and the same switches
 as the iOS sheet. Each Mac saves its own choices, which apply to every relay.
 First-run setup has a page with Allow Notifications too.
 
-Hermes asks "Get notifications through this relay?" after it first connects to a
-relay that can send reasons and the user has finished first-run setup. It asks
-once per Mac. macOS asks for permission only after the user picks Get
+After the user finishes first-run setup and Hermes connects to a relay that can
+send reasons, Hermes asks "Get notifications through this relay?" It asks once
+per Mac. macOS asks for permission only after the user picks Get
 Notifications or turns on Allow Notifications. If the user turns notifications
 off in System Settings, the pane has a button that opens System Settings.
 
-If none of the user's relays can send reasons, the pane has no switches, and says
-that none of them sends notifications.
+If none of the user's relays can send reasons, the pane shows a message
+instead of the switches.
 
 ### Asking a relay for reasons
 

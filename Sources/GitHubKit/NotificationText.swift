@@ -104,7 +104,7 @@ extension NotificationText {
 
     /// Loads the alert's pull request or issue from GitHub, and writes the notification.
     ///
-    /// - Throws: The errors of `GitHubClient.get(_:as:)`, and `GitHubError.decoding` when the answer isn't about a
+    /// - Throws: The errors of `GitHubClient.get(_:as:)`, and `GitHubError.decoding` when the response isn't a
     ///   pull request or an issue.
     public static func load(for alert: PushAlert, client: GitHubClient) async throws -> NotificationText {
         async let item = client.get("/repositories/\(alert.repository)/issues/\(alert.number)", as: RESTItem.self)

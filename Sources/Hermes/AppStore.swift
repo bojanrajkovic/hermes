@@ -302,8 +302,8 @@ final class AppStore {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    /// Asks whether the user wants notifications, once a relay can send reasons and the user has finished first-run
-    /// setup. It waits for setup because the wizard has the same switch. Returns after the user answers.
+    /// Waits until a relay can send reasons and the user has finished first-run setup, and then asks whether the user
+    /// wants notifications. It waits for setup because the wizard has the same switch. Returns after the user answers.
     func askAboutNotifications() async {
         let isReady = Observations { self.notifier.isAsking && self.hasFinishedSetup && self.viewer != nil }
         for await isReady in isReady where isReady {

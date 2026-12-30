@@ -25,7 +25,7 @@ public struct RelayEvent: Sendable, Equatable {
     public let delivery: String
     /// The delivery's JSON body.
     public let payload: Data
-    /// Why the event should notify the user. Nil for every other event.
+    /// Why the event should notify the user. Nil when the event has no valid `notify` object.
     public let notification: RelayNotification?
 }
 
@@ -136,7 +136,8 @@ public final class RelayConnection: Sendable {
     /// what the device last asked for.
     ///
     /// `reasons` becomes the hello's `notify` part, such as `"notify":{"reasons":["comment","review"]}`. The relay
-    /// then adds a `notify` object to each event that matches one of the reasons. An empty set leaves the part out.
+    /// then adds a `notify` object to each event that matches one of the reasons. When the set is
+    /// empty, the hello has no `notify` part.
     static func hello(refreshToken: String, organization: String?, push: RelayPush? = nil, reasons: Set<AlertReason> = []) -> String {
         struct Notify: Encodable { let reasons: [String] }
         struct Hello: Encodable {
