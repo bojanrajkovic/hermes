@@ -1,8 +1,8 @@
 import Foundation
 import GitHubKit
 
-/// What the user wants to be notified about on this device, and the pull request states that the app compares
-/// with after each refresh. Both apps use it.
+/// The user's notification switches on this device, and the pull request states from the last refresh. After each
+/// refresh, the app compares the new states with the saved ones. Both apps use this class.
 @Observable @MainActor
 public final class NotificationChoices {
     /// Whether the user wants notifications. Nil until they answer the app's question or use the switch.
@@ -30,7 +30,7 @@ public final class NotificationChoices {
             ?? all.subtracting([.alert(.teamReviewRequested)])
     }
 
-    /// Compares the states of an owner's pull requests with the saved ones, and saves them.
+    /// Compares the current states of an owner's pull requests with the saved ones, and then saves the current ones.
     ///
     /// - Parameters:
     ///   - store: The store that has the owner's lists.

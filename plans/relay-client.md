@@ -404,9 +404,9 @@ closed with `4003`. [relay.md](relay.md) has the relay's side.
 
 On iPhone and iPad, the hello can also have a `push` part, which asks the relay
 for notifications. See
-[notifications.md](notifications.md#registering-with-a-relay). On the Mac, it can
-have a `notify` part, which asks the relay to say which events should notify the
-user. See [notifications.md](notifications.md#asking-a-relay-for-reasons).
+[notifications.md](notifications.md#registering-with-a-relay). On the Mac, the
+hello can have a `notify` part, which asks the relay to send a reason with each
+event that should notify the user. See [notifications.md](notifications.md#asking-a-relay-for-reasons).
 
 ```mermaid
 sequenceDiagram
@@ -426,7 +426,7 @@ The relay answers the hello with a `RelaySession`. Its refresh token replaces
 the one in the hello, which no longer works. Its repositories are the ones
 the member can see through the tenant's App. Its `push` flag says whether the
 relay can send notifications, and its `notify` flag says whether the relay can
-name the reasons for its events. Each later message is a
+send reasons with its events. Each later message is a
 `RelayEvent`: GitHub's name for the event, the delivery's ID, the payload
 as GitHub sent it, and the reason to notify the user, if there is one. A frame of any other shape is skipped.
 

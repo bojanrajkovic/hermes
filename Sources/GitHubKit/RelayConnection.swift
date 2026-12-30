@@ -12,8 +12,8 @@ public struct RelaySession: Sendable, Equatable {
     /// Whether the relay sends notifications to iPhones and iPads. False when the relay's operator hasn't set
     /// up notifications.
     public let sendsNotifications: Bool
-    /// Whether the relay can say which events should notify the user of a Mac. False for a relay that doesn't
-    /// know the field.
+    /// Whether the relay can send a reason with each event that should notify the user of a Mac. False when the
+    /// session message has no `notify` field.
     public let namesReasons: Bool
 }
 
@@ -25,7 +25,7 @@ public struct RelayEvent: Sendable, Equatable {
     public let delivery: String
     /// The delivery's JSON body.
     public let payload: Data
-    /// Why the event should notify the user. Nil for an event that shouldn't.
+    /// Why the event should notify the user. Nil for every other event.
     public let notification: RelayNotification?
 }
 
@@ -135,8 +135,8 @@ public final class RelayConnection: Sendable {
     /// `push` says which notifications the relay sends to this device. Without it, the relay keeps
     /// what the device last asked for.
     ///
-    /// `reasons` is sent as `"notify":{"reasons":["comment","review"]}`. The relay then says which events on this
-    /// connection happened for one of those reasons. The field is left out when the set is empty.
+    /// `reasons` becomes the hello's `notify` part, such as `"notify":{"reasons":["comment","review"]}`. The relay
+    /// then adds a `notify` object to each event that matches one of the reasons. An empty set leaves the part out.
     static func hello(refreshToken: String, organization: String?, push: RelayPush? = nil, reasons: Set<AlertReason> = []) -> String {
         struct Notify: Encodable { let reasons: [String] }
         struct Hello: Encodable {
@@ -160,7 +160,7 @@ public final class RelayConnection: Sendable {
     ///   - organization: The login of the organization the tenant belongs to, when known.
     ///   - push: The notifications this device asks for. Nil on a Mac, and on an iPhone or iPad that never asked
     ///     for any.
-    ///   - reasons: The reasons that this Mac asks the relay to name. Empty on an iPhone or iPad.
+    ///   - reasons: The reasons that this Mac asks the relay to send with events. Empty on an iPhone or iPad.
     public init(
         tenant: RelayTenant, refreshToken: String, organization: String? = nil, push: RelayPush? = nil,
         reasons: Set<AlertReason> = [], session: URLSession = .shared

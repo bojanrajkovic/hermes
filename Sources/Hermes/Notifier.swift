@@ -4,8 +4,8 @@ import os
 import StateKit
 import UserNotifications
 
-/// Posts the Mac's notifications while Hermes runs: one for each event that a relay gives a reason for, and one
-/// for each pull request state that became true. `plans/notifications.md` describes both.
+/// Posts the Mac's notifications while Hermes runs: one for each event that a relay sends with a reason, and
+/// one for each pull request state that became true. `plans/notifications.md` describes both.
 @Observable @MainActor
 final class Notifier {
     let choices: NotificationChoices
@@ -18,7 +18,7 @@ final class Notifier {
     @ObservationIgnored private let canPost: Bool
     private static let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "notifications")
 
-    /// - Parameter canPost: False posts nothing and never asks for permission. Tests and snapshots pass false,
+    /// - Parameter canPost: Whether to post notifications and ask for permission. Tests and snapshots pass false,
     ///   because `UNUserNotificationCenter.current()` crashes outside an app bundle.
     init(relays: Relays, github: GitHubStore, ignoreList: IgnoreList, defaults: UserDefaults, canPost: Bool) {
         choices = NotificationChoices(defaults: defaults)
@@ -31,14 +31,14 @@ final class Notifier {
 
     // MARK: The user's choice
 
-    /// Whether any relay that this Mac uses names the reasons for its events.
+    /// Whether any relay that this Mac uses can send reasons.
     var isAvailable: Bool { !relays.namesReasons.isEmpty }
 
     /// Whether Hermes should ask the user about notifications. It asks once, after the first connection to a relay
-    /// that names reasons.
+    /// that can send reasons.
     var isAsking: Bool { choices.isOn == nil && isAvailable }
 
-    /// The reasons that Hermes asks each relay to name. Empty while notifications are off.
+    /// The reasons that Hermes asks each relay to send with events. Empty while notifications are off.
     var wantedReasons: Set<AlertReason> { choices.isOn == true && !isDenied ? choices.alertReasons : [] }
 
     /// Turns notifications on or off. The first time that the user turns them on, macOS asks for permission.
@@ -55,7 +55,7 @@ final class Notifier {
         }
     }
 
-    /// Reads the setting for Hermes in System Settings, which the user can change at any time.
+    /// Reads whether the user turned notifications off for Hermes in System Settings.
     func updatePermission() async {
         guard canPost else { return }
         isDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
@@ -68,7 +68,7 @@ final class Notifier {
 
     // MARK: Posting
 
-    /// Posts a notification for an event that has a reason, when the user wants one.
+    /// Posts a notification for an event that has a reason, if that reason's switch is on.
     func received(_ event: RelayEvent) {
         guard canPost, let notification = event.notification,
               notification.isWanted(reasons: wantedReasons, teams: github.viewerTeams) else { return }
@@ -95,7 +95,7 @@ final class Notifier {
     }
 
     /// Saves the states of an account's pull requests, and posts a notification for each new one. While Hermes is
-    /// the active app, it only saves them, because the user can see the Inbox.
+    /// the active app, it saves the states without posting, because the user can see the Inbox.
     private func compareStates(of login: String) async {
         guard let viewer = github.viewer else { return }
         let new = choices.saveStates(of: login, in: github, viewer: viewer, ignored: ignoreList.inForce)
@@ -110,8 +110,8 @@ final class Notifier {
         }
     }
 
-    /// Returns how to show a notification that arrives while Hermes is the active app: as a banner, unless the front
-    /// window shows the notification's pull request or issue. macOS plays a sound only for a notification that has one.
+    /// Returns the presentation options for a notification that arrives while Hermes is the active app. It shows as a
+    /// banner unless the front window shows its pull request or issue. `.sound` has no effect on a silent notification.
     ///
     /// - Parameter shown: What the front window shows.
     static func presentation(of item: ItemKey?, shown: Destination?) -> UNNotificationPresentationOptions {

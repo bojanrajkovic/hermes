@@ -1,7 +1,8 @@
 import GitHubKit
 import SwiftUI
 
-/// A switch for each reason to notify the user, in three sections. The Notifications settings of both apps show it.
+/// The switches for the reasons to notify the user, in three sections. Both apps show this view in their
+/// notification settings.
 public struct NotificationSwitches: View {
     /// The reasons whose switches are on.
     @Binding var reasons: Set<PushReason>

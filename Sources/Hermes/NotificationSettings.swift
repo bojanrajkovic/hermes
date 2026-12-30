@@ -1,7 +1,7 @@
 import HermesUI
 import SwiftUI
 
-/// The Notifications pane of Settings. When no relay names reasons, a message replaces the switches.
+/// The Notifications pane of Settings. When no relay can send reasons, a message replaces the switches.
 struct NotificationSettingsView: View {
     @Environment(AppStore.self) private var store
 
@@ -25,7 +25,7 @@ struct NotificationSettingsView: View {
 }
 
 /// The switch for all notifications. When the user turned them off in System Settings, a button that opens the
-/// setting replaces the switch. In Settings and in first-run setup.
+/// setting replaces the switch. Settings and first-run setup both show this section.
 struct AllowNotificationsSection: View {
     @Environment(AppStore.self) private var store
     @Environment(\.openURL) private var openURL

@@ -14,7 +14,7 @@ struct NotificationChoicesTests {
         defaults = try #require(UserDefaults(suiteName: suite))
     }
 
-    /// Puts one open pull request in bojan's list, in place of the ones before it.
+    /// Replaces the pull requests in bojan's list with this one.
     private func list(_ pullRequest: PullRequest) {
         store.pullRequests[pullRequest.key] = pullRequest
         store.accounts["bojan", default: AccountLists()].openPullRequests = [pullRequest.key]

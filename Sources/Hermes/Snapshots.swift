@@ -83,7 +83,7 @@ enum Snapshots {
         try await scene("setup-updates", size: setupSize, SetupSheet(viewer: viewer, finish: {}, page: .updates), model: model)
         try await scene("setup-notifications", size: setupSize, SetupSheet(viewer: viewer, finish: {}, page: .notifications), model: model)
         try await scene("relay-setup", size: setupSize, RelaySetupSheet(), model: model)
-        // The Notifications pane before any relay names reasons, and with notifications on.
+        // The Notifications pane without a relay that sends reasons, and then with notifications on.
         let paneSize = NSSize(width: Theme.settingsMinWidth, height: Theme.settingsDefaultHeight)
         try await scene("settings-notifications-none", size: paneSize, NotificationSettingsView(), model: model)
         defaults.set([tenants[0].id], forKey: Relays.namesReasonsKey)

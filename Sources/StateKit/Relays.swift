@@ -194,8 +194,8 @@ public final class Relays {
     @ObservationIgnored public var push: () -> RelayPush? = { nil }
     /// The notifications that each tenant's last hello asked for, by the tenant's ID.
     @ObservationIgnored private var sentPush: [String: RelayPush] = [:]
-    /// Returns the reasons that this Mac asks each relay to name. Empty on an iPhone or iPad, and on a Mac where
-    /// notifications are off. After a change, call `updateNotifications()`.
+    /// Returns the reasons that this Mac asks each relay to send with events. Empty on an iPhone or iPad, and on
+    /// a Mac where notifications are off. After a change, call `updateNotifications()`.
     @ObservationIgnored public var reasons: () -> Set<AlertReason> = { [] }
     /// The reasons that each tenant's last hello asked for, by the tenant's ID.
     @ObservationIgnored private var sentReasons: [String: Set<AlertReason>] = [:]
@@ -364,8 +364,8 @@ public final class Relays {
         didSet { defaults.set(sendsNotifications.sorted(), forKey: "relaySendsNotifications") }
     }
 
-    /// The IDs of the tenants whose relay can say which events should notify the user of a Mac, according to each
-    /// tenant's last session. They're saved like `sendsNotifications`.
+    /// The IDs of the tenants whose relay can send reasons with events, according to each tenant's last session.
+    /// They're saved for the same reason as `sendsNotifications`.
     public private(set) var namesReasons: Set<String> {
         didSet { defaults.set(namesReasons.sorted(), forKey: Self.namesReasonsKey) }
     }
@@ -529,7 +529,7 @@ public final class Relays {
 
     @ObservationIgnored private var isSuspended = false
 
-    /// Reconnects each tenant whose last hello asked for different notifications than `push` or `reasons` returns
+    /// Reconnects each tenant whose last hello doesn't match what `push` and `reasons` return
     /// now. A relay reads the choice only from the hello, so a change needs a new connection. If a tenant is still
     /// waiting for its session, the check runs when the session arrives, because the relay may have already used the
     /// refresh token.

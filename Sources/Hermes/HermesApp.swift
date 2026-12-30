@@ -25,7 +25,7 @@ enum Main {
 /// and sends each link and each clicked notification to a window.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// False when the executable runs without its app bundle. `UNUserNotificationCenter.current()` crashes there.
+    /// Whether Hermes runs from its app bundle. `UNUserNotificationCenter.current()` crashes outside a bundle.
     private static let isInBundle = Bundle.main.bundleIdentifier != nil
     let store = AppStore(cloud: NSUbiquitousKeyValueStore.default, canNotify: isInBundle)
 
@@ -68,8 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-    /// Handles the relay message in the file that `HERMES_RELAY_FRAME` names, as if a relay had sent it. It waits
-    /// five seconds first, so a developer can bring another app to the front.
+    /// Reads a relay message from the file at the path in `HERMES_RELAY_FRAME`, and handles it as if a relay had
+    /// sent it. It waits five seconds first, so a developer can bring another app to the front.
     private func receiveTestFrame() async {
         guard let path = ProcessInfo.processInfo.environment["HERMES_RELAY_FRAME"],
               let frame = try? Data(contentsOf: URL(fileURLWithPath: path)),

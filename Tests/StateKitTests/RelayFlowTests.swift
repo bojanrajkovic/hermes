@@ -440,7 +440,7 @@ struct RelayFlowTests {
 
     // MARK: Notifications
 
-    /// The codes in the `reasons` list of each hello that the relay got. Nil for a hello without the part.
+    /// Returns the codes in the `reasons` list of each hello that the relay received, or nil for a hello without `part`.
     ///
     /// - Parameter part: `push` for a phone's hello, and `notify` for a Mac's.
     private func reasons(in frames: [String], part: String = "push") throws -> [[String]?] {
@@ -450,7 +450,7 @@ struct RelayFlowTests {
         }
     }
 
-    @Test func aChangedSwitchReconnectsAMacToARelayThatNamesReasons() async throws {
+    @Test func aChangedSwitchReconnectsAMacToARelayThatSendsReasons() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
         let session = Self.session.replacing("}", with: #","notify":true}"#)
         let (tenant, relay) = try await connectedTenant(sending: session, closingWith: nil)
@@ -478,7 +478,7 @@ struct RelayFlowTests {
         relays.stopAll()
         #expect(try reasons(in: relay.seen.withLock { $0.frames }, part: "notify") == [nil, ["mention"]])
 
-        // The app remembers which relays name reasons, until the user removes the relay.
+        // The app saves which relays can send reasons, until the user removes the relay.
         #expect(makeRelays().namesReasons == [tenant.id])
         relays.forget(try #require(relays.memberships.first))
         #expect(makeRelays().namesReasons.isEmpty)

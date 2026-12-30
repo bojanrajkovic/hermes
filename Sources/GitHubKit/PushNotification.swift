@@ -147,7 +147,8 @@ public struct RelayNotification: Equatable, Sendable {
     /// `teamReviewRequested`.
     public let team: String?
 
-    /// Reads a `notify` object. Nil when it doesn't parse, or when a team review request names no team.
+    /// Reads a `notify` object. Nil when a field is missing, when the reason is unknown, or when a team
+    /// review request has no `team` field.
     init?(fields: [String: Any]) {
         guard let alert = PushAlert(fields: fields) else { return nil }
         let team = alert.reason == .teamReviewRequested ? fields["team"] as? String : nil
@@ -156,7 +157,7 @@ public struct RelayNotification: Equatable, Sendable {
         self.team = team
     }
 
-    /// Whether to notify the user. The relay doesn't know the user's teams, so this checks that the user is on
+    /// Returns whether to notify the user. The relay doesn't know the user's teams, so this checks that the user is on
     /// the team that was asked for a review.
     ///
     /// - Parameters:

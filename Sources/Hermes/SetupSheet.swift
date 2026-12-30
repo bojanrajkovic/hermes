@@ -99,7 +99,7 @@ struct SetupSheet: View {
                 Text("Hermes can notify you about review requests, comments, failed checks, and more. To choose which ones, open Notifications in Settings.")
                     .fixedSize(horizontal: false, vertical: true)
                 if !store.notifier.isAvailable {
-                    Text("Notifications come from a relay, and none of your relays sends them. They arrive once you connect to one that does.")
+                    Text("None of your relays sends notifications. They arrive after you connect to one that does.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

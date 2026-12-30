@@ -327,8 +327,8 @@ scenes:
 | `HERMES_SNAPSHOT_MERGED=owner/name#number` | Adds that pull request, loaded by number, on its Conversation tab. |
 | `HERMES_SNAPSHOT_CLOSED=owner/name#number` | Adds that issue, loaded by number. |
 
-Set `HERMES_RELAY_FRAME=<file>` when you run a debug build of
-`build/Hermes.app` to test a notification without a relay. The file contains one
+To test a notification on the Mac without a relay, run a debug build of
+`build/Hermes.app` with `HERMES_RELAY_FRAME=<file>`. The file contains one
 JSON event message, in the format that [relay.md](relay.md) describes. Five
 seconds after launch, Hermes handles it as if a relay had sent it. The event
 needs a `notify` object, and Allow Notifications must be on in Settings.

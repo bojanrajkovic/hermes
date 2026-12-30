@@ -1,16 +1,16 @@
 # Notifications
 
-Hermes shows notifications on iPhone, iPad, and the Mac. All of them need a
-[relay](relay.md):
+Hermes shows notifications on iPhone, iPad, and the Mac. Every
+notification needs a [relay](relay.md):
 
 - **On iPhone and iPad**, the relay sends notifications through Apple's push
   service, so they arrive while the app is closed.
 - **On the Mac**, Hermes posts notifications itself, and only while it runs. The
-  relay says which events the user should hear about. See
+  relay sends a reason with each event that should notify the user. See
   [On the Mac](#on-the-mac).
 
-Both have the same reasons, the same text, and the same switches. A user with
-both devices gets a notification on each.
+The iOS app and the Mac app have the same reasons, text, and switches. A user who
+has both apps gets a notification on each device.
 
 On iPhone and iPad, a notification takes one of two paths:
 
@@ -51,7 +51,8 @@ On iPhone and iPad, a notification takes one of two paths:
 
 ## Turning notifications on
 
-This section and the next four describe the iPhone and iPad app.
+The sections from here to [On the Mac](#on-the-mac) describe the iPhone and iPad
+app.
 
 After the app first connects to a relay that sends notifications, it asks "Get
 notifications through this relay?" It asks once per device. The app shows iOS's
@@ -219,23 +220,23 @@ a thread, so iOS groups them.
 
 ## On the Mac
 
-`Notifier` posts the Mac's notifications. It needs no Apple push registration, no
-extension, and no entitlement.
+`Notifier` posts the Mac's notifications as local notifications, which work
+without Apple push registration, an extension, or an entitlement.
 
 ### The Mac's screens
 
 The Notifications pane in Settings has Allow Notifications and the same switches
-as the iOS sheet. The choices apply to every relay, and each Mac keeps its own.
-The last page of first-run setup has Allow Notifications too.
+as the iOS sheet. Each Mac saves its own choices, which apply to every relay.
+First-run setup has a page with Allow Notifications too.
 
-The first time that a relay can name reasons, Hermes asks "Get notifications
-through this relay?" It asks once per Mac, and not before the user finishes
-first-run setup. macOS asks for permission only after the user picks Get
+Hermes asks "Get notifications through this relay?" after it first connects to a
+relay that can send reasons and the user has finished first-run setup. It asks
+once per Mac. macOS asks for permission only after the user picks Get
 Notifications or turns on Allow Notifications. If the user turns notifications
 off in System Settings, the pane has a button that opens System Settings.
 
-If no relay can name reasons, the pane says that none of the user's relays sends
-notifications.
+If none of the user's relays can send reasons, the pane has no switches, and says
+that none of them sends notifications.
 
 ### Asking a relay for reasons
 
@@ -250,9 +251,9 @@ whose switches are on:
 }
 ```
 
-When a switch changes, `Relays.updateNotifications()` reconnects each relay that
-can name reasons. The `notify` flag in the relay's session message says whether
-the relay can. `Relays.namesReasons` contains the IDs of those tenants.
+When a switch changes, `Relays.updateNotifications()` reconnects each tenant
+whose relay can send reasons. Such a relay sets `notify` to true in its session
+message. `Relays.namesReasons` contains the IDs of those tenants.
 
 ### An event with a reason
 
@@ -274,7 +275,7 @@ sequenceDiagram
     H->>H: posts the notification, with the default sound
 ```
 
-- **Team review requests.** The relay doesn't know the user's teams, so it names
+- **Team review requests.** The relay doesn't know the user's teams, so it includes
   the team in `notify`. Hermes posts the notification only if the user is on
   that team.
 - **A failed request.** If Hermes can't load the text from GitHub, it logs the
@@ -282,11 +283,12 @@ sequenceDiagram
 
 ### New states on the Mac
 
-The Mac finds new commits, ready to merge, and conflicts as
-[the iOS app does](#a-silent-push). After each refresh that succeeds, `Notifier`
+Hermes also notifies the user when a pull request gets new commits after a review,
+becomes ready to merge, or gets conflicts. It finds these states as
+[the iOS app does](#a-silent-push): after each refresh that succeeds, `Notifier`
 compares the owner's states with the saved ones. While Hermes is the active app,
-it only saves them. These notifications have no sound, and they also need a relay
-that can name reasons.
+`Notifier` saves the states without posting. These notifications are silent. Like
+the others, they need a relay that can send reasons.
 
 ### Clicks and banners on the Mac
 

@@ -151,7 +151,7 @@ final class AppStore {
 
     /// - Parameters:
     ///   - cloud: The store that syncs the ignore list. Tests and snapshots pass nil, which saves the list only in `defaults`.
-    ///   - canNotify: Whether Hermes can post notifications. Only the app in its bundle can.
+    ///   - canNotify: Whether Hermes can post notifications. True only when it runs from its app bundle.
     init(
         client: GitHubClient = GitHubClient(), repoCache: RepoCache = RepoCache(),
         sessions: SessionStore = SessionStore(), defaults: UserDefaults = .standard, cloud: (any CloudStore)? = nil,
@@ -302,8 +302,8 @@ final class AppStore {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    /// Waits until a relay can name reasons, and asks whether the user wants notifications. It waits for first-run
-    /// setup too, because one of its pages has the same switch. Returns after the user answers.
+    /// Asks whether the user wants notifications, once a relay can send reasons and the user has finished first-run
+    /// setup. It waits for setup because the wizard has the same switch. Returns after the user answers.
     func askAboutNotifications() async {
         let isReady = Observations { self.notifier.isAsking && self.hasFinishedSetup && self.viewer != nil }
         for await isReady in isReady where isReady {

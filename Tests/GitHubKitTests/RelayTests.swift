@@ -46,7 +46,7 @@ import Testing
         #expect(WebhookEvent(payload: event.payload) == WebhookEvent(repository: RepositoryRef(owner: "octo", name: "app"), pullRequest: 7))
     }
 
-    /// The event of a frame whose `notify` field is `notify`.
+    /// Reads an event message whose `notify` field contains the given JSON.
     private func event(notify: String) throws -> RelayEvent {
         let message = message(#"{"type":"event","event":"issue_comment","delivery":"d-1","notify":\#(notify),"payload":{"action":"created"}}"#)
         guard case .event(let event) = try #require(message) else { throw CancellationError() }
@@ -67,7 +67,7 @@ import Testing
         "true", "{}", #"{"repository":7,"number":5,"reason":"ready_to_merge"}"#, #"{"number":5,"reason":"comment","comment":91}"#,
         #"{"repository":7,"number":5,"reason":"team_review_requested"}"#,
     ])
-    func anEventIsReadWhenItsNotifyObjectIsNot(notify: String) throws {
+    func anEventWithAnInvalidNotifyObjectIsStillRead(notify: String) throws {
         let event = try event(notify: notify)
 
         #expect(event.notification == nil)
@@ -151,7 +151,7 @@ import Testing
         #expect(try JSONSerialization.jsonObject(with: Data(hello.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: Data(expected.utf8)) as? NSDictionary)
     }
 
-    @Test func theHelloOfAMacAsksTheRelayToNameReasons() throws {
+    @Test func aMacsHelloListsTheReasonsItWants() throws {
         let hello = RelayConnection.hello(refreshToken: "token", organization: nil, reasons: [.review, .checksFailed])
 
         let expected = #"{"type": "hello", "refreshToken": "token", "notify": {"reasons": ["checks_failed", "review"]}}"#
