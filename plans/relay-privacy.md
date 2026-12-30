@@ -11,7 +11,9 @@ whoever controls the Cloudflare account the relay runs in.
 ## The promise, and what it does not cover
 
 - **An operator who only looks cannot read a tenant's data.** Nothing from a
-  delivery is stored or logged, so there is nothing to look at.
+  delivery is stored or logged, so there is nothing to look at. The operator can
+  work out who asked for notifications, as [Notifications](#notifications)
+  explains.
 - **Someone who steals the operator's credentials is in the same position.**
 - **An operator who sets out to intercept deliveries can.** They control the
   hostname the relay is reached at. What the design does is make interception
@@ -27,6 +29,8 @@ whoever controls the Cloudflare account the relay runs in.
 | A tenant's App secrets | Webhook secret, client secret | Stored in the tenant's Durable Object. Neither one can read a repository. |
 | Routing data | Tenant ID, App ID, client ID, repository IDs per open socket | Stored in the tenant's Durable Object. Repository IDs are deleted when their socket closes. |
 | Invite codes | A code the operator made for an account's owner | Stored in the `Invites` Durable Object until a tenant registers with it, with nothing about who it was for. The tenant's Durable Object keeps the code it used. |
+| The row for each phone that asked for notifications | Device token, hashes of the user's GitHub ID, login, and teams, the reasons they picked | Stored in the tenant's Durable Object until 30 days after the phone's last hello. [relay.md](relay.md#what-the-relay-stores-for-each-phone) lists what deletes it sooner. |
+| The operator's Apple push key | The `.p8` key and the tokens signed with it | The key is a Worker secret. Each tenant's Durable Object stores the last token that it signed. Apple accepts a token for an hour. |
 
 ## Who holds what
 
@@ -43,6 +47,11 @@ graph TB
     subgraph Relay["The relay, run by the operator"]
         Secrets["Webhook secret, client secret,<br/>App ID, client ID, invite code"]
         Sessions["Repository IDs for each open socket"]
+        Phones["Device tokens and hashes of<br/>phones that want notifications"]
+    end
+    Apple["Apple's push service"]
+    subgraph Phone["A member's phone"]
+        PhoneToken["The user's GitHub token,<br/>in the Keychain"]
     end
     subgraph Mac["A member's Mac"]
         Token["Refresh token, in the Keychain"]
@@ -54,6 +63,9 @@ graph TB
     App -->|deliveries| Relay
     Relay -->|events for repositories<br/>the member can see| Mac
     Mac -->|everything Hermes loads| GitHub
+    Relay -->|IDs and a fixed title| Apple
+    Apple --> Phone
+    Phone -->|loads the text| GitHub
 ```
 
 Three choices put each piece where it is.
@@ -75,8 +87,9 @@ and makes no call as the App. Hermes loads everything with the user's own
 The relay uses the resulting token once, to ask GitHub which repositories that
 member can see, and keeps only their IDs. When there are none, it asks GitHub
 whether the user belongs to the organization Hermes names, and closes the
-socket of someone who doesn't. It never stores a login, an organization, or a
-token.
+socket of someone who doesn't. When a phone asks for notifications, the relay
+also asks GitHub who the user is, and stores hashes of the ID and the login. It
+never stores a readable login, an organization, or a GitHub token.
 
 ## The life of a delivery
 
@@ -86,27 +99,83 @@ sequenceDiagram
     participant W as Relay Worker
     participant T as Tenant's Durable Object
     participant M as A member's Mac
+    participant A as Apple
     G->>W: POST /hook/#lt;tenant#gt;, signed, with the payload
     W->>T: event name, signature, body
     Note over T: Check the signature against the stored webhook secret.
-    Note over T: Read `action` and `repository.id`. Nothing else is parsed.
+    Note over T: Read `action` and `repository.id`.
     Note over T: Look up which open sockets can see that repository.
     T-->>M: the body, byte for byte, over the socket
+    opt a phone in the tenant asked for notifications
+        Note over T: Read who is involved and who is mentioned.<br/>Compare their hashes with the stored ones.
+        T->>A: IDs and a fixed title
+    end
     T-->>W: accepted
     W-->>G: 202
     Note over W,T: The request ends. The payload is gone from the relay.
 ```
 
-- **Nothing is written.** There is no queue, no cache, and no retry buffer. A
-  delivery that arrives while a member's socket is closed never reaches that
-  member, and Hermes's own refresh covers the gap.
-- **Nothing is parsed beyond two fields.** The relay forwards the body it
-  received and has no code that understands a pull request or a comment. That
-  keeps the relay small enough to read in one sitting, and means there is no
-  place a field could be copied aside by accident.
-- **Nothing is logged.** Workers Logs are off, and the relay's error handler
-  prints nothing. The request records Cloudflare can give a Worker's operator
-  hold addresses and headers, not request bodies.
+- **No part of the payload is written.** There is no queue, no cache, and no
+  retry buffer. If a delivery arrives while a member's socket is closed, the
+  relay doesn't send it when the member reconnects. Hermes's own refresh picks up
+  the change. A delivery can change a phone's row. The relay records when it last
+  sent a silent push and whether another is due, or deletes the row.
+- **The relay reads only the fields that decide who to send it to.** To forward a
+  delivery, it reads `action` and `repository.id`. When a phone in the tenant asked for
+  notifications, the relay also reads:
+  - the IDs of the pull request's author, the requested reviewer, the sender,
+    and a removed member
+  - the organization's login and the requested team's slug
+  - the numbers of the pull request, the issue, the comment, and the review
+  - a check suite's conclusion and pull request numbers
+  - the text of a new comment, a submitted review, or a new pull request's
+    description, to find each `@login` in it
+
+  These fields stay in memory only until the request ends. The relay never stores
+  or logs them. `Payload` in `relay/src/notify.ts` lists every one.
+- **Nothing from a delivery is logged.** Workers Logs are off, and the relay's
+  error handler prints nothing. When Apple refuses a push, the relay prints
+  Apple's status and reason. The request records Cloudflare can give a Worker's
+  operator hold addresses and headers, not request bodies.
+
+## Notifications
+
+[relay.md](relay.md#notifications) describes how notifications work, and why
+[only the operator with the app's own push key](relay.md#apples-push-key) can
+send them. This section says what each party can learn from them.
+
+- **Apple** receives:
+  - the device token
+  - a hash of the user's GitHub ID
+  - the repository's ID, and the number of the pull request or issue
+  - the reason
+  - the ID of the comment or review
+
+  The phone loads the title, the names, and the text from GitHub, so Apple never
+  receives them.
+- **The operator** can read the rows. The hashes don't hide who the users are.
+  GitHub user IDs are numbers and logins are public, so anyone can hash all of
+  them and look for a match. Mixing a secret key into the hashes wouldn't help,
+  because the operator can read any key the relay can use. So the operator can
+  work out which GitHub users asked for notifications, in which tenant, and for
+  what. The expiry day also shows when each phone last connected.
+- **The operator, or someone who steals the operator's Apple key and the device
+  tokens,** can send those phones fake notifications with any text. They can't
+  use the key or the tokens to read data from GitHub or from the phone.
+- **A member of the tenant** can claim any team. The phone sends its team hashes
+  and the relay can't check them, so a member can receive a notification for
+  another team's review requests. That notification contains only IDs, the
+  reason, and a fixed title. The phone can load the pull request only if its
+  user can see it on GitHub.
+- **Every phone in the tenant** that has `ready_to_merge`, `new_commits`, or
+  `conflicts` turned on gets a silent push when any pull request in the tenant
+  changes, at most once every 20 minutes. The push tells the phone only that
+  something changed, possibly in a repository that its user can't see.
+
+The relay notifies a user without checking whether they can see the repository.
+It stores the list of repositories that a user can see only while that user's
+socket is open. If a comment mentions someone who can't see the repository, their
+phone receives only IDs, the reason, and the fixed title.
 
 ## Tokens
 
@@ -143,13 +212,13 @@ Hermes sends only in a request body.
 |---|---|---|
 | Doing nothing | Request counts and timing for the Worker. | — |
 | Calling `POST /invites` with the operator token | Nothing. The call makes an invite code and returns it. It reads no tenant's storage. | — |
-| Reading the Durable Objects' storage in Cloudflare's dashboard | Which accounts are tenants (from the App's client ID); each tenant's App ID, client ID, two secrets, and invite code; and the repository IDs of open sockets. No payloads and no tokens: they are not there. | No. Each query is written to Cloudflare's audit log, which only the operator reads. |
+| Reading the Durable Objects' storage in Cloudflare's dashboard | Which accounts are tenants (from the App's client ID); each tenant's App ID, client ID, two secrets, and invite code; the repository IDs of open sockets; and, for each phone that asked for notifications, [its row](#notifications), which identifies the GitHub user. No payloads and no GitHub tokens: they are not there. | No. Each query is written to Cloudflare's audit log, which only the operator reads. |
 | Deploying different code | Anything, including payloads. | Yes. The hourly check fails, because the running script is no longer one this repository's workflow attested. |
 | Changing the Worker's settings, such as attaching a Tail Worker | Request addresses and headers: which tenants are active and when. No payloads and no tokens, because neither is ever in an address or a header. | Yes. The hourly check reads the Worker's settings and fails. |
 | Pointing the hostname at another Worker | Anything, including payloads. | No. See [Limits](#limits). |
 
-The operator can always learn who the tenants are. The promise is about
-their data, not their identity.
+The operator can always learn who the tenants are, and which GitHub users asked
+for notifications. The promise is about their data, not their identity.
 
 ## Checking what runs
 
@@ -196,8 +265,9 @@ decide with them in view.
   operator reads.
 - **The check runs hourly.** A setting changed and changed back between two
   runs is not caught.
-- **Reading stored secrets leaves no public trace.** The webhook secret lets
-  its holder forge deliveries to that tenant's members. It reads nothing.
+- **Reading stored secrets leaves no public trace.** Someone with the
+  webhook secret can send forged deliveries to that tenant's members and trigger
+  notifications on their phones. They can't use the secret to read data.
 - **A dropped connection can cost a sign-in.** If the connection drops after
   GitHub replaces the refresh token and before the Mac receives the new one,
   the member signs in again. A repository listing that fails after the

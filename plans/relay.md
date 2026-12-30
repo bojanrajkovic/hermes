@@ -13,11 +13,13 @@ graph LR
     T1 -->|WebSocket| M1["A member's Hermes"]
     T1 -->|WebSocket| M2["Another member's Hermes"]
     T2 -->|WebSocket| M3["A member's Hermes"]
+    T2 -->|push| A[Apple] --> P1["A member's phone"]
 ```
 
 The Worker takes each request and hands it to the Durable Object of the tenant
 the address names. That object checks the delivery and sends it down the open
-sockets of the members who can see its repository.
+sockets of the members who can see its repository. It also sends
+[notifications](#notifications) through Apple to the phones that asked for them.
 [relay-privacy.md](relay-privacy.md) says what the relay's operator can and
 cannot see.
 
@@ -28,7 +30,7 @@ with the relay. The owner's client picks the tenant's ID: 32 lowercase hex
 characters.
 
 Each tenant is one Durable Object, named by the tenant's ID. The relay keeps no
-list of tenants. A tenant's Durable Object stores two things:
+list of tenants. A tenant's Durable Object stores four things:
 
 - Its registration: the invite code it used up and the App's ID, client ID,
   client secret, and webhook secret.
@@ -36,6 +38,9 @@ list of tenants. A tenant's Durable Object stores two things:
   They are deleted when the socket closes. Each connect and each alarm also
   deletes the IDs of any session that has no open socket, because a socket that
   ends when the Durable Object shuts down may never report its close.
+- A row for each phone that asked for notifications, described under
+  [What the relay stores for each phone](#what-the-relay-stores-for-each-phone).
+- The token it last signed for Apple, which it reuses for 50 minutes.
 
 A person in several organizations uses one tenant per organization, each with
 its own sign-in and its own socket.
@@ -55,7 +60,8 @@ its own sign-in and its own socket.
 
 A path with a malformed tenant ID answers `404`. A request the relay fails to
 handle, such as one that needs GitHub while GitHub is down, answers `500` with
-no body. The relay prints nothing about it.
+no body. The relay prints nothing about it. The only lines the relay prints are
+about [pushes that failed](#sending).
 
 ### Registering a tenant
 
@@ -97,9 +103,9 @@ using [`@octokit/webhooks-methods`](https://github.com/octokit/webhooks-methods.
 | `401` | The signature is missing or wrong. |
 | `404` | No tenant with this ID is registered. |
 
-The relay reads three things from a genuine delivery: the `X-GitHub-Event`
-header, the payload's `action`, and `repository.id`. `classifyDelivery` in
-`delivery.ts` turns them into one of four actions:
+To route a genuine delivery to sockets, the relay reads three things: the
+`X-GitHub-Event` header, the payload's `action`, and `repository.id`.
+`classifyDelivery` in `delivery.ts` turns them into one of four actions:
 
 | Delivery | Action |
 |---|---|
@@ -121,10 +127,15 @@ A forwarded delivery is one text message:
 ```
 
 The payload is the request body, byte for byte. The relay does not re-encode
-it and knows nothing of its shape beyond `action` and `repository.id`.
+it.
 
-The relay stores nothing from a delivery. A delivery that arrives while a
-user's socket is closed never reaches that user.
+When the tenant has a phone that asked for notifications, the relay reads more
+of the payload to decide who to notify.
+[Who gets a notification](#who-gets-a-notification) lists the deliveries and the
+people.
+
+The relay stores nothing from a delivery. If a delivery arrives while a user's
+socket is closed, the relay doesn't send it when the user reconnects.
 
 ### Signing in
 
@@ -207,6 +218,9 @@ the tenant belongs to. The relay keeps no record of which account a tenant
 belongs to, and it does not store this value or trust it. It uses it in one
 question to GitHub, described below.
 
+A phone that wants notifications adds a `push` part, described under
+[Asking for notifications](#asking-for-notifications).
+
 ```mermaid
 stateDiagram-v2
     [*] --> awaitingHello: socket opens
@@ -259,9 +273,13 @@ Then it sends the session:
   "type": "session",
   "refreshToken": "<the new refresh token>",
   "expiresAt": 1794000000,
-  "repositories": ["acme/site", "acme/api"]
+  "repositories": ["acme/site", "acme/api"],
+  "push": true
 }
 ```
+
+`push` is `true` when the operator has set an Apple push key, which the relay
+needs to send notifications.
 
 The relay reads one message from a socket. Anything the client sends after
 its hello is ignored.
@@ -274,8 +292,8 @@ and the client needs the new one:
   gets no session.
 - If it closed every open socket because someone's access changed, the list
   just read may be out of date. The relay sends the session so the client gets
-  its new refresh token, stores no repository IDs, and closes the socket with
-  code `4001`.
+  its new refresh token, stores nothing from the hello, and closes the socket
+  with code `4001`.
 
 The client must store the new refresh token at once. If the connection drops
 before the session arrives, the client holds a spent token, and the user has
@@ -285,7 +303,9 @@ because the client's old token no longer works.
 
 A socket stays open for eight hours. Then the relay closes it with code `4001`,
 and the client reconnects, so the user's access is checked again. An alarm on
-the Durable Object fires when the oldest socket runs out.
+the Durable Object fires when the oldest socket runs out. A Durable Object has
+only one alarm, so the relay also uses it for held-back silent pushes and
+expired phone rows. It sets the alarm to the earliest of those times.
 
 | Close code | Meaning |
 |---|---|
@@ -297,6 +317,184 @@ the Durable Object fires when the oldest socket runs out.
 The sockets use the WebSocket Hibernation API, so an idle tenant is not kept in
 memory. That is why each socket's state and the repository IDs are in storage
 and not in fields.
+
+## Notifications
+
+A notification contains IDs and a fixed title such as "New comment". The phone
+loads the pull request from GitHub with its user's own token and writes the
+text itself, so Apple never receives the pull request's title, a name, or a
+comment.
+
+```mermaid
+sequenceDiagram
+    participant G as GitHub
+    participant R as Relay
+    participant A as Apple
+    participant P as Phone
+    P->>R: hello, with a device token, team hashes, and reasons
+    R->>G: who is this user?
+    G-->>R: ID and login
+    Note over R: Store one row for the phone, with hashes of both.
+    G->>R: a webhook delivery
+    Note over R: Hash the IDs and logins in it and compare them with the rows.
+    R->>A: repository ID, number, reason, and a fixed title
+    A->>P: notification
+    P->>G: load the pull request
+    G-->>P: title, author, comment
+    Note over P: Replace the fixed title with the real text.
+```
+
+### Asking for notifications
+
+The `push` part of a hello:
+
+```json
+{
+  "token": "<Apple's device token, in hex>",
+  "environment": "production",
+  "teams": ["<SHA-256 of team:acme/reviewers, in hex>"],
+  "reasons": ["review_requested", "mention", "ready_to_merge"]
+}
+```
+
+- `environment` says which of Apple's servers issued the token, `production` or
+  `sandbox`.
+- `teams` contains a hash for each of the user's teams. The phone computes each
+  hash from `team:<organization>/<slug>`, lowercased. The relay can't check that
+  the user is in those teams.
+- `reasons` lists what to notify about. The relay ignores reasons that it
+  doesn't recognize. An empty list deletes the phone's row.
+
+The relay ignores a `push` part with a missing or malformed field, and opens the
+session as usual. A hello without a `push` part doesn't change the stored rows.
+A phone changes its reasons by reconnecting with a new hello.
+
+The relay sends `GET /user` to GitHub to find out who the user is. If that
+request fails, the relay still opens the session and leaves the phone's row
+unchanged.
+
+### What the relay stores for each phone
+
+Each phone has one row, keyed by its device token. A new hello replaces it.
+
+| Column | Value |
+|---|---|
+| Device token | Apple's address for the app on this phone. |
+| Environment | `production` or `sandbox`. |
+| User | SHA-256 of `user:<GitHub user ID>`. |
+| Login | SHA-256 of `login:<GitHub login>`, lowercased. |
+| Teams | The team hashes the phone sent. |
+| Reasons | The reasons from the phone's last hello. |
+| Expiry day | 30 days after the phone's last hello. |
+| Last silent push | When the relay last sent this phone a silent push. It waits 20 minutes before it sends another. |
+| Silent push held back | Whether to send another silent push when the 20 minutes end. |
+
+A row is deleted when:
+
+- The phone sends an empty `reasons`.
+- Its expiry day has passed. The alarm deletes it if no delivery comes first.
+- GitHub reports that the row's user was removed, with an `organization` delivery
+  (action `member_removed`) or a `member` delivery (action `removed`). A `member`
+  delivery means that the user was removed from one repository. If they still belong to the tenant, the relay
+  stores a new row at their phone's next hello.
+- Apple says the device token no longer works.
+- The tenant's App is uninstalled.
+
+### Who gets a notification
+
+`pushPlan` in `notify.ts` uses the event, the payload, and the stored rows to
+pick the phones to notify:
+
+| Delivery | Reason | Who |
+|---|---|---|
+| `pull_request`, `review_requested`, for a person | `review_requested` | The requested reviewer. |
+| `pull_request`, `review_requested`, for a team | `team_review_requested` | Phones with that team's hash. |
+| `pull_request_review`, `submitted` | `review` | The pull request's author. |
+| `issue_comment` or `pull_request_review_comment`, `created` | `comment` | The pull request's author. A comment on an issue notifies only the people it mentions. |
+| A new comment, a submitted review, or an opened pull request | `mention` | Each `@login` in its text, except in code. |
+| `check_suite`, `completed`, with conclusion `failure`, `timed_out`, or `startup_failure` | `checks_failed` | The delivery's sender, who pushed the commit. For a fork's commit, GitHub sends a check suite with an empty pull request list, so the relay skips that delivery. |
+
+The relay doesn't notify people about their own actions, except for failed
+checks. A phone gets at most one notification per delivery. When a comment or a
+review also mentions the user, the reason is `mention`.
+
+The other three reasons, `ready_to_merge`, `new_commits`, and `conflicts`, are
+pull request states that the phone works out itself. A `pull_request`,
+`pull_request_review`, `status`, or completed `check_suite` delivery can change
+one of those states. When one arrives, the relay sends a silent push to every
+phone in the tenant that has any of the three reasons turned on. A silent push
+wakes Hermes without showing a notification.
+
+A phone gets at most one silent push every 20 minutes. If the relay held any
+back, it sends one more when the 20 minutes end, so the phone refreshes after
+the last change.
+
+### Sending
+
+`apns.ts` posts each push to `api.push.apple.com`, or to
+`api.sandbox.push.apple.com` for a `sandbox` token. A notification looks like
+this:
+
+```json
+{
+  "aps": {
+    "alert": { "title": "New comment", "body": "Open Hermes to see it." },
+    "mutable-content": 1,
+    "thread-id": "1234/56"
+  },
+  "hermes": {
+    "repository": 1234,
+    "number": 56,
+    "reason": "comment",
+    "comment": 789,
+    "user": "<the row's user hash>"
+  }
+}
+```
+
+The other parts of a push:
+
+- `mutable-content` lets the phone replace the text before it shows the
+  notification. If the phone can't load the pull request, it shows the title and
+  body from the push.
+- `comment` or `review` is the ID of the comment or review that the notification
+  is about. Other notifications omit both.
+- The `apns-collapse-id` header is the repository, number, and reason, so a
+  second comment on a pull request replaces the first one's notification.
+- The `apns-expiration` header tells Apple to stop trying to deliver a
+  notification after one day.
+
+A silent push contains only
+`{"aps": {"content-available": 1}, "hermes": {"user": "<hash>"}}`.
+
+The relay signs a token for Apple with the operator's push key and reuses it for
+50 minutes. Apple rejects a token that's more than an hour old, and rejects
+pushes from a sender that signs new tokens too often.
+
+When Apple responds with `410`, or with `400` and `BadDeviceToken` or
+`Unregistered`, the relay deletes the row. After any other failure, it drops the
+push without retrying and prints Apple's status and reason, but not the device
+token. Workers Logs are off, so run `wrangler tail` to read those lines.
+
+A Worker on Cloudflare's free plan can make 50 requests while it handles one
+delivery. The relay drops any pushes past that number.
+
+### Apple's push key
+
+The operator stores the key, its ID, and the developer team's ID in three Worker
+secrets. If any of them is missing, the relay runs with notifications off and
+ignores the `push` part of a hello.
+
+| Name | Kind | Value |
+|---|---|---|
+| `APNS_KEY` | Secret | The text of the `.p8` file from Apple's developer site. |
+| `APNS_KEY_ID` | Secret | The key's ID. |
+| `APNS_TEAM_ID` | Secret | The developer team's ID. |
+| `APNS_TOPIC` | Variable in `wrangler.jsonc` | The app's bundle ID. |
+
+Apple accepts pushes to an app only from the developer team that owns its bundle
+ID, so another operator's relay can't notify the TestFlight app. That operator
+has to build Hermes with their own bundle ID and set `APNS_TOPIC` to it.
 
 ## Invite codes
 
@@ -364,7 +562,10 @@ by hand. It:
    and the commit, and goes into Sigstore's public log.
 3. Uploads that file with `wrangler deploy --no-bundle`, which does not rebuild
    it. The same step sets `COMMIT` to the commit and `OPERATOR_TOKEN` from the
-   `RELAY_OPERATOR_TOKEN` secret.
+   `RELAY_OPERATOR_TOKEN` secret. If the `relay` environment has all three
+   `APNS_` secrets, the step sets those too. Otherwise the Worker's own `APNS_`
+   secrets stay as they are. After you add the secrets to the environment, run
+   the workflow by hand.
 
 Anyone can check that a bundle they built came from this repository's workflow:
 
@@ -386,6 +587,8 @@ every hour, and `Relay deploy` calls it after each deploy. It:
    fails when it has a Tail Worker, log push, observability, or a binding the
    relay does not use. Those sit outside the script, so its hash does not
    cover them, and a Tail Worker receives each request's address and headers.
+   The check also fails when the Worker has only one or two of the three `APNS_`
+   secrets.
 
 A red `Relay verify` run means the relay is running something this
 repository's workflow did not build, or has a setting that lets something
@@ -400,6 +603,7 @@ environments allow only the `main` branch.
 | `relay` | The deploy job | `CLOUDFLARE_ACCOUNT_ID` | Variable | The Cloudflare account the relay runs in. |
 | | | `CLOUDFLARE_API_TOKEN` | Secret | A token that can deploy the `hermes-relay` Worker. |
 | | | `RELAY_OPERATOR_TOKEN` | Secret | What the operator sends to make an invite code. |
+| | | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` | Secrets, optional | [Apple's push key](#apples-push-key). |
 | `relay-verify` | The verify job | `CLOUDFLARE_ACCOUNT_ID` | Variable | The same account. |
 | | | `CLOUDFLARE_API_TOKEN` | Secret | A token that can read the Worker's script. It needs no more than that. |
 
@@ -474,6 +678,9 @@ account's owner, not the hosted relay's.
 6. In Hermes, open "Set Up a Relay…", enter the relay's `https` address as the
    server, and use the invite code.
 
+To send notifications, your relay needs [Apple's push key](#apples-push-key).
+Your key works only with your own build of the iOS app.
+
 The deploy and verify workflows in this repository deploy the hosted relay.
 A fork that wants them sets the two environments' values described under
 [Deploying](#deploying).
@@ -491,6 +698,9 @@ relay/
 │   ├── registration.ts   decides whether a registration is accepted
 │   ├── delivery.ts       decides what to do with a webhook delivery
 │   ├── session.ts        a socket's states, how long each lasts, and the hello message
+│   ├── notify.ts         decides which phones a delivery notifies
+│   ├── phones.ts         stores the phones that asked for notifications
+│   ├── apns.ts           sends pushes to Apple
 │   ├── json.ts           parses JSON text without throwing
 │   └── github.ts         the calls to GitHub
 ├── scripts/
