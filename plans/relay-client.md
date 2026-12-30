@@ -549,11 +549,12 @@ sudo log config --subsystem com.coderinserepeat.hermes --mode "level:debug,persi
 `RelayKeychain` keeps one refresh token per tenant as a generic password in the
 Keychain, under the service `com.coderinserepeat.hermes.relay`. On iOS, a
 session can arrive just after the device locks, so the app can read and write
-the item while the device is locked. After a restart, the user has to unlock the
-device once first. The item never moves to another device: the token works only once, so two
-devices can't share it. The token
-lets the relay read, for eight hours at a time, what both the member and the
-tenant's App can read, so it does not belong in the settings file.
+the item while the device is locked. After a restart, the app can't use the item
+until the user unlocks the device. The item never moves to another device,
+because the token works only once and two devices can't share one token.
+
+The token lets the relay read, for eight hours at a time, what both the member
+and the tenant's App can read, so it does not belong in the settings file.
 
 The relay sends a new refresh token on every connection. `RelayKeychain`
 updates the item in place, so the item's access list stays the same. Deleting
