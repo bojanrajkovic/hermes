@@ -5,6 +5,7 @@ import { settingsProblems } from "../scripts/worker-settings";
 const relay = {
   annotations: {},
   bindings: [
+    { name: "APNS_TOPIC", type: "plain_text" },
     { name: "COMMIT", type: "plain_text" },
     { name: "INVITES", type: "durable_object_namespace" },
     { name: "OPERATOR_TOKEN", type: "secret_text" },
@@ -52,6 +53,17 @@ describe("settingsProblems", () => {
     const extra = [...relay.bindings, { name: "COPY", type: "r2_bucket" }];
     expect(settingsProblems({ ...relay, bindings: extra })).toHaveLength(1);
     expect(settingsProblems({ ...relay, bindings: relay.bindings.slice(1) })).toHaveLength(1);
+  });
+
+  it("accepts all three Apple push key secrets, and reports a problem when one is missing", () => {
+    const apple = ["APNS_KEY", "APNS_KEY_ID", "APNS_TEAM_ID"].map((name) => ({
+      name,
+      type: "secret_text",
+    }));
+    expect(settingsProblems({ ...relay, bindings: [...relay.bindings, ...apple] })).toEqual([]);
+    expect(
+      settingsProblems({ ...relay, bindings: [...relay.bindings, ...apple.slice(1)] }),
+    ).toHaveLength(1);
   });
 
   it("reports an answer that is not settings", () => {

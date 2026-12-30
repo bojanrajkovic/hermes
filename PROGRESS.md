@@ -188,6 +188,11 @@ What is built and works, and what is known not to work or is unverified.
   organization Hermes names. A workflow attests the
   bundle and deploys it, and another checks hourly that the script Cloudflare
   runs is one the first attested. It runs at `hermes-relay.services.coderinserepeat.com`. See [plans/relay.md](plans/relay.md).
+- The relay sends notifications through Apple to phones that ask for them:
+  review requests, reviews, comments, mentions, and failed checks. It also wakes
+  a phone with a silent push when a pull request's state may have changed. The
+  relay sends both only when the operator has set an Apple push key. See
+  [plans/relay.md](plans/relay.md#notifications).
 
 **Build and tests**
 
@@ -347,6 +352,10 @@ What is built and works, and what is known not to work or is unverified.
   `GET /user/memberships/orgs/{org}` only when an organization's App reaches
   none of the user's repositories. Its tests stand in for GitHub. Every real
   sign-in so far reached repositories, so no real token has made that call.
+- **The relay's notifications.** The tests stand in for Apple and GitHub. No real
+  push has reached a phone, and the iOS app doesn't ask for notifications. The
+  relay assumes that a failed check suite's sender is the person who pushed the
+  commit. Nobody has checked that against a real delivery.
 - **Merging a stack from either app.** With the token from `gh`,
   `GitHubClient.merge` merged a stack of two pull requests in the playground
   repository. It threw an error with GitHub's reason when:

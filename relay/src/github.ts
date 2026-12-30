@@ -57,6 +57,8 @@ export async function refreshTokenForCode(
 
 export type Repository = { id: number; fullName: string };
 
+export type User = { id: number; login: string };
+
 /** What a refresh token is worth: its replacement, and the repositories its user can see. */
 export type Access = {
   refreshToken: string;
@@ -67,6 +69,8 @@ export type Access = {
    * sees no repository either, and stays affiliated.
    */
   affiliated: boolean;
+  /** The user the token belongs to. Undefined when the caller didn't ask, or GitHub's answer failed. */
+  user: User | undefined;
 };
 
 // shortcut: reads at most 4,000 repositories, because a Worker on the free plan may make 50
@@ -82,6 +86,8 @@ const pageSize = 100;
  * the user belongs to it. The token is the tenant App's, so GitHub answers for an
  * organization only where that App is installed.
  *
+ * `identify` says whether to ask GitHub who the user is.
+ *
  * Returns "refused" when GitHub refuses the token. Returns "spent" when GitHub replaces the
  * token and the listing then fails, so the user has to sign in again. Throws when GitHub
  * can't be reached for the refresh. The token is still unused then, so the client can retry
@@ -91,6 +97,7 @@ export async function accessForRefreshToken(
   app: AppCredentials,
   token: string,
   organization: string | undefined,
+  identify: boolean,
 ): Promise<Access | "refused" | "spent"> {
   const refreshed = await refresh({
     clientType: "github-app",
@@ -114,7 +121,20 @@ export async function accessForRefreshToken(
     return "spent";
   }
 
-  return { refreshToken: authentication.refreshToken, ...seen };
+  const user = identify ? await userOf(authentication.token) : undefined;
+
+  return { refreshToken: authentication.refreshToken, ...seen, user };
+}
+
+/**
+ * The user a token belongs to, or undefined when the request fails. It doesn't throw, because
+ * GitHub has already replaced the refresh token and the user would lose their session.
+ */
+async function userOf(token: string): Promise<User | undefined> {
+  return await request("GET /user", { headers: { authorization: `token ${token}` } }).then(
+    ({ data }) => ({ id: Number(data.id), login: data.login }),
+    () => undefined,
+  );
 }
 
 /** Lists the repositories a user token can see through the tenant's App, and whether its user is affiliated. */
