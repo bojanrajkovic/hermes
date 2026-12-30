@@ -6,10 +6,18 @@
 // binding gives the code somewhere to send data.
 
 const expectedBindings = [
+  "APNS_TOPIC:plain_text",
   "COMMIT:plain_text",
   "INVITES:durable_object_namespace",
   "OPERATOR_TOKEN:secret_text",
   "TENANT:durable_object_namespace",
+];
+
+/** The secrets that store the Apple push key. Only a relay that sends notifications has them. */
+const appleBindings = [
+  "APNS_KEY:secret_text",
+  "APNS_KEY_ID:secret_text",
+  "APNS_TEAM_ID:secret_text",
 ];
 
 /** Whether a value from Cloudflare's JSON has properties to read. */
@@ -58,8 +66,10 @@ export function settingsProblems(settings: unknown): string[] {
 
   const bindings: unknown[] = Array.isArray(settings["bindings"]) ? settings["bindings"] : [];
   const found = bindings.map((binding) => bindingName(binding)).sort(byCodeUnit);
-  if (JSON.stringify(found) !== JSON.stringify(expectedBindings)) {
-    problems.push(`bindings are ${JSON.stringify(found)}, not ${JSON.stringify(expectedBindings)}`);
+  const hasApple = found.some((binding) => appleBindings.includes(binding));
+  const expected = hasApple ? [...appleBindings, ...expectedBindings] : expectedBindings;
+  if (JSON.stringify(found) !== JSON.stringify(expected)) {
+    problems.push(`bindings are ${JSON.stringify(found)}, not ${JSON.stringify(expected)}`);
   }
 
   return problems;

@@ -44,6 +44,52 @@ describe("hello", () => {
     expect(hello(message)).toBeUndefined();
   });
 
+  describe("with a push part", () => {
+    const push = {
+      token: "ab12",
+      environment: "sandbox",
+      teams: ["0".repeat(64)],
+      ignored: ["1".repeat(64)],
+      reasons: ["review", "conflicts"],
+    };
+    const read = (part: object): unknown =>
+      hello(JSON.stringify({ type: "hello", refreshToken: "t", push: part }))?.push;
+
+    it("reads it, with the device token in lowercase", () => {
+      expect(read({ ...push, token: "AB12" })).toEqual(push);
+    });
+
+    it("drops unknown and repeated reasons", () => {
+      const reasons = ["review", "review", "deployed", "conflicts"];
+      expect(read({ ...push, reasons })).toEqual(push);
+      expect(read({ ...push, reasons: ["deployed"] })).toEqual({ ...push, reasons: [] });
+    });
+
+    it.each([
+      ["a token that is not hex", { token: "../1" }],
+      ["a token with half a byte", { token: "abc" }],
+      ["an empty token", { token: "" }],
+      ["a token of over 100 bytes", { token: "ab".repeat(101) }],
+      ["another environment", { environment: "staging" }],
+      ["a team that is not a hash", { teams: ["acme/reviewers"] }],
+      ["an `ignored` entry that is not a hash", { ignored: ["acme/site"] }],
+      ["no `ignored` list", { ignored: undefined }],
+      ["reasons that are not text", { reasons: [7] }],
+      ["no reasons", { reasons: undefined }],
+    ])("ignores a push part with %s, and still accepts the hello", (_name, changes) => {
+      const message = JSON.stringify({
+        type: "hello",
+        refreshToken: "ghr_abc",
+        push: { ...push, ...changes },
+      });
+      expect(hello(message)).toEqual({
+        refreshToken: "ghr_abc",
+        organization: undefined,
+        push: undefined,
+      });
+    });
+  });
+
   it("finds none in a binary message", () => {
     expect(hello(new ArrayBuffer(8))).toBeUndefined();
   });

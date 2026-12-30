@@ -1,8 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { verify } from "@octokit/webhooks-methods";
+import { apnsConfig, providerToken, sendPush, type ProviderToken, type Push } from "./apns";
 import { classifyDelivery } from "./delivery";
 import { accessForRefreshToken, refreshTokenForCode } from "./github";
 import { invites } from "./invites";
+import { parseJSON } from "./json";
+import { nameHash, pushPlan } from "./notify";
+import { Phones } from "./phones";
 import { decideRegistration, type Registration } from "./registration";
 import {
   authorizingSeconds,
@@ -78,6 +82,8 @@ export class Tenant extends DurableObject<Env> {
    */
   private closures = 0;
 
+  private readonly phones = new Phones(this.ctx.storage.sql);
+
   async register(body: unknown): Promise<RegistrationOutcome> {
     const decision = decideRegistration(body, await this.registration());
     switch (decision.outcome) {
@@ -125,12 +131,82 @@ export class Tenant extends DurableObject<Env> {
       case "delete":
         this.closeEverySocket(closeCode.tenantGone, "uninstalled");
         await this.ctx.storage.deleteAll();
-        break;
+
+        return "accepted";
       case "ignore":
         break;
     }
 
+    await this.notifyPhones(delivery);
+
     return "accepted";
+  }
+
+  /** Sends the pushes a delivery calls for, or deletes the phones of a user who was removed. */
+  private async notifyPhones(delivery: Delivery): Promise<void> {
+    const phones = this.phones.current(now());
+    if (phones.length === 0) {
+      return;
+    }
+
+    const plan = await pushPlan(delivery.event, parseJSON(delivery.body), phones);
+    switch (plan.action) {
+      case "forget":
+        this.phones.deleteUser(plan.user);
+        break;
+      case "send": {
+        const woken = plan.silent ? this.phones.takeSilent(now()) : [];
+        if (plan.silent) {
+          // Sets the alarm for the silent pushes that were held back.
+          await this.closeExpiredSessions();
+        }
+
+        await this.send([
+          ...plan.alerts.map((alert): Push => ({ kind: "alert", ...alert })),
+          ...woken.map((phone): Push => ({ kind: "silent", phone })),
+        ]);
+        break;
+      }
+    }
+  }
+
+  /**
+   * Sends pushes to Apple, and deletes each phone whose token Apple reports as invalid.
+   *
+   * shortcut: a Worker on the free plan may make 50 requests per invocation, so the relay
+   * drops any pushes past that number. Use a paid plan, or a queue, for a tenant with that
+   * many phones.
+   */
+  private async send(pushes: Push[]): Promise<void> {
+    const config = apnsConfig(this.env);
+    if (config === undefined || pushes.length === 0) {
+      return;
+    }
+
+    // The token is in storage because this object can leave memory between deliveries, and
+    // signing a new token each time could exceed Apple's limit.
+    // shortcut: each tenant signs its own token. Share one token if Apple responds with
+    // TooManyProviderTokenUpdates.
+    const last = await this.ctx.storage.get<ProviderToken>("providerToken");
+    const token = await providerToken(config, last, now()).catch(() => undefined);
+    if (token === undefined) {
+      console.log("APNS_KEY is not a .p8 key");
+
+      return;
+    }
+
+    if (token !== last) {
+      await this.ctx.storage.put("providerToken", token);
+    }
+
+    await Promise.all(
+      pushes.map(async (push) => {
+        const outcome = await sendPush(config.topic, token.jwt, push, now());
+        if (outcome === "dead") {
+          this.phones.delete(push.phone.token);
+        }
+      }),
+    );
   }
 
   /** Sends a delivery to the sockets whose user can see its repository. */
@@ -272,10 +348,13 @@ export class Tenant extends DurableObject<Env> {
     } satisfies Session);
     const { closures } = this;
 
+    const canPush = apnsConfig(this.env) !== undefined;
+    const push = canPush ? greeting.push : undefined;
     const access = await accessForRefreshToken(
       registration,
       greeting.refreshToken,
       greeting.organization,
+      push !== undefined && push.reasons.length > 0,
     ).catch(() => "unreachable" as const);
     if (access === "unreachable") {
       this.end(socket, closeCode.unreachable, "GitHub unreachable");
@@ -304,6 +383,14 @@ export class Tenant extends DurableObject<Env> {
       return;
     }
 
+    const identity =
+      access.user === undefined
+        ? undefined
+        : {
+            user: await nameHash("user", String(access.user.id)),
+            login: await nameHash("login", access.user.login),
+          };
+
     // Deliveries ran while GitHub answered. One may have deleted the tenant, or closed every
     // open socket because someone's access changed, which makes the list just read out of date.
     if ((await this.registration()) === undefined) {
@@ -325,6 +412,12 @@ export class Tenant extends DurableObject<Env> {
           open.id,
         );
       }
+
+      if (push?.reasons.length === 0) {
+        this.phones.delete(push.token);
+      } else if (push !== undefined && identity !== undefined) {
+        this.phones.save({ ...push, ...identity }, now());
+      }
     }
 
     await this.closeExpiredSessions();
@@ -336,6 +429,7 @@ export class Tenant extends DurableObject<Env> {
         refreshToken: access.refreshToken,
         expiresAt: open.expiresAt,
         repositories: access.repositories.map((repository) => repository.fullName),
+        push: canPush,
       }),
     );
     // The old refresh token is spent, so the client needs the session message either way.
@@ -346,7 +440,9 @@ export class Tenant extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
+    const owed = this.phones.takeOwed(now());
     await this.closeExpiredSessions();
+    await this.send(owed.map((phone) => ({ kind: "silent", phone })));
   }
 
   override webSocketClose(socket: WebSocket): void {
@@ -357,7 +453,13 @@ export class Tenant extends DurableObject<Env> {
     this.forget(socket);
   }
 
-  /** Closes the sockets whose session ran out, and sets the alarm for the next one that will. */
+  /**
+   * Closes the sockets whose session ran out. Then sets the object's one alarm for the
+   * earliest of these times:
+   * - when the next session runs out
+   * - when a held-back silent push is due
+   * - when a phone's row expires
+   */
   private async closeExpiredSessions(): Promise<void> {
     const sockets = this.ctx.getWebSockets();
     const sessions = sockets.map((socket) => sessionOf(socket));
@@ -371,8 +473,9 @@ export class Tenant extends DurableObject<Env> {
     }
 
     this.forgetSessionsWithoutSocket(sessions.filter((session) => !expired.includes(session)));
-    if (next !== undefined) {
-      await this.ctx.storage.setAlarm(next * 1000);
+    const times = [next, this.phones.nextDue(now())].filter((time) => time !== undefined);
+    if (times.length > 0) {
+      await this.ctx.storage.setAlarm(Math.min(...times) * 1000);
     }
   }
 
