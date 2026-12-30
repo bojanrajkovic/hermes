@@ -48,8 +48,16 @@ export type Alert = {
   detail: Detail;
 };
 
-/** The ID of the comment or review that a notification is about. Empty for other notifications. */
-type Detail = { comment: number } | { review: number } | Record<string, never>;
+/**
+ * The ID of the comment or review that a notification is about. Empty for other notifications.
+ * `comment` is the ID of a comment in the conversation, and `reviewComment` is the ID of a comment
+ * on the diff. The phone loads each kind from a different GitHub address.
+ */
+type Detail =
+  | { comment: number }
+  | { reviewComment: number }
+  | { review: number }
+  | Record<string, never>;
 
 export type PushPlan =
   /** Someone lost access: delete the phones of the user with this hash. */
@@ -155,7 +163,7 @@ async function alertsFor(event: string, payload: Payload, phones: Phone[]): Prom
     return [];
   }
 
-  const detail = detailOf(payload);
+  const detail = detailOf(event, payload);
   // Skips the phones of the person who caused the delivery. Check suites are the exception,
   // because the sender pushed the commit and needs to know that its checks failed.
   const actor =
@@ -214,7 +222,9 @@ function audiencesOf(event: string, payload: Payload): Audience[] {
     case "pull_request_review.submitted":
       return [mentions(review?.body), user("review", pull?.user?.id)];
     case "pull_request_review_comment.created":
-      return [mentions(comment?.body), user("comment", pull?.user?.id)];
+      // GitHub also sends a `pull_request_review` delivery for each diff comment, and that delivery
+      // notifies the author.
+      return [mentions(comment?.body)];
     case "issue_comment.created": {
       // GitHub sends `issue_comment` for comments on issues and on pull requests. It sets
       // `issue.pull_request` only for a pull request.
@@ -232,12 +242,23 @@ function audiencesOf(event: string, payload: Payload): Audience[] {
   }
 }
 
-function detailOf({ comment, review }: Payload): Detail {
-  if (comment !== undefined && comment !== null) {
-    return { comment: comment.id };
+function detailOf(event: string, payload: Payload): Detail {
+  const comment = payload.comment?.id;
+  const review = payload.review?.id;
+
+  if (event === "issue_comment" && comment !== undefined) {
+    return { comment };
   }
 
-  return review === undefined || review === null ? {} : { review: review.id };
+  if (event === "pull_request_review_comment" && comment !== undefined) {
+    return { reviewComment: comment };
+  }
+
+  if (event === "pull_request_review" && review !== undefined) {
+    return { review };
+  }
+
+  return {};
 }
 
 function user(reason: AlertReason, id: number | undefined): Audience {

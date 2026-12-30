@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { decode, verify } from "hono/utils/jwt/jwt";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { apnsConfig, providerToken, sendPush, type Push } from "../src/apns";
 import type { Phone } from "../src/notify";
 
@@ -118,17 +119,20 @@ describe("sendPush", () => {
     });
   });
 
-  it("includes a review's ID, and omits both IDs for failed checks", async () => {
+  it("includes the ID of a review or a diff comment, and omits it for failed checks", async () => {
     const sent = apple();
 
     await sendPush("app", "jwt", { ...alert, reason: "review", detail: { review: 91 } }, 1000);
+    const mention: Push = { ...alert, reason: "mention", detail: { reviewComment: 82 } };
+    await sendPush("app", "jwt", mention, 1000);
     await sendPush("app", "jwt", { ...alert, reason: "checks_failed", detail: {} }, 1000);
 
-    expect(sent.map(({ body }) => body)).toMatchObject([
-      { hermes: { repository: 7, number: 5, reason: "review", review: 91, user: "user-hash" } },
-      { hermes: { repository: 7, number: 5, reason: "checks_failed", user: "user-hash" } },
+    const common = { repository: 7, number: 5, user: "user-hash" };
+    expect(sent.map(({ body }) => z.object({ hermes: z.unknown() }).parse(body).hermes)).toEqual([
+      { ...common, reason: "review", review: 91 },
+      { ...common, reason: "mention", reviewComment: 82 },
+      { ...common, reason: "checks_failed" },
     ]);
-    expect(JSON.stringify(sent[1]?.body)).not.toMatch(/"(?:comment|review)":/v);
   });
 
   it("sends a silent push, to the sandbox for a development build", async () => {

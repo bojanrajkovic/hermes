@@ -410,7 +410,8 @@ pick the phones to notify:
 | `pull_request`, `review_requested`, for a person | `review_requested` | The requested reviewer. |
 | `pull_request`, `review_requested`, for a team | `team_review_requested` | Phones with that team's hash. |
 | `pull_request_review`, `submitted` | `review` | The pull request's author. |
-| `issue_comment` or `pull_request_review_comment`, `created` | `comment` | The pull request's author. A comment on an issue notifies only the people it mentions. |
+| `issue_comment`, `created` | `comment` | The pull request's author. A comment on an issue notifies only the people it mentions. |
+| `pull_request_review_comment`, `created` | `mention` | Only the people it mentions. GitHub also sends a `pull_request_review` delivery for each diff comment, and that delivery notifies the author. |
 | A new comment, a submitted review, or an opened pull request | `mention` | Each `@login` in its text, except in code. |
 | `check_suite`, `completed`, with conclusion `failure`, `timed_out`, or `startup_failure` | `checks_failed` | The delivery's sender, who pushed the commit. For a fork's commit, GitHub sends a check suite with an empty pull request list, so the relay skips that delivery. |
 
@@ -457,8 +458,12 @@ The other parts of a push:
 - `mutable-content` lets the phone replace the text before it shows the
   notification. If the phone can't load the pull request, it shows the title and
   body from the push.
-- `comment` or `review` is the ID of the comment or review that the notification
-  is about. Other notifications omit both.
+- One of three fields contains the ID of the comment or review that the
+  notification is about. Other notifications omit all three. The fields are:
+  - `comment`: a comment in the conversation.
+  - `reviewComment`: a comment on the diff. It has its own field because the
+    phone loads each kind of comment from a different GitHub address.
+  - `review`: a review.
 - The `apns-collapse-id` header is the repository, number, and reason, so a
   second comment on a pull request replaces the first one's notification.
 - The `apns-expiration` header tells Apple to stop trying to deliver a

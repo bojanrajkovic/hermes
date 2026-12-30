@@ -137,24 +137,41 @@ describe("a new comment", () => {
   const comment = { id: 81, user: bob, body: "Why?" };
   const onPullRequest = { number: 5, user: ann, pull_request: { url: "https://github.test" } };
 
-  it("notifies the author about conversation and diff comments, and includes the comment's ID", async () => {
+  it("in the conversation notifies the author and puts the comment's ID in `comment`", async () => {
     const phone = await phoneOf(ann);
-    const common = { action: "created", repository: { id: 7 }, comment, sender: bob };
-    const alert = {
-      phone,
-      repository: 7,
-      number: 5,
-      reason: "comment",
-      detail: { comment: 81 },
+    const payload = {
+      action: "created",
+      repository: { id: 7 },
+      issue: onPullRequest,
+      comment,
+      sender: bob,
     };
-    expect(await pushPlan("issue_comment", { ...common, issue: onPullRequest }, [phone])).toEqual({
+    expect(await pushPlan("issue_comment", payload, [phone])).toEqual({
       action: "send",
-      alerts: [alert],
+      alerts: [{ phone, repository: 7, number: 5, reason: "comment", detail: { comment: 81 } }],
       silent: false,
     });
-    expect(
-      await pushPlan("pull_request_review_comment", { ...common, pull_request: pull }, [phone]),
-    ).toEqual({ action: "send", alerts: [alert], silent: false });
+  });
+
+  it("on the diff notifies only the people it mentions and puts the comment's ID in `reviewComment`", async () => {
+    const phone = await phoneOf(ann);
+    const payload = {
+      action: "created",
+      repository: { id: 7 },
+      pull_request: pull,
+      comment,
+      sender: bob,
+    };
+    expect(await alerts("pull_request_review_comment", payload, [phone])).toEqual([]);
+
+    const mention = { ...payload, comment: { ...comment, body: "@ann why?" } };
+    expect(await pushPlan("pull_request_review_comment", mention, [phone])).toEqual({
+      action: "send",
+      alerts: [
+        { phone, repository: 7, number: 5, reason: "mention", detail: { reviewComment: 81 } },
+      ],
+      silent: false,
+    });
   });
 
   it("does not notify an author who comments", async () => {
