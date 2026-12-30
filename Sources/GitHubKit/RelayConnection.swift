@@ -12,6 +12,9 @@ public struct RelaySession: Sendable, Equatable {
     /// Whether the relay sends notifications to iPhones and iPads. False when the relay's operator hasn't set
     /// up notifications.
     public let sendsNotifications: Bool
+    /// Whether the relay can say which events should notify the user of a Mac. False for a relay that doesn't
+    /// know the field.
+    public let namesReasons: Bool
 }
 
 /// One webhook delivery, as GitHub sent it to the relay.
@@ -22,6 +25,8 @@ public struct RelayEvent: Sendable, Equatable {
     public let delivery: String
     /// The delivery's JSON body.
     public let payload: Data
+    /// Why the event should notify the user. Nil for an event that shouldn't.
+    public let notification: RelayNotification?
 }
 
 /// One message from the relay.
@@ -42,13 +47,15 @@ public enum RelayMessage: Sendable, Equatable {
             }
             self = .session(RelaySession(
                 refreshToken: token, expiresAt: Date(timeIntervalSince1970: expiresAt), repositories: repositories,
-                sendsNotifications: object["push"] as? Bool ?? false
+                sendsNotifications: object["push"] as? Bool ?? false, namesReasons: object["notify"] as? Bool ?? false
             ))
         case "event":
             guard let name = object["event"] as? String, let delivery = object["delivery"] as? String,
                   let payload = object["payload"] as? [String: Any],
                   let body = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
-            self = .event(RelayEvent(name: name, delivery: delivery, payload: body))
+            // The store applies the event even when `notify` doesn't parse.
+            let notification = (object["notify"] as? [String: Any]).flatMap(RelayNotification.init)
+            self = .event(RelayEvent(name: name, delivery: delivery, payload: body, notification: notification))
         default:
             return nil
         }
@@ -127,15 +134,21 @@ public final class RelayConnection: Sendable {
     ///
     /// `push` says which notifications the relay sends to this device. Without it, the relay keeps
     /// what the device last asked for.
-    static func hello(refreshToken: String, organization: String?, push: RelayPush? = nil) -> String {
+    ///
+    /// `reasons` is sent as `"notify":{"reasons":["comment","review"]}`. The relay then says which events on this
+    /// connection happened for one of those reasons. The field is left out when the set is empty.
+    static func hello(refreshToken: String, organization: String?, push: RelayPush? = nil, reasons: Set<AlertReason> = []) -> String {
+        struct Notify: Encodable { let reasons: [String] }
         struct Hello: Encodable {
             let type = "hello"
             let refreshToken: String
             let organization: String?
             let push: RelayPush?
+            let notify: Notify?
         }
+        let notify = reasons.isEmpty ? nil : Notify(reasons: reasons.map(\.rawValue).sorted())
         // The encoder leaves out a field that is nil.
-        let frame = try? JSONEncoder().encode(Hello(refreshToken: refreshToken, organization: organization, push: push))
+        let frame = try? JSONEncoder().encode(Hello(refreshToken: refreshToken, organization: organization, push: push, notify: notify))
         return String(decoding: frame ?? Data(), as: UTF8.self)
     }
 
@@ -147,8 +160,10 @@ public final class RelayConnection: Sendable {
     ///   - organization: The login of the organization the tenant belongs to, when known.
     ///   - push: The notifications this device asks for. Nil on a Mac, and on an iPhone or iPad that never asked
     ///     for any.
+    ///   - reasons: The reasons that this Mac asks the relay to name. Empty on an iPhone or iPad.
     public init(
-        tenant: RelayTenant, refreshToken: String, organization: String? = nil, push: RelayPush? = nil, session: URLSession = .shared
+        tenant: RelayTenant, refreshToken: String, organization: String? = nil, push: RelayPush? = nil,
+        reasons: Set<AlertReason> = [], session: URLSession = .shared
     ) {
         let task = session.webSocketTask(with: Self.url(for: tenant))
         self.task = task
@@ -156,7 +171,8 @@ public final class RelayConnection: Sendable {
         // URLSession holds the frame until the socket is open. A hello that can't be sent
         // ends the connection as a failure, which keeps the token: left open, the relay
         // would close it as unauthorized after its 60 seconds.
-        task.send(.string(Self.hello(refreshToken: refreshToken, organization: organization, push: push))) { error in if error != nil { task.cancel() } }
+        let hello = Self.hello(refreshToken: refreshToken, organization: organization, push: push, reasons: reasons)
+        task.send(.string(hello)) { error in if error != nil { task.cancel() } }
 
         let (events, continuation) = AsyncStream.makeStream(of: Event.self)
         self.events = events

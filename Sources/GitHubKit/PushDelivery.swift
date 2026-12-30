@@ -19,13 +19,13 @@ public final class PushDelivery: Sendable {
     /// - Parameter deliver: The handler that iOS gave the extension.
     public init(of original: UNNotificationContent, to deliver: @escaping (UNNotificationContent) -> Void) {
         pending = OSAllocatedUnfairLock(uncheckedState: Pending(original: original, deliver: deliver))
-        guard let alert = PushAlert(userInfo: original.userInfo) else {
+        guard let alert = PushAlert(userInfo: original.userInfo), let user = PushAlert.user(in: original.userInfo) else {
             finish()
             return
         }
         Task {
             do {
-                finish(with: try await NotificationText.load(for: alert))
+                finish(with: try await NotificationText.load(for: alert, user: user))
             } catch {
                 Self.log.error("couldn't load a notification's text: \(describe(error), privacy: .public)")
                 finish()

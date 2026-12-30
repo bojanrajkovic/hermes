@@ -15,13 +15,20 @@ import Testing
         #expect(message == .session(RelaySession(
             refreshToken: "r2", expiresAt: Date(timeIntervalSince1970: 1_700_000_000),
             repositories: [RepositoryRef(owner: "octo", name: "app"), RepositoryRef(owner: "octo", name: "web")],
-            sendsNotifications: true
+            sendsNotifications: true, namesReasons: false
         )))
     }
 
     @Test func aSessionWithoutAPushFlagMeansNoNotifications() {
-        #expect(message(#"{"type":"session","refreshToken":"r2","expiresAt":0,"repositories":[]}"#)
-            == .session(RelaySession(refreshToken: "r2", expiresAt: Date(timeIntervalSince1970: 0), repositories: [], sendsNotifications: false)))
+        func isRead(_ flags: String, namesReasons: Bool) -> Bool {
+            message(#"{"type":"session","refreshToken":"r2","expiresAt":0,"repositories":[]\#(flags)}"#) == .session(RelaySession(
+                refreshToken: "r2", expiresAt: Date(timeIntervalSince1970: 0), repositories: [], sendsNotifications: false,
+                namesReasons: namesReasons
+            ))
+        }
+
+        #expect(isRead("", namesReasons: false))
+        #expect(isRead(#","notify":true"#, namesReasons: true))
     }
 
     @Test func anEventKeepsThePayloadForTheWebhookReader() throws {
@@ -37,6 +44,51 @@ import Testing
         #expect(event.name == "pull_request")
         #expect(event.delivery == "d-1")
         #expect(WebhookEvent(payload: event.payload) == WebhookEvent(repository: RepositoryRef(owner: "octo", name: "app"), pullRequest: 7))
+    }
+
+    /// The event of a frame whose `notify` field is `notify`.
+    private func event(notify: String) throws -> RelayEvent {
+        let message = message(#"{"type":"event","event":"issue_comment","delivery":"d-1","notify":\#(notify),"payload":{"action":"created"}}"#)
+        guard case .event(let event) = try #require(message) else { throw CancellationError() }
+        return event
+    }
+
+    @Test func anEventSaysWhyItShouldNotifyTheUser() throws {
+        let comment = try #require(try event(notify: #"{"repository":7,"number":5,"reason":"comment","comment":91}"#).notification)
+
+        #expect(comment.alert.repository == 7)
+        #expect(comment.alert.number == 5)
+        #expect(comment.alert.reason == .comment)
+        #expect(comment.alert.remark == .comment(91))
+        #expect(comment.team == nil)
+    }
+
+    @Test(arguments: [
+        "true", "{}", #"{"repository":7,"number":5,"reason":"ready_to_merge"}"#, #"{"number":5,"reason":"comment","comment":91}"#,
+        #"{"repository":7,"number":5,"reason":"team_review_requested"}"#,
+    ])
+    func anEventIsReadWhenItsNotifyObjectIsNot(notify: String) throws {
+        let event = try event(notify: notify)
+
+        #expect(event.notification == nil)
+        #expect(event.payload == Data(#"{"action":"created"}"#.utf8))
+    }
+
+    @Test func aTeamReviewRequestNotifiesOnlyAMemberOfTheTeam() throws {
+        let fields = #"{"repository":7,"number":5,"reason":"team_review_requested","team":"acme/reviewers"}"#
+        let request = try #require(try event(notify: fields).notification)
+        func isWanted(_ teams: Set<Reviewer>) -> Bool { request.isWanted(reasons: [.teamReviewRequested], teams: teams) }
+
+        #expect(isWanted([.team(organization: "Acme", slug: "Reviewers")]))
+        #expect(!isWanted([.team(organization: "acme", slug: "design"), .team(organization: "octo", slug: "reviewers"), .user(login: "acme/reviewers")]))
+        #expect(!isWanted([]))
+    }
+
+    @Test func aReasonWhoseSwitchIsOffDoesNotNotify() throws {
+        let failed = try #require(try event(notify: #"{"repository":7,"number":5,"reason":"checks_failed"}"#).notification)
+
+        #expect(failed.isWanted(reasons: [.checksFailed], teams: []))
+        #expect(!failed.isWanted(reasons: [.comment], teams: []))
     }
 
     @Test func framesHermesDoesNotKnowAreSkipped() {
@@ -96,6 +148,13 @@ import Testing
              "push": {"token": "0a1b", "environment": "sandbox", "reasons": ["checks_failed", "ready_to_merge", "team_review_requested"],
                       "teams": ["cf356384cd0e71aacf27fab41e3e08766eab28dc484369bc10e5208547b68ae9"]}}
             """
+        #expect(try JSONSerialization.jsonObject(with: Data(hello.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: Data(expected.utf8)) as? NSDictionary)
+    }
+
+    @Test func theHelloOfAMacAsksTheRelayToNameReasons() throws {
+        let hello = RelayConnection.hello(refreshToken: "token", organization: nil, reasons: [.review, .checksFailed])
+
+        let expected = #"{"type": "hello", "refreshToken": "token", "notify": {"reasons": ["checks_failed", "review"]}}"#
         #expect(try JSONSerialization.jsonObject(with: Data(hello.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: Data(expected.utf8)) as? NSDictionary)
     }
 
