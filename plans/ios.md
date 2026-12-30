@@ -875,7 +875,8 @@ stateDiagram-v2
     Log --> NoLog: GitHub has no log
 ```
 
-A failed job's page has a Re-run Job button. The list ends with a Re-run Failed
+A failed job's page shows Re-run Job as an icon button beside the button that
+opens the check in the browser. The list ends with a Re-run Failed
 Jobs button when it has a job that can run again. Both apps use
 `Check.canRerun` and `CheckList.rerunnableRuns` to decide when to show these
 buttons. `ChecksModel` sends the request and then reloads the list. If the

@@ -31,22 +31,22 @@ struct CheckPage: View {
     }
 
     private func header(of check: Check) -> some View {
-        VStack(alignment: .leading, spacing: Theme.rowGlyphSpacing) {
-            CheckPageTitle(check: check)
+        CheckPageTitle(check: check) {
             if check.canRerun, let job = check.jobID {
                 RerunButton(title: "Re-run Job") { await model.rerun(.job(job), on: target.commit, in: store) }
-                    .buttonStyle(.bordered)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
         .padding(.vertical, Theme.rowGlyphSpacing)
     }
 }
 
-/// A check's glyph, name, state, and duration, and the button that opens its page in the browser.
-private struct CheckPageTitle: View {
+/// Shows a check's glyph, name, state, and duration in a row. At the trailing edge, the row shows
+/// `actions` and then the button that opens the check's page in the browser. It applies an
+/// icon-only label style to both.
+private struct CheckPageTitle<Actions: View>: View {
     let check: Check
+    @ViewBuilder let actions: Actions
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -70,20 +70,29 @@ private struct CheckPageTitle: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             Spacer(minLength: Theme.rowGlyphSpacing)
-            if let url = check.url {
-                Button { openURL(url) } label: {
-                    Label(check.linkTitle, systemImage: "arrow.up.forward.square")
-                        .labelStyle(.iconOnly)
-                        .frame(minWidth: Theme.tapSize, minHeight: Theme.tapSize)
-                        .contentShape(.rect)
+            HStack(spacing: 0) {
+                actions
+                if let url = check.url {
+                    Button { openURL(url) } label: { Label(check.linkTitle, systemImage: "arrow.up.forward.square") }
                 }
             }
+            .labelStyle(TapSizedIconLabelStyle())
         }
     }
 }
 
+/// Shows only a label's icon, in a frame that is large enough to tap.
+private struct TapSizedIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label(configuration)
+            .labelStyle(.iconOnly)
+            .frame(minWidth: Theme.tapSize, minHeight: Theme.tapSize)
+            .contentShape(.rect)
+    }
+}
+
 /// A button that asks GitHub to run jobs again. After a tap, it shows a spinner and stays disabled
-/// until the checks have reloaded.
+/// until the checks have reloaded. The label style in the environment controls whether it shows its title.
 struct RerunButton: View {
     let title: String
     let rerun: () async -> Void
@@ -98,13 +107,10 @@ struct RerunButton: View {
                 isRunning = false
             }
         } label: {
-            HStack(spacing: Theme.rowGlyphSpacing) {
-                if isRunning {
-                    ProgressView()
-                } else {
-                    Image(systemName: "arrow.clockwise").accessibilityHidden(true)
-                }
+            Label {
                 Text(title)
+            } icon: {
+                if isRunning { ProgressView() } else { Image(systemName: "arrow.clockwise") }
             }
         }
         .disabled(isRunning)
