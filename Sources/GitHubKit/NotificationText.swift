@@ -33,6 +33,20 @@ extension UNMutableNotificationContent {
     fileprivate static let urlKey = "url"
 }
 
+extension UNUserNotificationCenter {
+    /// Posts a notification from this device.
+    ///
+    /// - Parameters:
+    ///   - id: A notification with the same ID replaces the earlier one.
+    ///   - sound: Nil for a silent notification.
+    public func post(_ text: NotificationText, id: String, sound: UNNotificationSound? = nil) async throws {
+        let content = UNMutableNotificationContent()
+        content.show(text)
+        content.sound = sound
+        try await add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+}
+
 extension UNNotificationContent {
     /// The page that a tap on the notification opens. Nil for a notification that still has the relay's
     /// own text, because the push contains no address.
@@ -75,17 +89,24 @@ struct RESTRemark: Decodable, Equatable, Sendable {
 }
 
 extension NotificationText {
-    /// Loads the alert's pull request or issue from GitHub with the notified user's token, and writes the
-    /// notification.
+    /// Loads the text of a push's alert with the notified user's token.
     ///
-    /// - Throws: `GitHubError.signedOut` when the alert's user isn't signed in on this device, and the errors
-    ///   of `SignInStorage.all()` and `GitHubClient.get(_:as:)`.
+    /// - Parameter user: The hash of the user's ID, from the push.
+    /// - Throws: `GitHubError.signedOut` when the user isn't signed in on this device, and the errors
+    ///   of `SignInStorage.all()` and `load(for:client:)`.
     public static func load(
-        for alert: PushAlert, storage: any SignInStorage = KeychainStorage(), session: URLSession = .shared
+        for alert: PushAlert, user: String, storage: any SignInStorage = KeychainStorage(), session: URLSession = .shared
     ) async throws -> NotificationText {
-        guard let signIn = try storage.all().user(withHash: alert.user) else { throw GitHubError.signedOut }
-        let client = GitHubClient(session: session, login: signIn.login, tokens: TokenStore(storage: storage, session: session))
+        guard let signIn = try storage.all().user(withHash: user) else { throw GitHubError.signedOut }
+        let tokens = TokenStore(storage: storage, session: session)
+        return try await load(for: alert, client: GitHubClient(session: session, login: signIn.login, tokens: tokens))
+    }
 
+    /// Loads the alert's pull request or issue from GitHub, and writes the notification.
+    ///
+    /// - Throws: The errors of `GitHubClient.get(_:as:)`, and `GitHubError.decoding` when the response isn't a
+    ///   pull request or an issue.
+    public static func load(for alert: PushAlert, client: GitHubClient) async throws -> NotificationText {
         async let item = client.get("/repositories/\(alert.repository)/issues/\(alert.number)", as: RESTItem.self)
         let remark = if let path = alert.remarkPath { try await client.get(path, as: RESTRemark.self) } else { nil as RESTRemark? }
         return try await NotificationText(reason: alert.reason, item: item, remark: remark)

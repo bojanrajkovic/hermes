@@ -6,6 +6,9 @@ public struct PullRequestState: Hashable, Codable, Sendable {
     public let key: ItemKey
     public let reason: StateReason
 
+    /// The ID of the state's notification. A later notification about the same state replaces the earlier one.
+    public var notificationID: String { "\(key)/\(reason.rawValue)" }
+
     public init(key: ItemKey, reason: StateReason) {
         self.key = key
         self.reason = reason

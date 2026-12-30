@@ -43,13 +43,13 @@ public struct RootView: View {
         }
         .onChange(of: model.accounts.signIns.map(\.login)) {
             // After the last user signs out, tell each relay to stop its notifications before the connections close.
-            if model.accounts.signIns.isEmpty { model.relays.relays.updatePush() }
+            if model.accounts.signIns.isEmpty { model.relays.relays.updateNotifications() }
             updateRelays()
         }
         // The teams can load after the relays connect, and a relay needs them for team review requests.
-        .onChange(of: model.push.teams) { model.relays.relays.updatePush() }
+        .onChange(of: model.push.teams) { model.relays.relays.updateNotifications() }
         // The ignore list also changes when iCloud sends a change from another device.
-        .onChange(of: model.push.ignored) { model.relays.relays.updatePush() }
+        .onChange(of: model.push.ignored) { model.relays.relays.updateNotifications() }
         // The user can tap a notification before this view appears.
         .onChange(of: model.push.tappedPage, initial: true) {
             if let page = model.push.tappedPage {

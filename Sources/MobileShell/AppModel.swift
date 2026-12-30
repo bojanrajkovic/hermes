@@ -59,7 +59,7 @@ final class AppModel {
         if let user, !Demo.isOn {
             try? FileManager.default.removeItem(at: StoreSnapshot.url)
             try? FileManager.default.removeItem(at: ArchiveCache.defaultRoot)
-            push.forgetStates(of: user.login)
+            push.choices.forgetStates(of: user.login)
         }
         if let login = accounts.currentLogin, let client = accounts.client {
             let user = UserModel(login: login, client: client, ignoreList: ignoreList)

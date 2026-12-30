@@ -153,6 +153,11 @@ public final class GitHubStore {
         return signals
     }
 
+    /// The teams the viewer is on, from every account whose lists have loaded.
+    public var viewerTeams: Set<Reviewer> {
+        accounts.values.reduce(into: []) { $0.formUnion($1.signals.teams) }
+    }
+
     public func pullRequest(_ key: ItemKey) -> PullRequest? { pullRequests[key] }
 
     public func issue(_ key: ItemKey) -> Issue? { issues[key] }

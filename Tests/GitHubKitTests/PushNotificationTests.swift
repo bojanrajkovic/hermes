@@ -31,7 +31,6 @@ private func userInfo(_ hermes: String) throws -> [AnyHashable: Any] {
             #expect(alert.repository == 1234)
             #expect(alert.number == 56)
             #expect(alert.reason.rawValue == code)
-            #expect(alert.user == octocat)
         }
     }
 
@@ -164,7 +163,7 @@ extension ClientTests {
         )))
         let storage = MemoryStorage([signIn("monalisa", userID: 2), signIn("octocat", userID: 583231)])
 
-        let text = try await NotificationText.load(for: alert, storage: storage, session: StubProtocol.session())
+        let text = try await NotificationText.load(for: alert, user: octocat, storage: storage, session: StubProtocol.session())
 
         #expect(text.title == "Sign each delivery")
         #expect(text.body == "alice mentioned you: Done.")
@@ -180,7 +179,8 @@ extension ClientTests {
         )))
 
         await #expect(throws: GitHubError.signedOut) {
-            try await NotificationText.load(for: alert, storage: MemoryStorage([signIn("monalisa", userID: 2)]), session: StubProtocol.session())
+            let storage = MemoryStorage([signIn("monalisa", userID: 2)])
+            return try await NotificationText.load(for: alert, user: octocat, storage: storage, session: StubProtocol.session())
         }
         #expect(StubProtocol.requests.withLock { $0.isEmpty })
     }

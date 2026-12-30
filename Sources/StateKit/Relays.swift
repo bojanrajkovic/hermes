@@ -190,10 +190,15 @@ public final class Relays {
     /// Called with the accounts whose repositories changed since the tenant's last session.
     @ObservationIgnored public var onRepositoriesChanged: (Set<String>) -> Void = { _ in }
     /// Returns the notifications that this device asks each relay for. Nil on a Mac, and on an iPhone or iPad
-    /// that never asked for any. After a change, call `updatePush()`.
+    /// that never asked for any. After a change, call `updateNotifications()`.
     @ObservationIgnored public var push: () -> RelayPush? = { nil }
     /// The notifications that each tenant's last hello asked for, by the tenant's ID.
     @ObservationIgnored private var sentPush: [String: RelayPush] = [:]
+    /// Returns the reasons that this Mac asks each relay to send with events. Empty on an iPhone or iPad, and on
+    /// a Mac where notifications are off. After a change, call `updateNotifications()`.
+    @ObservationIgnored public var reasons: () -> Set<AlertReason> = { [] }
+    /// The reasons that each tenant's last hello asked for, by the tenant's ID.
+    @ObservationIgnored private var sentReasons: [String: Set<AlertReason>] = [:]
 
     @ObservationIgnored private var connections: [String: RelayConnection] = [:]
     /// When each tenant's connection started, which also tells it from an earlier one.
@@ -224,6 +229,7 @@ public final class Relays {
     /// Opens a page in the browser.
     private let open: @MainActor (URL) -> Void
     public static let key = "relayMemberships"
+    public static let namesReasonsKey = "relayNamesReasons"
     static let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "relay")
 
     public init(defaults: UserDefaults, api: RelayAPI = RelayAPI(), open: @escaping @MainActor (URL) -> Void) {
@@ -234,6 +240,7 @@ public final class Relays {
         declined = Set(defaults.stringArray(forKey: "relayDeclined") ?? [])
         gone = Set(defaults.stringArray(forKey: "relayGone") ?? [])
         sendsNotifications = Set(defaults.stringArray(forKey: "relaySendsNotifications") ?? [])
+        namesReasons = Set(defaults.stringArray(forKey: Self.namesReasonsKey) ?? [])
         states = Dictionary(uniqueKeysWithValues: gone.map { ($0, .gone) })
     }
 
@@ -339,6 +346,7 @@ public final class Relays {
         failures[membership.id] = nil
         gone.remove(membership.id)
         sendsNotifications.remove(membership.id)
+        namesReasons.remove(membership.id)
         // A sign-in the browser has not come back from is no longer wanted.
         signIns = signIns.filter { $0.value.tenantID != membership.id }
         memberships.removeAll { $0.id == membership.id }
@@ -354,6 +362,12 @@ public final class Relays {
     /// saved, so the app knows them before the first connection of a launch.
     public internal(set) var sendsNotifications: Set<String> {
         didSet { defaults.set(sendsNotifications.sorted(), forKey: "relaySendsNotifications") }
+    }
+
+    /// The IDs of the tenants whose relay can send reasons with events, according to each tenant's last session.
+    /// They're saved for the same reason as `sendsNotifications`.
+    public private(set) var namesReasons: Set<String> {
+        didSet { defaults.set(namesReasons.sorted(), forKey: Self.namesReasonsKey) }
     }
 
     // MARK: Joining and signing in
@@ -515,12 +529,16 @@ public final class Relays {
 
     @ObservationIgnored private var isSuspended = false
 
-    /// Reconnects each tenant whose last hello asked for different notifications than `push` returns now. A relay
-    /// reads the choice only from the hello, so a change needs a new connection. If a tenant is still waiting for
-    /// its session, the check runs when the session arrives, because the relay may have already used the refresh
-    /// token.
-    public func updatePush() {
-        for case (let id, .connected) in states where sendsNotifications.contains(id) && sentPush[id] != push() { close(id) }
+    /// Reconnects each tenant whose last hello doesn't match what `push` and `reasons` return
+    /// now. A relay reads the choice only from the hello, so a change needs a new connection. If a tenant is still
+    /// waiting for its session, the check runs when the session arrives, because the relay may have already used the
+    /// refresh token.
+    public func updateNotifications() {
+        for case (let id, .connected) in states {
+            let isPushChanged = sendsNotifications.contains(id) && sentPush[id] != push()
+            let areReasonsChanged = namesReasons.contains(id) && sentReasons[id] != reasons()
+            if isPushChanged || areReasonsChanged { close(id) }
+        }
         sync()
     }
 
@@ -560,7 +578,11 @@ public final class Relays {
         states[id] = .connecting
         let push = push()
         sentPush[id] = push
-        let connection = RelayConnection(tenant: membership.tenant, refreshToken: token, organization: membership.organization, push: push)
+        let reasons = reasons()
+        sentReasons[id] = reasons
+        let connection = RelayConnection(
+            tenant: membership.tenant, refreshToken: token, organization: membership.organization, push: push, reasons: reasons
+        )
         connections[id] = connection
         // One task reads the connection in order. The relay can send a session and close in
         // the same instant, and the session's token has to be stored before the ending
@@ -605,6 +627,11 @@ public final class Relays {
             } else {
                 sendsNotifications.remove(membership.id)
             }
+            if session.namesReasons {
+                namesReasons.insert(membership.id)
+            } else {
+                namesReasons.remove(membership.id)
+            }
             // When access may have changed, such as after a repository is created, the relay closes every socket.
             // The new session lists the repositories that GitHub now lets this user see, so comparing it with
             // the last list finds the change.
@@ -613,7 +640,7 @@ public final class Relays {
             }
             lastRepositories[membership.id] = repositories
             Self.log.notice("tenant \(membership.id.prefix(8), privacy: .public) covers \(session.repositories.count) repositories")
-            if isSuspended { close(membership.id) } else { updatePush() }
+            if isSuspended { close(membership.id) } else { updateNotifications() }
         case .event(let event):
             lastEvents[membership.id] = .now
             onEvent(event)

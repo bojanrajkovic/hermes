@@ -440,12 +440,48 @@ struct RelayFlowTests {
 
     // MARK: Notifications
 
-    /// The codes in the `reasons` list of each hello that the relay got. Nil for a hello without a `push` part.
-    private func reasons(in frames: [String]) throws -> [[String]?] {
+    /// Returns the codes in the `reasons` list of each hello that the relay received, or nil for a hello without `part`.
+    ///
+    /// - Parameter part: `push` for a phone's hello, and `notify` for a Mac's.
+    private func reasons(in frames: [String], part: String = "push") throws -> [[String]?] {
         try frames.map { frame in
             let hello = try JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any]
-            return (hello?["push"] as? [String: Any])?["reasons"] as? [String]
+            return (hello?[part] as? [String: Any])?["reasons"] as? [String]
         }
+    }
+
+    @Test func aChangedSwitchReconnectsAMacToARelayThatSendsReasons() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = Self.session.replacing("}", with: #","notify":true}"#)
+        let (tenant, relay) = try await connectedTenant(sending: session, closingWith: nil)
+        defer {
+            relay.listener.cancel()
+            RelayKeychain.set(refreshToken: nil, for: tenant)
+        }
+        let relays = makeRelays()
+        func connected() async throws {
+            try await waitFor { if case .connected = relays.states[tenant.id] { true } else { false } }
+        }
+
+        relays.sync()
+        try await connected()
+        #expect(relays.namesReasons == [tenant.id])
+
+        relays.reasons = { [.mention] }
+        relays.updateNotifications()
+        #expect(relays.isConnecting)
+        try await connected()
+
+        // An unchanged choice keeps the connection open.
+        relays.updateNotifications()
+        #expect(!relays.isConnecting)
+        relays.stopAll()
+        #expect(try reasons(in: relay.seen.withLock { $0.frames }, part: "notify") == [nil, ["mention"]])
+
+        // The app saves which relays can send reasons, until the user removes the relay.
+        #expect(makeRelays().namesReasons == [tenant.id])
+        relays.forget(try #require(relays.memberships.first))
+        #expect(makeRelays().namesReasons.isEmpty)
     }
 
     @Test func aChangedChoiceOfNotificationsReconnectsATenantThatSendsThem() async throws {
@@ -467,22 +503,22 @@ struct RelayFlowTests {
         relays.sync()
         // The user chooses while the tenant connects. The app waits for the session, which has the next token.
         relays.push = { push([.alert(.mention)]) }
-        relays.updatePush()
+        relays.updateNotifications()
         try await waitFor { relay.seen.withLock { $0.frames.count } == 2 }
         try await connected()
 
         // An unchanged choice keeps the connection open.
-        relays.updatePush()
+        relays.updateNotifications()
         #expect(!relays.isConnecting)
 
         // Ignoring a repository changes the hello too.
         relays.push = { push([.alert(.mention)], ignored: [RepositoryRef(owner: "acme", name: "api")]) }
-        relays.updatePush()
+        relays.updateNotifications()
         #expect(relays.isConnecting)
         try await connected()
 
         relays.push = { push([]) }
-        relays.updatePush()
+        relays.updateNotifications()
         #expect(relays.isConnecting)
         try await connected()
         #expect(try reasons(in: relay.seen.withLock { $0.frames }) == [nil, ["mention"], ["mention"], []])

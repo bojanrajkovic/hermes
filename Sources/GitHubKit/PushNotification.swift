@@ -118,18 +118,21 @@ public struct PushAlert: Equatable, Sendable {
     public let reason: AlertReason
     /// Nil for an alert without a comment or a review, such as a review request.
     public let remark: Remark?
-    /// The hash of the notified user's ID.
-    public let user: String
 
     /// Reads the `hermes` object of a push. Nil for a push that isn't a relay's alert.
     ///
     /// - Parameter userInfo: The push's whole payload.
     public init?(userInfo: [AnyHashable: Any]) {
-        guard let user = Self.user(in: userInfo), let fields = userInfo["hermes"] as? [String: Any],
-              let repository = fields["repository"] as? Int, let number = fields["number"] as? Int,
+        guard let fields = userInfo["hermes"] as? [String: Any] else { return nil }
+        self.init(fields: fields)
+    }
+
+    /// Reads the fields that a push and an event message have in common. Nil when a field is missing or the
+    /// reason is unknown.
+    init?(fields: [String: Any]) {
+        guard let repository = fields["repository"] as? Int, let number = fields["number"] as? Int,
               let reason = (fields["reason"] as? String).flatMap(AlertReason.init)
         else { return nil }
-        self.user = user
         self.repository = repository
         self.number = number
         self.reason = reason
@@ -141,6 +144,39 @@ public struct PushAlert: Equatable, Sendable {
     /// Reads the hash of the notified user's ID from a push. Every push from a relay has one, including a silent push.
     public static func user(in userInfo: [AnyHashable: Any]) -> String? {
         (userInfo["hermes"] as? [String: Any])?["user"] as? String
+    }
+}
+
+/// The `notify` object of an event message, which says why the event should notify the user of a Mac.
+public struct RelayNotification: Equatable, Sendable {
+    public let alert: PushAlert
+    /// The team that was asked for a review, such as `acme/reviewers`. Nil for every reason except
+    /// `teamReviewRequested`.
+    public let team: String?
+
+    /// Reads a `notify` object. Nil when a field is missing, when the reason is unknown, or when a team
+    /// review request has no `team` field.
+    init?(fields: [String: Any]) {
+        guard let alert = PushAlert(fields: fields) else { return nil }
+        let team = alert.reason == .teamReviewRequested ? fields["team"] as? String : nil
+        guard alert.reason != .teamReviewRequested || team != nil else { return nil }
+        self.alert = alert
+        self.team = team
+    }
+
+    /// Returns whether to notify the user. The relay doesn't know the user's teams, so this checks that the user is on
+    /// the team that was asked for a review.
+    ///
+    /// - Parameters:
+    ///   - reasons: The reasons whose switches are on.
+    ///   - teams: The user's teams.
+    public func isWanted(reasons: Set<AlertReason>, teams: Set<Reviewer>) -> Bool {
+        guard reasons.contains(alert.reason) else { return false }
+        guard let team else { return true }
+        return teams.contains {
+            // GitHub logins and team slugs are case-insensitive.
+            if case .team(let organization, let slug) = $0 { "\(organization)/\(slug)".lowercased() == team.lowercased() } else { false }
+        }
     }
 }
 

@@ -6,7 +6,7 @@ import SwiftUI
 /// The sheet where the user turns notifications on or off, and picks what to be notified about. When
 /// notifications are turned off in iOS's settings, or no relay sends them, a message replaces the switches.
 struct NotificationsView: View {
-    @Bindable var model: PushModel
+    let model: PushModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -52,40 +52,7 @@ struct NotificationsView: View {
         } footer: {
             Text("Your relay sends Apple only IDs. This \(UIDevice.current.model) loads each notification's text from GitHub.")
         }
-        if model.isOn == true {
-            Section("Reviews you owe") {
-                toggle(.alert(.reviewRequested), "Review requested", detail: "Someone asks you by name")
-                toggle(.alert(.teamReviewRequested), "Team review requested", detail: "A team you're on is asked")
-                toggle(.state(.newCommits), "New commits after your review")
-            }
-            Section("Your pull requests") {
-                toggle(.alert(.review), "Reviews", detail: "Approved, changes requested, or commented")
-                toggle(.alert(.comment), "Comments")
-                toggle(.alert(.checksFailed), "Checks failed")
-                toggle(.state(.readyToMerge), "Ready to merge")
-                toggle(.state(.conflicts), "Conflicts or needs rebase")
-            }
-            Section("Everywhere") {
-                toggle(.alert(.mention), "Mentions", detail: "@you in any pull request or issue")
-            }
-        }
-    }
-
-    private func toggle(_ reason: PushReason, _ title: String, detail: String? = nil) -> some View {
-        Toggle(isOn: $model.reasons[contains: reason]) {
-            VStack(alignment: .leading, spacing: Theme.rowDetailSpacing) {
-                Text(title)
-                if let detail { Text(detail).font(Theme.Fonts.rowSummary).foregroundStyle(.secondary) }
-            }
-        }
-    }
-}
-
-extension Set {
-    /// Whether the set contains `member`. Setting it adds or removes the member.
-    fileprivate subscript(contains member: Element) -> Bool {
-        get { contains(member) }
-        set { if newValue { insert(member) } else { remove(member) } }
+        if model.isOn == true { NotificationSwitches(reasons: Bindable(model.choices).reasons) }
     }
 }
 #endif

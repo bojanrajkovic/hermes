@@ -154,7 +154,7 @@ struct MainView: View {
             IgnoredRepositoriesView(ignoreList: user.ignoreList, known: store.knownRepositories)
         }
         .sheet(isPresented: $isRelaysShown) { RelaysView(model: relays) }
-        .sheet(isPresented: $isNotificationsShown, onDismiss: relays.relays.updatePush) { NotificationsView(model: push) }
+        .sheet(isPresented: $isNotificationsShown, onDismiss: relays.relays.updateNotifications) { NotificationsView(model: push) }
         .modifier(RelayQuestionAlert(
             relays: relays, push: push, isCovered: isIgnoreListShown || isRelaysShown || isNotificationsShown
         ))
