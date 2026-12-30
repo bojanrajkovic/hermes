@@ -20,7 +20,7 @@ public actor RepoCache {
 
     private let root: URL
     private let remoteURL: @Sendable (RepoID) -> String
-    private var tails: [String: Task<Void, Never>] = [:]
+    private var tails: [RepoID: Task<Void, Never>] = [:]
 
     /// - Parameter root: Directory that holds the clones. Created on first use.
     public init(root: URL = RepoCache.defaultRoot) {
@@ -120,12 +120,12 @@ public actor RepoCache {
     /// Runs `body` after every earlier call for the same repository finishes,
     /// so two fetches never write the same clone at once.
     private func serialized<T: Sendable>(_ repo: RepoID, _ body: @escaping @Sendable () async throws -> T) async throws -> T {
-        let previous = tails[repo.key]
+        let previous = tails[repo]
         let task = Task {
             await previous?.value
             return try await body()
         }
-        tails[repo.key] = Task { _ = try? await task.value }
+        tails[repo] = Task { _ = try? await task.value }
         // The work runs in its own task, so the caller's cancellation is passed on by hand.
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
