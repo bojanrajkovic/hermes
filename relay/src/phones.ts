@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseJSON } from "./json";
-import { silentPush, silentPushSeconds, type Phone } from "./notify";
+import { pushReasons, silentPush, silentPushSeconds, type Phone } from "./notify";
 
 const daySeconds = 24 * 60 * 60;
 
@@ -97,7 +97,7 @@ export class Phones {
       .map((row) => ({
         ...row,
         teams: Strings.parse(parseJSON(row.teams)),
-        reasons: Strings.parse(parseJSON(row.reasons)),
+        reasons: pushReasons(Strings.parse(parseJSON(row.reasons))),
         silentPushOwed: row.silentPushOwed === 1,
       }));
   }

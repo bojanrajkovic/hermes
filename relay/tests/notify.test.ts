@@ -3,7 +3,7 @@ import {
   mentionedLogins,
   nameHash,
   pushPlan,
-  pushReasons,
+  PushReason,
   silentPush,
   type Phone,
 } from "../src/notify";
@@ -22,7 +22,7 @@ async function phoneOf({ id, login }: User, changes: Partial<Phone> = {}): Promi
     user: await nameHash("user", String(id)),
     login: await nameHash("login", login),
     teams: [await nameHash("team", "acme/reviewers")],
-    reasons: [...pushReasons],
+    reasons: [...PushReason.options],
     expiresOn: 30,
     silentPushAt: 0,
     silentPushOwed: false,
@@ -315,7 +315,7 @@ describe("a payload of another shape", () => {
 });
 
 describe("silentPush", () => {
-  it.each(["ready_to_merge", "new_commits", "conflicts"])(
+  it.each(["ready_to_merge", "new_commits", "conflicts"] as const)(
     "wakes a phone with %s on, once every 20 minutes",
     async (reason) => {
       const phone = await phoneOf(ann, { reasons: [reason], silentPushAt: 10_000 });

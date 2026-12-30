@@ -1,21 +1,27 @@
 import { z } from "zod";
 
 /** The events that the relay sends a visible notification for as soon as they happen. */
-const alertReasons = [
+const AlertReason = z.enum([
   "review_requested",
   "team_review_requested",
   "review",
   "comment",
   "mention",
   "checks_failed",
-] as const;
+]);
+export type AlertReason = z.infer<typeof AlertReason>;
 
 /** The pull request states that the phone works out itself after a silent push wakes it. */
-const stateReasons = ["ready_to_merge", "new_commits", "conflicts"] as const;
+const StateReason = z.enum(["ready_to_merge", "new_commits", "conflicts"]);
 
-export const pushReasons = [...alertReasons, ...stateReasons] as const;
+/** Everything a phone can ask to be notified about. */
+export const PushReason = z.enum([...AlertReason.options, ...StateReason.options]);
+export type PushReason = z.infer<typeof PushReason>;
 
-export type AlertReason = (typeof alertReasons)[number];
+/** Returns the reasons in `names` that this relay recognizes, and ignores every other name. */
+export function pushReasons(names: string[]): PushReason[] {
+  return PushReason.options.filter((reason) => names.includes(reason));
+}
 
 /** A phone that asked for notifications. This is all the relay stores about it. */
 export type Phone = {
@@ -29,7 +35,7 @@ export type Phone = {
   login: string;
   /** `nameHash("team", <organization>/<team slug>)` for each team. The phone computes these. */
   teams: string[];
-  reasons: string[];
+  reasons: PushReason[];
   /** The last day the relay keeps this phone, in days since 1970. */
   expiresOn: number;
   /** When the relay last sent this phone a silent push, in Unix seconds, or 0 if it hasn't. */
@@ -302,7 +308,7 @@ export const silentPushSeconds = 20 * 60;
  * the phone too recently, and has to send one silent push when the wait ends.
  */
 export function silentPush(phone: Phone, now: number): "now" | "later" | "never" {
-  if (!stateReasons.some((reason) => phone.reasons.includes(reason))) {
+  if (!StateReason.options.some((reason) => phone.reasons.includes(reason))) {
     return "never";
   }
 

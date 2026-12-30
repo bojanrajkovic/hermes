@@ -52,10 +52,7 @@ const PushRegistration = z.object({
   environment: z.enum(["production", "sandbox"]),
   teams: z.array(z.string().regex(/^[0-9a-f]{64}$/v)).max(1000),
   // Drops the reasons this relay doesn't recognize, so a newer app still gets the others.
-  reasons: z
-    .array(z.string().max(100))
-    .max(100)
-    .transform((given) => pushReasons.filter((reason) => given.includes(reason))),
+  reasons: z.array(z.string().max(100)).max(100).transform(pushReasons),
 });
 
 const HelloMessage = z.object({
