@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseJSON } from "./json";
+import { pushReasons } from "./notify";
 
 /** How long a socket stays open before the client must reconnect and have its access checked again. */
 export const sessionSeconds = 8 * 60 * 60;
@@ -37,17 +38,44 @@ export type Session = {
 /** A GitHub login. It goes into the path of a request to GitHub, so nothing else gets through. */
 const Login = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9\-]{0,38}$/v);
 
+/**
+ * The notifications a phone asks for. An empty `reasons` turns them off.
+ *
+ * The device token goes into the path of a request to Apple, so the schema accepts only hex. It
+ * allows a range of lengths because Apple says the length can change.
+ */
+const PushRegistration = z.object({
+  token: z
+    .string()
+    .regex(/^(?:[0-9a-f]{2}){1,100}$/iv)
+    .toLowerCase(),
+  environment: z.enum(["production", "sandbox"]),
+  teams: z.array(z.string().regex(/^[0-9a-f]{64}$/v)).max(1000),
+  // Drops the reasons this relay doesn't recognize, so a newer app still gets the others.
+  reasons: z
+    .array(z.string().max(100))
+    .max(100)
+    .transform((given) => pushReasons.filter((reason) => given.includes(reason))),
+});
+
 const HelloMessage = z.object({
   type: z.literal("hello"),
   refreshToken: z.string().min(1),
   organization: Login.optional(),
+  // Ignores a malformed push part, because rejecting the whole hello would sign the user out.
+  push: PushRegistration.optional().catch(undefined),
 });
 
 /**
- * What a socket's first message carries: the user's refresh token, and the organization the
- * client says the tenant belongs to, when it knows one.
+ * The contents of a socket's first message. `organization` is the one that the client says the
+ * tenant belongs to, if the client knows it. `push` describes the notifications that a phone
+ * asks for.
  */
-export type Hello = { refreshToken: string; organization: string | undefined };
+export type Hello = {
+  refreshToken: string;
+  organization: string | undefined;
+  push: z.infer<typeof PushRegistration> | undefined;
+};
 
 /**
  * Reads a socket's first message, `{"type":"hello","refreshToken":"…","organization":"acme"}`.
@@ -57,6 +85,9 @@ export type Hello = { refreshToken: string; organization: string | undefined };
  *
  * The relay does not trust `organization` and does not store it. It only names the
  * organization in one question to GitHub: see `accessForRefreshToken`.
+ *
+ * A phone that wants notifications adds
+ * `"push":{"token":"…","environment":"production","teams":["…"],"reasons":["review"]}`.
  */
 export function hello(message: string | ArrayBuffer): Hello | undefined {
   if (typeof message !== "string") {
@@ -68,7 +99,9 @@ export function hello(message: string | ArrayBuffer): Hello | undefined {
     return undefined;
   }
 
-  return { refreshToken: parsed.data.refreshToken, organization: parsed.data.organization };
+  const { refreshToken, organization, push } = parsed.data;
+
+  return { refreshToken, organization, push };
 }
 
 /** The sessions that have run out, and when the next one will, in Unix seconds. */
