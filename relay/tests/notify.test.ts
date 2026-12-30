@@ -5,6 +5,7 @@ import {
   pushPlan,
   PushReason,
   silentPush,
+  type Listener,
   type Phone,
 } from "../src/notify";
 
@@ -132,6 +133,7 @@ describe("a submitted review", () => {
     expect(await pushPlan("pull_request_review", payload, [phone])).toEqual({
       action: "send",
       alerts: [{ phone, repository: 7, number: 5, reason: "review", detail: { review: 91 } }],
+      notices: [],
       silent: true,
     });
   });
@@ -163,6 +165,7 @@ describe("a new comment", () => {
     expect(await pushPlan("issue_comment", payload, [phone])).toEqual({
       action: "send",
       alerts: [{ phone, repository: 7, number: 5, reason: "comment", detail: { comment: 81 } }],
+      notices: [],
       silent: false,
     });
   });
@@ -184,6 +187,7 @@ describe("a new comment", () => {
       alerts: [
         { phone, repository: 7, number: 5, reason: "mention", detail: { reviewComment: 81 } },
       ],
+      notices: [],
       silent: false,
     });
   });
@@ -305,7 +309,7 @@ describe("a change to a pull request's state", () => {
     ["issue_comment", "created", false],
     ["check_run", "completed", false],
   ])("%s %s calls for a silent push: %s", async (event, action, silent) => {
-    expect(await pushPlan(event, { action }, [])).toEqual({ action: "send", alerts: [], silent });
+    expect(await pushPlan(event, { action }, [])).toMatchObject({ action: "send", silent });
   });
 });
 
@@ -323,6 +327,83 @@ describe("a removed member", () => {
   it("is not a member who was added", async () => {
     const plan = await pushPlan("member", { action: "added", member: bob }, []);
     expect(plan.action).toBe("send");
+  });
+});
+
+describe("a connected client", () => {
+  /** Builds a listener for this user, with every reason on by default. */
+  async function listenerOf({ id, login }: User, reasons = PushReason.options): Promise<Listener> {
+    return {
+      user: await nameHash("user", String(id)),
+      login: await nameHash("login", login),
+      reasons,
+    };
+  }
+
+  /** Returns the notice that `pushPlan` produces for each listener, in the order of `listeners`. */
+  async function notices(event: string, payload: object, listeners: Listener[]): Promise<unknown> {
+    const plan = await pushPlan(
+      event,
+      {
+        repository: { id: 7, full_name: "Acme/Site" },
+        organization: { login: "Acme" },
+        ...payload,
+      },
+      [],
+      listeners,
+    );
+    assert(plan.action === "send", "the delivery sends nothing");
+
+    return plan.notices;
+  }
+
+  const comment = {
+    action: "created",
+    issue: { number: 5, user: ann, pull_request: { url: "https://github.test" } },
+    comment: { id: 81, body: "Why, @ann?" },
+    sender: bob,
+  };
+
+  it("gets a notice for its user, unless its user caused the delivery", async () => {
+    const listeners = [await listenerOf(ann), await listenerOf(bob)];
+
+    expect(await notices("issue_comment", comment, listeners)).toEqual([
+      { repository: 7, number: 5, reason: "mention", detail: { comment: 81 } },
+      undefined,
+    ]);
+  });
+
+  it("gets the first reason that it has turned on", async () => {
+    const listeners = [await listenerOf(ann, ["comment"]), await listenerOf(ann, ["review"])];
+
+    expect(await notices("issue_comment", comment, listeners)).toEqual([
+      { repository: 7, number: 5, reason: "comment", detail: { comment: 81 } },
+      undefined,
+    ]);
+  });
+
+  it("gets a notice with the team's name for every team review request, because the relay doesn't know its user's teams", async () => {
+    const request = { action: "review_requested", pull_request: pull, sender: ann };
+    const listeners = [await listenerOf(ann), await listenerOf(bob)];
+
+    expect(
+      await notices("pull_request", { ...request, requested_team: { slug: "writers" } }, listeners),
+    ).toEqual([
+      undefined,
+      {
+        repository: 7,
+        number: 5,
+        reason: "team_review_requested",
+        detail: {},
+        team: "Acme/writers",
+      },
+    ]);
+    expect(
+      await notices("pull_request", { ...request, requested_reviewer: bob }, listeners),
+    ).toEqual([undefined, { repository: 7, number: 5, reason: "review_requested", detail: {} }]);
+    expect(
+      await notices("pull_request", { ...request, requested_reviewer: { id: 3 } }, listeners),
+    ).toEqual([undefined, undefined]);
   });
 });
 

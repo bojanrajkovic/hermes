@@ -188,6 +188,8 @@ What is built and works, and what is known not to work or is unverified.
   a phone with a silent push when a pull request's state may have changed. The
   relay sends both only when the operator has set an Apple push key. See
   [plans/relay.md](plans/relay.md#notifications).
+- A connected client can ask for reasons. The relay then adds the notification
+  reason to each event that should notify the client's user. No app asks yet.
 
 **Build and tests**
 

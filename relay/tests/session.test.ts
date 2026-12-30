@@ -13,6 +13,7 @@ describe("hello", () => {
     expect(hello('{"type":"hello","refreshToken":"ghr_abc"}')).toEqual({
       refreshToken: "ghr_abc",
       organization: undefined,
+      notify: [],
     });
   });
 
@@ -20,6 +21,7 @@ describe("hello", () => {
     expect(hello('{"type":"hello","refreshToken":"ghr_abc","organization":"acme-inc"}')).toEqual({
       refreshToken: "ghr_abc",
       organization: "acme-inc",
+      notify: [],
     });
   });
 
@@ -86,8 +88,28 @@ describe("hello", () => {
         refreshToken: "ghr_abc",
         organization: undefined,
         push: undefined,
+        notify: [],
       });
     });
+  });
+
+  describe("with a notify part", () => {
+    const read = (part: unknown): unknown =>
+      hello(JSON.stringify({ type: "hello", refreshToken: "t", notify: part }))?.notify;
+
+    it("reads the reasons, and drops unknown and repeated ones", () => {
+      expect(read({ reasons: ["mention", "mention", "deployed", "review"] })).toEqual([
+        "review",
+        "mention",
+      ]);
+    });
+
+    it.each([[{ reasons: [7] }], [{}], ["review"]])(
+      "ignores the malformed part %j, and still accepts the hello",
+      (part) => {
+        expect(read(part)).toEqual([]);
+      },
+    );
   });
 
   it("finds none in a binary message", () => {

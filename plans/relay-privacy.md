@@ -30,6 +30,7 @@ whoever controls the Cloudflare account the relay runs in.
 | Routing data | Tenant ID, App ID, client ID, repository IDs per open socket | Stored in the tenant's Durable Object. Repository IDs are deleted when their socket closes. |
 | Invite codes | A code the operator made for an account's owner | Stored in the `Invites` Durable Object until a tenant registers with it, with nothing about who it was for. The tenant's Durable Object keeps the code it used. |
 | The row for each phone that asked for notifications | Device token; hashes of the user's GitHub ID, login, teams, and ignored repositories; the reasons they picked | Stored in the tenant's Durable Object until 30 days after the phone's last hello. [relay.md](relay.md#what-the-relay-stores-for-each-phone) lists what deletes it sooner. |
+| What a connected client asked to be notified about | Hashes of the user's GitHub ID and login, the reasons they picked | Stored with the socket in the tenant's Durable Object, and deleted when the socket closes. |
 | The operator's Apple push key | The `.p8` key and the tokens signed with it | The key is a Worker secret. Each tenant's Durable Object stores the last token that it signed. Apple accepts a token for an hour. |
 
 ## Who holds what
@@ -87,8 +88,8 @@ and makes no call as the App. Hermes loads everything with the user's own
 The relay uses the resulting token once, to ask GitHub which repositories that
 member can see, and keeps only their IDs. When there are none, it asks GitHub
 whether the user belongs to the organization Hermes names, and closes the
-socket of someone who doesn't. When a phone asks for notifications, the relay
-also asks GitHub who the user is, and stores hashes of the ID and the login. It
+socket of someone who doesn't. When a phone or a connected client asks for notifications, the
+relay also asks GitHub who the user is, and stores hashes of the ID and the login. It
 never stores a readable login, an organization, or a GitHub token.
 
 ## The life of a delivery
@@ -121,8 +122,8 @@ sequenceDiagram
   the change. A delivery can change a phone's row. The relay records when it last
   sent a silent push and whether another is due, or deletes the row.
 - **The relay reads only the fields that decide who to send it to.** To forward a
-  delivery, it reads `action` and `repository.id`. When a phone in the tenant asked for
-  notifications, the relay also reads:
+  delivery, it reads `action` and `repository.id`. When a phone or a connected client in
+  the tenant asked for notifications, the relay also reads:
   - the IDs of the pull request's author, the requested reviewer, the sender,
     and a removed member
   - the organization's login, the repository's name, and the requested team's
@@ -216,7 +217,7 @@ Hermes sends only in a request body.
 |---|---|---|
 | Doing nothing | Request counts and timing for the Worker. | — |
 | Calling `POST /invites` with the operator token | Nothing. The call makes an invite code and returns it. It reads no tenant's storage. | — |
-| Reading the Durable Objects' storage in Cloudflare's dashboard | Which accounts are tenants (from the App's client ID); each tenant's App ID, client ID, two secrets, and invite code; the repository IDs of open sockets; and, for each phone that asked for notifications, [its row](#notifications), which identifies the GitHub user. No payloads and no GitHub tokens: they are not there. | No. Each query is written to Cloudflare's audit log, which only the operator reads. |
+| Reading the Durable Objects' storage in Cloudflare's dashboard | Which accounts are tenants (from the App's client ID); each tenant's App ID, client ID, two secrets, and invite code; the repository IDs of open sockets; for each open socket whose client asked for reasons, the hashes of the user's ID and login; and, for each phone that asked for notifications, [its row](#notifications), which identifies the GitHub user. No payloads and no GitHub tokens: they are not there. | No. Each query is written to Cloudflare's audit log, which only the operator reads. |
 | Deploying different code | Anything, including payloads. | Yes. The hourly check fails, because the running script is no longer one this repository's workflow attested. |
 | Changing the Worker's settings, such as attaching a Tail Worker | Request addresses and headers: which tenants are active and when. No payloads and no tokens, because neither is ever in an address or a header. | Yes. The hourly check reads the Worker's settings and fails. |
 | Pointing the hostname at another Worker | Anything, including payloads. | No. See [Limits](#limits). |
