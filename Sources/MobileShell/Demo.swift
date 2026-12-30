@@ -434,12 +434,12 @@ extension Demo {
     /// - `notifications` turns notifications on.
     /// - `notifications-denied` turns them off in iOS's settings.
     @MainActor
-    static func push(accounts: AccountsModel, relays: Relays) -> PushModel {
-        guard isOn else { return PushModel(accounts: accounts, relays: relays) }
+    static func push(accounts: AccountsModel, relays: Relays, ignoreList: IgnoreList) -> PushModel {
+        guard isOn else { return PushModel(accounts: accounts, relays: relays, ignoreList: ignoreList) }
         let suite = "hermes-demo-push"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
-        let model = PushModel(accounts: accounts, relays: relays, defaults: defaults)
+        let model = PushModel(accounts: accounts, relays: relays, ignoreList: ignoreList, defaults: defaults)
         switch screen {
         case "notifications": model.fill(permission: .allowed, isOn: true)
         case "notifications-denied": model.fill(permission: .denied, isOn: true)

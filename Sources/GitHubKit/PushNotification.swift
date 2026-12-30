@@ -53,29 +53,35 @@ public struct RelayPush: Encodable, Equatable, Sendable {
     let teams: [String]
     /// The codes of the reasons to notify about. An empty list turns notifications off.
     let reasons: [String]
+    /// The hashes of the repositories that the user ignores. The relay skips alerts about them.
+    let ignored: [String]
 
-    public init(deviceToken: String, environment: Environment, teams: Set<Reviewer>, reasons: Set<PushReason>) {
+    public init(
+        deviceToken: String, environment: Environment, teams: Set<Reviewer>, reasons: Set<PushReason>, ignored: Set<RepositoryRef>
+    ) {
         token = deviceToken
         self.environment = environment
-        // Sorts both lists, so that two registrations with the same contents are equal.
+        // Sorts the lists, so that two registrations with the same contents are equal.
         self.teams = teams.compactMap {
             if case .team(let organization, let slug) = $0 { RelayName.team(organization: organization, slug: slug).hash } else { nil }
         }.sorted()
         self.reasons = reasons.map(\.code).sorted()
+        self.ignored = ignored.map { RelayName.repository($0).hash }.sorted()
     }
 
     /// The same device's registration with every notification off. A relay that receives it deletes what it
     /// stores about the device.
-    public var turnedOff: RelayPush { RelayPush(deviceToken: token, environment: environment, teams: [], reasons: []) }
+    public var turnedOff: RelayPush { RelayPush(deviceToken: token, environment: environment, teams: [], reasons: [], ignored: []) }
 }
 
-/// A user or team that the relay identifies only by a hash. `nameHash` in `relay/src/notify.ts` computes
+/// A user, team, or repository that the relay identifies only by a hash. `nameHash` in `relay/src/notify.ts` computes
 /// the same hashes.
 public enum RelayName: Sendable {
     /// A user, by GitHub's numeric ID.
     case user(Int)
     case login(String)
     case team(organization: String, slug: String)
+    case repository(RepositoryRef)
 
     /// The SHA-256, in hex, of the lowercased name after its kind, such as `team:acme/reviewers`.
     public var hash: String {
@@ -83,6 +89,7 @@ public enum RelayName: Sendable {
         case .user(let id): "user:\(id)"
         case .login(let login): "login:\(login)"
         case .team(let organization, let slug): "team:\(organization)/\(slug)"
+        case .repository(let repository): "repository:\(repository)"
         }
         return sha256(text.lowercased())
     }

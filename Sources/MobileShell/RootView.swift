@@ -48,6 +48,8 @@ public struct RootView: View {
         }
         // The teams can load after the relays connect, and a relay needs them for team review requests.
         .onChange(of: model.push.teams) { model.relays.relays.updatePush() }
+        // The ignore list also changes when iCloud sends a change from another device.
+        .onChange(of: model.push.ignored) { model.relays.relays.updatePush() }
         // The user can tap a notification before this view appears.
         .onChange(of: model.push.tappedPage, initial: true) {
             if let page = model.push.tappedPage {

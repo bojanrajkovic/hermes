@@ -70,7 +70,8 @@ first message on a connection:
     "token": "<device token in hex>",
     "environment": "production",
     "teams": ["<hash>"],
-    "reasons": ["comment", "review"]
+    "reasons": ["comment", "review"],
+    "ignored": ["<hash>"]
   }
 }
 ```
@@ -81,6 +82,9 @@ first message on a connection:
   only for team review requests, so the app sends them only while Team review
   requested is on.
 - An empty `reasons` list makes the relay delete what it stores about the device.
+- `ignored` has the hash of each repository on the ignore list, such as the hash
+  of `repository:acme/api`. The relay skips alerts about those repositories,
+  because iOS shows every alert that arrives.
 
 The relay reads only the hello, so the app reconnects to change the registration.
 `Relays.updatePush()` compares the `push` part that each connection sent with the
@@ -91,6 +95,7 @@ runs when:
 - Apple sends a new device token
 - the app comes to the front, because the user can change iOS's setting
 - the user's teams change
+- the ignore list changes, on this device or through iCloud
 
 Besides the switch, three actions turn notifications off:
 
