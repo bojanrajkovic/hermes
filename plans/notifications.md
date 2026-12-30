@@ -83,7 +83,7 @@ first message on a connection:
 - An empty `reasons` list makes the relay delete what it stores about the device.
 
 The relay reads only the hello, so the app reconnects to change the registration.
-`Relays.updatePush()` compares the `push` part that each connection sent with the
+`Relays.updateNotifications()` compares the `push` part that each connection sent with the
 one that the app would send now, and reconnects each tenant where they differ. It
 runs when:
 
