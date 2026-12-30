@@ -54,11 +54,20 @@ jobs:
 
       # --no-bundle uploads dist/index.js as it is, so the deployed script is the attested file.
       # The secrets file sets OPERATOR_TOKEN. Wrangler refuses a first deploy without it.
+      # The file also sets the Apple push key when this environment has all three APNS_ secrets.
+      # The file is JSON because the key has several lines.
       - run: |
-          printf 'OPERATOR_TOKEN=%s\n' "$RELAY_OPERATOR_TOKEN" > "$RUNNER_TEMP/relay.secrets"
+          jq --null-input '
+            { OPERATOR_TOKEN: env.RELAY_OPERATOR_TOKEN }
+            + ({ APNS_KEY: env.APNS_KEY, APNS_KEY_ID: env.APNS_KEY_ID, APNS_TEAM_ID: env.APNS_TEAM_ID }
+              | if all(.[]; . != "") then . else {} end)
+          ' > "$RUNNER_TEMP/relay-secrets.json"
           pnpm exec wrangler deploy dist/index.js --no-bundle \
-            --var "COMMIT:${GITHUB_SHA}" --secrets-file "$RUNNER_TEMP/relay.secrets"
+            --var "COMMIT:${GITHUB_SHA}" --secrets-file "$RUNNER_TEMP/relay-secrets.json"
         env:
+          APNS_KEY: ${{ secrets.APNS_KEY }}
+          APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+          APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RELAY_OPERATOR_TOKEN: ${{ secrets.RELAY_OPERATOR_TOKEN }}
