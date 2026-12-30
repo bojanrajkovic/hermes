@@ -285,7 +285,8 @@ sequenceDiagram
   that team.
 - **Ignored repositories.** Hermes skips the notification if the event's
   repository is on [the ignore list](store.md#the-ignore-list). The Mac checks the list itself, so
-  its hello doesn't include the list.
+  its hello doesn't include the list. The Mac compares repository names without
+  regard to case, as the relay does with a phone's list.
 - **A failed request.** If Hermes can't load the text from GitHub, it logs the
   error and posts nothing.
 

@@ -61,6 +61,6 @@ struct NotificationChoicesTests {
         choices.saveStates(of: "bojan", in: store, viewer: "bojan", ignored: [])
 
         list(pullRequest(1, review: .approved))
-        #expect(newStates(choices, ignored: [airway]).isEmpty)
+        #expect(newStates(choices, ignored: [RepositoryRef(owner: "Bojan", name: "Airway")]).isEmpty)
     }
 }

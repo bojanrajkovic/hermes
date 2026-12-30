@@ -117,6 +117,12 @@ public struct RepositoryRef: Sendable, Hashable, CustomStringConvertible {
         self.owner = owner
         self.name = name
     }
+
+    /// Returns whether `repositories` contains this repository. The comparison ignores case,
+    /// because GitHub treats repository names that differ only in case as the same repository.
+    public func isOne(of repositories: Set<RepositoryRef>) -> Bool {
+        repositories.contains(self) || repositories.contains { $0.description.lowercased() == description.lowercased() }
+    }
 }
 
 extension RepositoryRef: Codable {

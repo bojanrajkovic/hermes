@@ -96,6 +96,7 @@ import Testing
         guard case .event(let event) = try #require(message(frame)) else { throw CancellationError() }
 
         #expect(event.happened(in: [RepositoryRef(owner: "acme", name: "api"), RepositoryRef(owner: "acme", name: "site")]))
+        #expect(event.happened(in: [RepositoryRef(owner: "Acme", name: "API")]))
         #expect(!event.happened(in: [RepositoryRef(owner: "acme", name: "site")]))
         #expect(!event.happened(in: []))
     }
