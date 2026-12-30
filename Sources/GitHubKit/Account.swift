@@ -105,7 +105,8 @@ public struct ViewerProfile: Sendable, Hashable {
     }
 }
 
-/// A repository's owner and name.
+/// A repository's owner and name. Two references are equal when their owners and names match
+/// without regard to case, because GitHub treats such names as the same repository.
 public struct RepositoryRef: Sendable, Hashable, CustomStringConvertible {
     public let owner: String
     public let name: String
@@ -118,10 +119,13 @@ public struct RepositoryRef: Sendable, Hashable, CustomStringConvertible {
         self.name = name
     }
 
-    /// Returns whether `repositories` contains this repository. The comparison ignores case,
-    /// because GitHub treats repository names that differ only in case as the same repository.
-    public func isOne(of repositories: Set<RepositoryRef>) -> Bool {
-        repositories.contains { $0.owner.lowercased() == owner.lowercased() && $0.name.lowercased() == name.lowercased() }
+    public static func == (lhs: RepositoryRef, rhs: RepositoryRef) -> Bool {
+        lhs.owner.lowercased() == rhs.owner.lowercased() && lhs.name.lowercased() == rhs.name.lowercased()
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(owner.lowercased())
+        hasher.combine(name.lowercased())
     }
 }
 

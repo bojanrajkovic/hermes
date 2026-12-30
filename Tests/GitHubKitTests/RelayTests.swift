@@ -101,6 +101,13 @@ import Testing
         #expect(!event.happened(in: []))
     }
 
+    @Test func repositoriesThatDifferOnlyInCaseAreEqual() {
+        let ignored: Set = [RepositoryRef(owner: "Acme", name: "API")]
+
+        #expect(ignored.contains(RepositoryRef(owner: "acme", name: "api")))
+        #expect(!ignored.contains(RepositoryRef(owner: "acme", name: "site")))
+    }
+
     @Test func framesHermesDoesNotKnowAreSkipped() {
         #expect(message(#"{"type":"notice","text":"hello"}"#) == nil)
         #expect(message(#"{"type":"session","refreshToken":"r2"}"#) == nil)

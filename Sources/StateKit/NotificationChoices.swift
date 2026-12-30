@@ -42,7 +42,7 @@ public final class NotificationChoices {
         let key = Self.statesKey(of: viewer)
         var saved = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Set<PullRequestState>].self, from: $0) } ?? [:]
         let changes = StateChanges(
-            pullRequests: store.openPullRequests(of: owner).filter { !$0.repository.isOne(of: ignored) },
+            pullRequests: store.openPullRequests(of: owner).filter { !ignored.contains($0.repository) },
             viewer: viewer, signals: store.attention(of: owner), saved: saved[owner],
             reasons: Set(reasons.compactMap { if case .state(let reason) = $0 { reason } else { nil } }), now: .now
         )

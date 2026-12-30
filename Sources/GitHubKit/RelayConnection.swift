@@ -30,7 +30,7 @@ public struct RelayEvent: Sendable, Equatable {
 
     /// Returns whether the event happened in one of `repositories`.
     public func happened(in repositories: Set<RepositoryRef>) -> Bool {
-        WebhookEvent(payload: payload).map { $0.repository.isOne(of: repositories) } ?? false
+        WebhookEvent(payload: payload).map { repositories.contains($0.repository) } ?? false
     }
 }
 
