@@ -10,6 +10,9 @@ A **tenant** is one GitHub account's place on a relay: the server's URL and a
 tenant ID of 32 lowercase hex characters (`RelayTenant`). The hosted relay is
 `RelayTenant.defaultServer`.
 
+The iPhone and iPad app joins tenants too. This page describes the Mac app, and
+[On iPhone and iPad](#on-iphone-and-ipad) says what differs.
+
 ## Tenants on this Mac
 
 `Relays` (in `StateKit`, `AppStore.relays` on the Mac) holds a list of
@@ -255,6 +258,68 @@ account, the server, and a Connect button that runs the sign-in. A published
 tenant whose ID this Mac has on another server is listed with the reason it
 was refused and no button.
 
+## On iPhone and iPad
+
+The iOS app joins tenants but doesn't set them up or publish them. It uses the
+same `Relays` as the Mac app. `RelaysModel` in `MobileShell` does the iOS work.
+It looks up the tenants, asks whether to join them, shows the browser sheet, and
+closes the connections in the background. All signed-in users share the tenants,
+so the tenants stay when one user signs out. The connections close when nobody
+is signed in.
+
+**Joining.** At launch, and after a sign-in, `RelaysModel.discover(for:)` reads
+the published tenants of every signed-in user's accounts. If GitHub doesn't
+answer, the app tries again the next time it comes to the front. For each tenant
+that it finds, the app asks once: "Join the relay for \<account\>?" If the user
+taps Not Now, `Relays.nextOffer` skips that tenant from then on.
+
+The app asks the same question about a `hermes://relay.join` link. If none of
+the user's accounts publish the tenant, the question shows the server's host
+instead of an account. The message below the question always includes the host,
+because anyone can send a link or publish a file.
+
+**Signing in.** The sign-in page opens in an `ASWebAuthenticationSession`, a
+browser sheet inside the app. The sheet receives the relay's redirect to
+`hermes://relay.session`. The app shows an alert for a session link that arrives
+any other way, and for every setup link.
+
+**The Relays sheet.** Relays… in the account menu opens the sheet. It has a row
+for each tenant that the device uses, and a row with a Join button for each
+published tenant that it doesn't use. Remove deletes the tenant's refresh token
+from the device, and the app doesn't ask about that tenant again.
+`RelayStatus` turns a tenant's state into the row's text:
+
+| State | The row | Badge on the avatar |
+|---|---|---|
+| Connected | The number of repositories | No |
+| Connecting, or waiting to connect again | "Connecting…" or "Reconnecting…" | No |
+| Signed out | "Sign in to get live updates.", or the error from the last sign-in, with a Sign In button | Yes |
+| Gone from the relay | A message that the account is no longer on the relay, or the error from the last sign-in, with a Sign In button | Yes |
+
+**In the background.** iOS suspends the app and its sockets in the background,
+so the app closes the connections first. A connection that is still waiting for
+its session stays open until the session arrives, because the relay may have
+spent the refresh token already. The app asks iOS for background time to
+receive the session. If iOS ends that time first, the app closes the connection, and the
+user may have to sign in again.
+
+```mermaid
+stateDiagram-v2
+    state "Connections open" as Open
+    state "Waiting for a session" as Finishing
+    state "Connections closed" as Closed
+    Open --> Closed: background, every tenant has its session
+    Open --> Finishing: background, a tenant is still connecting
+    Finishing --> Closed: the session arrives, or iOS ends the background time
+    Finishing --> Open: foreground
+    Closed --> Open: foreground
+```
+
+When the app comes back, `Relays.resume()` connects every tenant at once,
+including a tenant that was waiting to retry. The app also reloads the selected
+owner's lists, because it missed any events sent while it was disconnected. Like
+the Mac app, it drops events for owners whose lists aren't showing.
+
 ## Relay servers
 
 Every tenant names its server, and Hermes has no setting for one relay to use
@@ -482,7 +547,11 @@ sudo log config --subsystem com.coderinserepeat.hermes --mode "level:debug,persi
 ## The refresh token
 
 `RelayKeychain` keeps one refresh token per tenant as a generic password in the
-login Keychain, under the service `com.coderinserepeat.hermes.relay`. The token
+Keychain, under the service `com.coderinserepeat.hermes.relay`. On iOS, a
+session can arrive just after the device locks, so the app can read and write
+the item while the device is locked. After a restart, the user has to unlock the
+device once first. The item never moves to another device: the token works only once, so two
+devices can't share it. The token
 lets the relay read, for eight hours at a time, what both the member and the
 tenant's App can read, so it does not belong in the settings file.
 

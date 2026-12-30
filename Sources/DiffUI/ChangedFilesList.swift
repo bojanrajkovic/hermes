@@ -146,13 +146,11 @@ private struct CommentCount: View {
         let label = count == 1 ? "1 comment" : "\(count) comments"
         Badge("\(count)", systemImage: "bubble.left.fill", tint: .accentColor)
             .overlay(alignment: .topTrailing) {
-                if hasNew { Circle().fill(.red).frame(width: Self.dotSize, height: Self.dotSize) }
+                if hasNew { Circle().fill(.red).frame(width: Theme.badgeDotSize, height: Theme.badgeDotSize) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(hasNew ? "\(label), with new comments" : label)
     }
-
-    private static let dotSize: CGFloat = 7
 }
 
 /// Why the diff didn't load, with a button that loads it again.

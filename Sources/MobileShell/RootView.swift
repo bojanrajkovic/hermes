@@ -16,7 +16,7 @@ public struct RootView: View {
         Group {
             if let user = model.user {
                 // `.id` makes a new `MainView` for each user, so one user's view state never shows for another user.
-                MainView(accounts: model.accounts, user: user, link: $link).id(user.login)
+                MainView(accounts: model.accounts, user: user, relays: model.relays, link: $link).id(user.login)
             } else {
                 SignedOutView(model: model.accounts)
             }
@@ -35,7 +35,17 @@ public struct RootView: View {
             case .background: model.saveSnapshot()
             default: break
             }
+            updateRelays()
         }
+        .onChange(of: model.accounts.signIns.map(\.login)) { updateRelays() }
+        .task { await model.relays.keepConnected() }
+    }
+
+    /// Keeps the relays connected while a user is signed in and the app isn't in the background,
+    /// and looks for the relays that a new user's accounts publish.
+    private func updateRelays() {
+        model.relays.setConnected(!model.accounts.signIns.isEmpty && phase != .background)
+        if phase == .active { Task { await model.relays.discover(for: model.accounts) } }
     }
 }
 #endif

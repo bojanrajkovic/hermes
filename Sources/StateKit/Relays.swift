@@ -2,7 +2,7 @@ import Foundation
 import GitHubKit
 import os
 
-/// A relay tenant this Mac uses.
+/// A relay tenant this device uses.
 public struct RelayMembership: Codable, Hashable, Identifiable, Sendable {
     /// The GitHub App the user registered for a tenant.
     public struct App: Codable, Hashable, Sendable {
@@ -95,7 +95,7 @@ public enum RelayState: Equatable, Sendable {
     case gone
 }
 
-/// The relay tenants this Mac uses, their connections, and the setup of a new one. A user
+/// The relay tenants this device uses, their connections, and the setup of a new one. A user
 /// can have several: one for their own account and one for each organization, each with
 /// its own App, refresh token, and connection. See `plans/relay-client.md`.
 @Observable
@@ -177,7 +177,7 @@ public final class Relays {
     public private(set) var setup: Setup?
 
     /// Each tenant's connection, by the tenant's ID. A tenant with no entry has not been tried yet.
-    public private(set) var states: [String: RelayState] = [:]
+    public internal(set) var states: [String: RelayState] = [:]
     /// When each tenant last sent an event, by the tenant's ID. Settings shows it, because a
     /// connection that is open proves only that the relay answered, not that events arrive.
     public private(set) var lastEvents: [String: Date] = [:]
@@ -324,7 +324,7 @@ public final class Relays {
         setup = nil
     }
 
-    /// Stops using a tenant on this Mac. The App stays on GitHub and the tenant on the relay.
+    /// Stops using a tenant on this device. The App stays on GitHub and the tenant on the relay.
     public func forget(_ membership: RelayMembership) {
         disconnect(membership.id)
         states[membership.id] = nil
@@ -349,17 +349,20 @@ public final class Relays {
         didSet { defaults.set(declined.sorted(), forKey: "relayDeclined") }
     }
 
-    /// Whether to ask about a tenant an account publishes: not one whose ID this Mac has, and
-    /// not one the user turned down. A tenant turned down stays in `available`, for Settings.
+    /// Whether to ask about a tenant an account publishes: not one whose ID this device
+    /// has, and not one the user turned down. A tenant turned down stays in `available`.
     public func shouldOffer(_ tenant: RelayTenant) -> Bool {
         !memberships.contains { $0.id == tenant.id } && !declined.contains(tenant.id)
     }
+
+    /// The published tenant to ask about next. Nil when the user has joined or declined all of them.
+    public var nextOffer: PublishedRelay? { published.first { shouldOffer($0.tenant) } }
 
     public func decline(_ tenant: RelayTenant) {
         declined.insert(tenant.id)
     }
 
-    /// Records the tenants the viewer's accounts publish. A tenant this Mac joined by a link
+    /// Records the tenants the viewer's accounts publish. A tenant this device joined by a link
     /// came with no account, so one an organization publishes gets its organization here.
     public func found(_ published: [PublishedRelay]) {
         self.published = published
@@ -371,8 +374,8 @@ public final class Relays {
         }
     }
 
-    /// The published tenants this Mac does not use. Settings lists them, so one the user
-    /// turned down can still be connected to.
+    /// The published tenants this device does not use. Settings on the Mac and the Relays
+    /// sheet on iOS list them, so the user can still join one they turned down.
     public var available: [PublishedRelay] {
         published.filter { published in !memberships.contains { $0.tenant == published.tenant } }
     }
@@ -389,14 +392,19 @@ public final class Relays {
     /// Why a tenant can't be added, or nil when it can. A tenant's ID names one tenant, and
     /// the connection, the sign-in, and the Keychain item all go by it. A link or a
     /// published file that gives a known ID another server is refused, so it can't take
-    /// the place of the tenant this Mac uses.
+    /// the place of the tenant this device uses.
     public func refusal(of tenant: RelayTenant) -> String? {
         guard let other = memberships.first(where: { $0.id == tenant.id && $0.tenant != tenant }) else { return nil }
         func host(_ tenant: RelayTenant) -> String { tenant.server.host() ?? tenant.server.absoluteString }
-        return "This Mac already uses a relay tenant with this ID, at \(host(other.tenant)). The one at \(host(tenant)) claims the same ID, so Hermes did not add it."
+        #if os(macOS)
+        let device = "This Mac"
+        #else
+        let device = "This device"
+        #endif
+        return "\(device) already uses a relay tenant with this ID, at \(host(other.tenant)). The one at \(host(tenant)) claims the same ID, so Hermes did not add it."
     }
 
-    /// Adds a tenant from a join link or a published file, when this Mac does not have it
+    /// Adds a tenant from a join link or a published file, when this device does not have it
     /// yet, and signs in to it. Does nothing for a tenant `refusal(of:)` refuses.
     ///
     /// - Parameter organization: The organization that publishes the tenant. Nil for a join
@@ -453,8 +461,9 @@ public final class Relays {
     // MARK: Connections
 
     /// Connects every tenant that has a refresh token and no connection, except one that is
-    /// waiting to retry, signed out, or gone.
+    /// waiting to retry, signed out, or gone. Does nothing while the connections are suspended.
     public func sync() {
+        guard !isSuspended else { return }
         for membership in memberships where connections[membership.id] == nil {
             switch states[membership.id] {
             case .signedOut, .gone, .connecting, .connected: continue
@@ -465,8 +474,32 @@ public final class Relays {
     }
 
     public func stopAll() {
-        for id in Array(connections.keys) { disconnect(id) }
+        for id in Array(connections.keys) { close(id) }
     }
+
+    /// Closes the connections and keeps them closed until `resume()`. The iOS app calls this when
+    /// it goes to the background, because iOS suspends the app's sockets there.
+    ///
+    /// A connection that is still waiting for its session closes once the session arrives. The
+    /// relay may have spent that connection's token already, and the session has the next one.
+    public func suspend() {
+        isSuspended = true
+        for id in Array(connections.keys) where states[id] != .connecting { close(id) }
+    }
+
+    /// Connects again after `suspend()`. A tenant that was waiting to retry connects at once.
+    public func resume() {
+        if isSuspended {
+            isSuspended = false
+            for case (let id, .waiting) in states { states[id] = nil }
+        }
+        sync()
+    }
+
+    /// Whether a connection is still waiting for its session.
+    public var isConnecting: Bool { states.values.contains(.connecting) }
+
+    @ObservationIgnored private var isSuspended = false
 
     /// Asks each tenant's server which commit it runs.
     public func loadVersions() async {
@@ -479,6 +512,10 @@ public final class Relays {
         let id = membership.id
         guard let token = RelayKeychain.refreshToken(for: membership.tenant) else {
             states[id] = .signedOut
+            return
+        }
+        guard !isSuspended else {
+            states[id] = nil
             return
         }
         let started = Date.now
@@ -506,6 +543,12 @@ public final class Relays {
         startedAt[id] = nil
     }
 
+    /// Closes a tenant's connection and clears its state, so the next `sync()` connects again.
+    private func close(_ id: String) {
+        disconnect(id)
+        states[id] = nil
+    }
+
     /// A message from the connection that started at `started`. One from an earlier
     /// connection of the tenant is dropped.
     private func received(_ message: RelayMessage, from membership: RelayMembership, started: Date) {
@@ -526,6 +569,7 @@ public final class Relays {
             }
             lastRepositories[membership.id] = repositories
             Self.log.notice("tenant \(membership.id.prefix(8), privacy: .public) covers \(session.repositories.count) repositories")
+            if isSuspended { close(membership.id) }
         case .event(let event):
             lastEvents[membership.id] = .now
             onEvent(event)

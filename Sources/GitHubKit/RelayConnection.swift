@@ -219,7 +219,12 @@ public enum RelayKeychain {
             return true
         }
         SecItemDelete(query(tenant) as CFDictionary)
-        let item = query(tenant).merging([kSecValueData: data]) { _, new in new }
+        var item = query(tenant).merging([kSecValueData: data]) { _, new in new }
+        #if os(iOS)
+        // A session can arrive just after the user locks the device, so the app must be able to save its token while the device is locked.
+        // The item stays on the device, because a token works once and two devices can't share it.
+        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #endif
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 }

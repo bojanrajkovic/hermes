@@ -4,7 +4,7 @@ import os
 
 private let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "webhooks")
 
-/// Puts what a webhook event changed into a store. The events come from a webhook forwarder or a relay.
+/// Applies the changes in webhook events to a store. The events come from a webhook forwarder or a relay.
 @MainActor
 public final class WebhookUpdates {
     private let github: GitHubStore
@@ -17,13 +17,13 @@ public final class WebhookUpdates {
         self.shows = shows
     }
 
-    /// Takes in a delivery that a relay sent.
+    /// Applies a delivery from a relay to the store.
     public func apply(_ event: RelayEvent) {
         guard let webhook = WebhookEvent(payload: event.payload) else {
             return Relays.log.info("relay event \(event.name, privacy: .public) names no repository")
         }
         Relays.log.info("relay event \(event.name, privacy: .public) for \(webhook.repository.description, privacy: .public)")
-        // The call below refreshes the whole account for a `repository` event, and that refresh loads the repositories because they're marked stale.
+        // For a `repository` event, the `apply` call below refreshes the whole account. Marking the repositories stale makes that refresh load them too.
         if reloadsRepositories(event: event.name) { github.markRepositoriesStale(webhook.repository.owner) }
         apply(webhook, part: EventPart(event: event.name))
     }

@@ -6,13 +6,15 @@ import SwiftUI
 /// The current user's avatar as a button. Its menu has a picker for the owner whose
 /// lists the app shows: the user, or one of the user's organizations. The menu also lists the
 /// signed-in users, switches between them, adds a user, and signs the current user out. Other
-/// items open the list of ignored repositories and set whether Go to Definition downloads a
-/// repository over cellular data.
+/// items open the list of ignored repositories and the list of relays, and set whether Go to
+/// Definition downloads a repository over cellular data.
 public struct AccountMenu: View {
     private let model: AccountsModel
     private let owners: [Account]
     @Binding private var owner: String
+    private let relayNeedsAttention: Bool
     private let showIgnoredRepositories: () -> Void
+    private let showRelays: () -> Void
     @AppStorage(ArchiveSettings.allowsCellularKey) private var allowsCellular = false
     /// The avatar's width and height.
     private static let avatarSize: CGFloat = 28
@@ -21,14 +23,19 @@ public struct AccountMenu: View {
     ///   - owners: The owners the current user can pick. The menu leaves the picker out when
     ///     there are fewer than two.
     ///   - owner: The login of the selected owner.
+    ///   - relayNeedsAttention: Whether a relay needs the user's attention. If so, the avatar has a badge.
     ///   - showIgnoredRepositories: Opens the list of ignored repositories.
+    ///   - showRelays: Opens the list of relays.
     public init(
-        model: AccountsModel, owners: [Account], owner: Binding<String>, showIgnoredRepositories: @escaping () -> Void
+        model: AccountsModel, owners: [Account], owner: Binding<String>, relayNeedsAttention: Bool,
+        showIgnoredRepositories: @escaping () -> Void, showRelays: @escaping () -> Void
     ) {
         self.model = model
         self.owners = owners
         _owner = owner
+        self.relayNeedsAttention = relayNeedsAttention
         self.showIgnoredRepositories = showIgnoredRepositories
+        self.showRelays = showRelays
     }
 
     public var body: some View {
@@ -59,6 +66,8 @@ public struct AccountMenu: View {
 
             Button("Ignored Repositories…", systemImage: "eye.slash", action: showIgnoredRepositories)
 
+            Button("Relays…", systemImage: "dot.radiowaves.left.and.right", action: showRelays)
+
             Button("Add Account…", systemImage: "person.badge.plus") { model.startSignIn() }
 
             if let login = model.currentLogin {
@@ -69,10 +78,14 @@ public struct AccountMenu: View {
         } label: {
             // The avatar is smaller than `Theme.tapSize`, so the frame extends the button's touch area to that size.
             AvatarView(url: model.current?.avatarURL, size: Self.avatarSize)
+                .overlay(alignment: .topTrailing) {
+                    if relayNeedsAttention { Circle().fill(.red).frame(width: Theme.badgeDotSize, height: Theme.badgeDotSize) }
+                }
                 .frame(minWidth: Theme.tapSize, minHeight: Theme.tapSize, alignment: .trailing)
                 .contentShape(.rect)
         }
         .accessibilityLabel("Account")
+        .accessibilityValue(relayNeedsAttention ? "A relay needs your attention" : "")
     }
 }
 #endif

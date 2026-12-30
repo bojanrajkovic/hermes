@@ -217,7 +217,6 @@ final class AppStore {
         await forwarders.sync(to: wanted) { [weak self] event in self?.updates.apply(event) }
     }
 
-    /// Puts what each webhook event changed into the store.
     @ObservationIgnored private lazy var updates = WebhookUpdates(store: github) { [weak self] login in
         self?.windows.allObjects.contains { $0.account?.login == login } == true
     }

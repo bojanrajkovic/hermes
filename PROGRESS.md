@@ -309,6 +309,14 @@ What is built and works, and what is known not to work or is unverified.
   github.com link in the app. A link to a pull request's file, line, or review
   comment opens the changed files at that place. A stack link opens the stack
   page. See [plans/ios.md](plans/ios.md#links).
+- The app gets live updates through a relay. It asks once whether to join each
+  tenant that the signed-in users' accounts publish, and it also asks when the
+  user opens a `hermes://relay.join` link. The sign-in opens in a browser sheet
+  in the app. The Relays sheet, in the account menu, shows each tenant's state,
+  and the avatar button gets a badge when a tenant needs the user's attention.
+  In the background, the app closes the connections. When it returns, it
+  connects again and reloads the lists. See
+  [plans/relay-client.md](plans/relay-client.md#on-iphone-and-ipad).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.
 
@@ -390,6 +398,11 @@ What is built and works, and what is known not to work or is unverified.
   against GitHub. The tests run against a stub of GitHub. GitHub's
   documentation says that a device-flow token refreshes without a client
   secret, and the first real refresh will test that claim.
+- **A real relay tenant on iOS.** The Relays sheet, the question whether to
+  join, and the badge were checked in the simulator with invented tenants. That
+  check stopped at the alert that iOS shows before the browser sheet. With a
+  real tenant, nobody has joined, signed in, received an event, or returned from
+  the background.
 - **The iOS lists on a device.** The lists, the owner picker, and the taps in
   them were checked in the simulator, with invented pull requests and with
   lists that a debug build loaded from GitHub using `HERMES_TOKEN`. Nobody has

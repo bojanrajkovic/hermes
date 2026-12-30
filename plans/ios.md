@@ -219,6 +219,9 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=issues` | Opens the issues of the invented `hermes` repository. |
 | `HERMES_SCREEN=issue` | Opens the first issue of the invented `hermes` repository. |
 | `HERMES_SCREEN=search` | Starts on the Search tab with a query typed. |
+| `HERMES_SCREEN=relays` | Opens the Relays sheet, with an invented relay in each state and one that isn't joined. |
+| `HERMES_SCREEN=relay-badge` | Adds the same relays and opens the Inbox, where the avatar button shows its badge. |
+| `HERMES_SCREEN=relay-offer` | Asks whether to join two invented relays, one after the other. |
 
 The invented pull requests each have a description, comments, review threads,
 commits, checks, and a merge state. They share one invented diff: Markdown,
@@ -408,7 +411,7 @@ creates that user's `GitHubClient`.
 - **Somebody is signed in.** An avatar button beside the Inbox's title
   opens the account menu. The menu has a picker for the owner whose lists show.
   It also switches between users, adds a user, signs the current user out, and
-  opens [the ignore list](#ignored-repositories). After a sign-out, the app shows the next signed-in user,
+  opens [the ignore list](#ignored-repositories) and [the relays](#relays). After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
   expire, because revoking a token needs the client secret.
@@ -574,14 +577,24 @@ The user manages the list in two places:
   other repositories that the app has loaded. Tapping a repository there
   ignores it. A search field filters both lists.
 
+### Relays
+
+A [relay](relay-client.md) sends each change on GitHub to the app over a
+WebSocket, so the change shows in about two seconds. Relays… in the account menu
+opens `RelaysView`, the sheet that lists the relays. The avatar button has a red
+dot while a relay needs the user's attention.
+[relay-client.md](relay-client.md#on-iphone-and-ipad) describes how the app
+joins a relay, signs in, and connects again when the app comes to the front.
+
 ### Keeping the lists fresh
 
 The store polls GitHub for the selected owner's lists while the tabs are on
 screen,
 because `MainView` applies `.showing(.account(owner), in: store)`. The owner's
 lists reload when the user pulls a list down, or taps the Try Again button
-that shows when the first load fails. When the app comes to the front, the
-store reloads the lists if they are stale. If a reload fails, a row above the pull requests shows the
+that shows when the first load fails. When the app returns from the background,
+the store reloads the lists. When the app was only inactive, such as behind
+Control Center, the store reloads them if they are stale. If a reload fails, a row above the pull requests shows the
 error, and the pull requests from the last load stay listed.
 
 ### Opening a pull request or an issue
@@ -1477,6 +1490,7 @@ user taps in a comment, because it sets the `openURL` action.
 | A stack | Shows [the stack page](#the-stack-page). Back returns to the page of the stack's bottom pull request. |
 | `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. If the repository isn't in the lists yet, the app follows the link after the lists finish loading. |
 | A github.com repository page, or any other web page | Opens in the browser. The app can't tell a repository from a page such as `/settings/tokens`, because both paths have two parts. |
+| `hermes://relay.join` | Asks whether to join [the relay](#relays). |
 | Any other `hermes://` link | Shows an alert. |
 
 ### The share extension

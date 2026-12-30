@@ -64,6 +64,12 @@ import Testing
         }
     }
 
+    @Test func aJoinLinkOpensTheRelayQuestionAndAMalformedOneIsUnreadable() throws {
+        let tenant = try #require(RelayTenant(server: URL(string: "https://relay.example.invalid")!))
+        #expect(route(tenant.joinLink.absoluteString, loaded: false) == .relay(.join(tenant)))
+        #expect(route("hermes://relay.join?server=https%3A%2F%2Frelay.example.invalid&tenant=short") == .unreadable)
+    }
+
     @Test func anUnrecognizedHermesLinkIsUnreadable() {
         #expect(route("hermes://octo") == .unreadable)
         #expect(route("hermes://octo/app/wiki") == .unreadable)

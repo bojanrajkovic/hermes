@@ -19,6 +19,8 @@ enum LinkRoute: Equatable {
     case waitForLists
     /// Show the stack's page.
     case stack(RepositoryRef, number: Int)
+    /// Ask whether to join the relay tenant of a join link, or show an alert for another relay link.
+    case relay(RelayLink)
     /// Open the web page in the browser. The app has no page for it.
     case browser(URL)
     /// Show an alert. Neither the app nor the browser can open the link, such as `hermes://octo`.
@@ -29,6 +31,10 @@ enum LinkRoute: Equatable {
     ///   - repositories: The account's repositories that have loaded so far.
     ///   - hasLoadedLists: Whether `repositories` is complete.
     init(url: URL, open: ItemKey? = nil, repositories: [RepositoryRef], hasLoadedLists: Bool) {
+        if let relay = RelayLink(url: url) {
+            self = .relay(relay)
+            return
+        }
         let isWeb = url.scheme?.lowercased() != "hermes"
         switch DeepLink(url: url) {
         case nil:

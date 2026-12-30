@@ -21,6 +21,7 @@ enum AppTab: Hashable {
 struct MainView: View {
     private let accounts: AccountsModel
     @Bindable private var user: UserModel
+    private let relays: RelaysModel
     /// A link that the view hasn't followed yet. It comes from another app, or from a tap in
     /// Hermes before the lists loaded.
     @Binding private var link: URL?
@@ -32,6 +33,8 @@ struct MainView: View {
     @State private var linkError: String?
     /// Whether the sheet that manages the ignored repositories is on screen.
     @State private var isIgnoreListShown = false
+    /// Whether the sheet that lists the relays is on screen.
+    @State private var isRelaysShown = Demo.screen == "relays"
     /// Whether the window is taller than it is wide.
     @State private var isPortrait = false
     /// The `userHidIt` value for `ListPane.isHidden`. Selecting a tab sets it to false.
@@ -42,9 +45,10 @@ struct MainView: View {
     private var store: GitHubStore { user.github }
     private var push: Animation { .interpolatingSpring(Theme.pushSpring) }
 
-    init(accounts: AccountsModel, user: UserModel, link: Binding<URL?>) {
+    init(accounts: AccountsModel, user: UserModel, relays: RelaysModel, link: Binding<URL?>) {
         self.accounts = accounts
         self.user = user
+        self.relays = relays
         _link = link
         var tab = AppTab.inbox
         #if DEBUG
@@ -141,6 +145,8 @@ struct MainView: View {
         .sheet(isPresented: $isIgnoreListShown) {
             IgnoredRepositoriesView(ignoreList: user.ignoreList, known: store.knownRepositories)
         }
+        .sheet(isPresented: $isRelaysShown) { RelaysView(model: relays) }
+        .modifier(RelayOfferAlert(model: relays, isCovered: isIgnoreListShown || isRelaysShown))
         .alert("Couldn't Open the Link", isPresented: Binding { linkError != nil } set: { if !$0 { linkError = nil } }) {
             Button("OK") {}
         } message: {
@@ -202,7 +208,10 @@ struct MainView: View {
             Tab("Inbox", systemImage: "tray", value: .inbox) {
                 stack(.inbox) {
                     InboxView(user: user, open: $user.open[.inbox]) {
-                        AccountMenu(model: accounts, owners: user.owners, owner: $user.owner) { isIgnoreListShown = true }
+                        AccountMenu(
+                            model: accounts, owners: user.owners, owner: $user.owner, relayNeedsAttention: relays.needsAttention,
+                            showIgnoredRepositories: { isIgnoreListShown = true }, showRelays: { isRelaysShown = true }
+                        )
                     }
                 }
             }
@@ -293,6 +302,16 @@ struct MainView: View {
             link = url
         case .stack(let repository, let number):
             Task { await showStack(number, in: repository) }
+        case .relay(.join(let tenant)):
+            // An alert can't open over a sheet.
+            isIgnoreListShown = false
+            isRelaysShown = false
+            linkError = relays.relays.refusal(of: tenant)
+            if linkError == nil { relays.linkedTenant = tenant }
+        case .relay(.session), .relay(.setup):
+            // The browser sheet receives the session link of every sign-in that Hermes starts. A session link that arrives
+            // here came from somewhere else.
+            linkError = "Hermes didn't ask for this relay link. To join a relay, open the link that its owner sent you. To set one up, use Hermes on a Mac."
         case .browser(let page):
             // Opens the route's page instead of `url`, because iOS would send a `hermes://` link back to the app.
             UIApplication.shared.open(page)
@@ -369,6 +388,7 @@ extension View {
 private struct Refreshing: ViewModifier {
     let login: String
     let store: GitHubStore
+    @State private var wasInBackground = false
     @Environment(\.scenePhase) private var phase
 
     func body(content: Content) -> some View {
@@ -381,7 +401,13 @@ private struct Refreshing: ViewModifier {
                 .refreshable { await Task { await store.refresh(login, everything: true) }.value }
                 .showing(.account(login), in: store)
                 .onChange(of: phase) {
-                    if phase == .active { Task { await store.refreshIfStale(login) } }
+                    if phase == .background { wasInBackground = true }
+                    guard phase == .active else { return }
+                    // The relays are disconnected in the background, so the lists can be out of date even if they loaded seconds ago.
+                    Task { [wasInBackground] in
+                        if wasInBackground { await store.refresh(login) } else { await store.refreshIfStale(login) }
+                    }
+                    wasInBackground = false
                 }
         }
     }

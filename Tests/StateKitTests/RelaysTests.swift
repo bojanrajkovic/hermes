@@ -66,6 +66,30 @@ struct RelaysTests {
         #expect(relays.available == [PublishedRelay(account: "octo", tenant: published)])
     }
 
+    @Test func theNextOfferSkipsATenantThatWasJoinedDeclinedOrRemoved() throws {
+        let suite = "relays-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = try #require(URL(string: "https://relay.example.invalid"))
+        let published = try ["acme", "octo", "hubot"].map { PublishedRelay(account: $0, tenant: try #require(RelayTenant(server: server))) }
+        let relays = Relays(defaults: defaults, open: { _ in })
+        #expect(relays.nextOffer == nil)
+
+        relays.found(published)
+        #expect(relays.nextOffer == published[0])
+        relays.join(published[0].tenant)
+        #expect(relays.nextOffer == published[1])
+        relays.decline(published[1].tenant)
+        #expect(relays.nextOffer == published[2])
+
+        // The iOS app declines the tenant that it removes.
+        relays.decline(published[2].tenant)
+        relays.forget(try #require(relays.memberships.first))
+        relays.decline(published[0].tenant)
+        #expect(relays.nextOffer == nil)
+        #expect(relays.available == published)
+    }
+
     private let publishRepositories: Set<RepositoryRef> = [
         RepositoryRef(owner: "Bojan", name: "hermes"),
         RepositoryRef(owner: "acme", name: "api"),

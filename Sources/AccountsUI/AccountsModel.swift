@@ -24,7 +24,7 @@ public final class AccountsModel {
     public private(set) var currentLogin: String? {
         didSet {
             defaults.set(currentLogin, forKey: Self.currentLoginKey)
-            client = currentLogin.map { GitHubClient(session: session, login: $0, tokens: tokens) }
+            client = currentLogin.map(client(for:))
         }
     }
     /// A client that sends requests as the current user. Nil when nobody is signed in.
@@ -104,6 +104,11 @@ public final class AccountsModel {
         signingIn?.cancel()
         approvedToken = nil
         attempt = nil
+    }
+
+    /// Creates a client that sends requests as the signed-in user `login`.
+    public func client(for login: String) -> GitHubClient {
+        GitHubClient(session: session, login: login, tokens: tokens)
     }
 
     /// Makes `login` the current user.

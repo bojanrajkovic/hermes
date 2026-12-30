@@ -103,7 +103,10 @@ Mac.
   link can come from anyone, so nothing is sent to the server before the user
   agrees.
 
-A setup or session link whose `state` is not one Hermes sent is refused.
+A setup or session link whose `state` is not one Hermes sent is refused. The iOS
+app asks the same question about a join link, and shows an alert for a setup or
+session link. During a sign-in, the app's browser sheet receives the session
+link instead.
 [relay-client.md](relay-client.md) has each flow.
 
 ## Windows

@@ -98,6 +98,8 @@ public enum Theme {
     public static let badgeCornerRadius: CGFloat = 4
     public static let badgePaddingHorizontal: CGFloat = 7
     public static let badgePaddingVertical: CGFloat = 2
+    /// The width and height of the red dot on an iOS control that has something new or needs the user's attention.
+    public static let badgeDotSize: CGFloat = 7
 
     // MARK: Find
     /// The width of the find bar's search field in the log viewer and the diff.

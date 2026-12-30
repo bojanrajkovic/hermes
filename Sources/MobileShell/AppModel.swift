@@ -22,16 +22,24 @@ final class AppModel {
     private(set) var user: UserModel?
     /// The ignored repositories. All signed-in users share this list.
     private let ignoreList: IgnoreList
+    /// The relay tenants. All signed-in users share them.
+    let relays: RelaysModel
 
     private init() {
         #if DEBUG
         accounts = Demo.accounts()
+        relays = Demo.relays()
         #else
         accounts = AccountsModel()
+        relays = RelaysModel()
         #endif
         ignoreList = Demo.isOn
             ? IgnoreList(defaults: UserDefaults(suiteName: "hermes-demo")!, cloud: nil)
             : IgnoreList(defaults: .standard, cloud: NSUbiquitousKeyValueStore.default)
+        relays.relays.onEvent = { [weak self] in self?.user?.updates.apply($0) }
+        relays.relays.onRepositoriesChanged = { [weak self] owners in
+            for owner in owners { self?.user?.github.markRepositoriesStale(owner) }
+        }
         userChanged()
     }
 
@@ -78,6 +86,8 @@ final class UserModel {
     /// Everything the app has loaded from GitHub as this user.
     let github: GitHubStore
     let ignoreList: IgnoreList
+    /// Applies relay events to the store, and drops an event for an owner whose lists aren't showing.
+    @ObservationIgnored private(set) lazy var updates = WebhookUpdates(store: github) { [weak self] in $0 == self?.owner }
     /// The user's profile with their organizations. Nil until it loads.
     private(set) var viewer: ViewerProfile?
     /// The login of the owner whose lists show: the user, or one of the user's organizations.
