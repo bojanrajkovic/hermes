@@ -6,8 +6,8 @@ import SwiftUI
 /// The current user's avatar as a button. Its menu has a picker for the owner whose
 /// lists the app shows: the user, or one of the user's organizations. The menu also lists the
 /// signed-in users, switches between them, adds a user, and signs the current user out. Other
-/// items open the list of ignored repositories and the list of relays, and set whether Go to
-/// Definition downloads a repository over cellular data.
+/// items open the list of ignored repositories, the list of relays, and the notification switches,
+/// and set whether Go to Definition downloads a repository over cellular data.
 public struct AccountMenu: View {
     private let model: AccountsModel
     private let owners: [Account]
@@ -15,6 +15,7 @@ public struct AccountMenu: View {
     private let relayNeedsAttention: Bool
     private let showIgnoredRepositories: () -> Void
     private let showRelays: () -> Void
+    private let showNotifications: () -> Void
     @AppStorage(ArchiveSettings.allowsCellularKey) private var allowsCellular = false
     /// The avatar's width and height.
     private static let avatarSize: CGFloat = 28
@@ -26,9 +27,10 @@ public struct AccountMenu: View {
     ///   - relayNeedsAttention: Whether a relay needs the user's attention. If so, the avatar has a badge.
     ///   - showIgnoredRepositories: Opens the list of ignored repositories.
     ///   - showRelays: Opens the list of relays.
+    ///   - showNotifications: Opens the notification switches.
     public init(
         model: AccountsModel, owners: [Account], owner: Binding<String>, relayNeedsAttention: Bool,
-        showIgnoredRepositories: @escaping () -> Void, showRelays: @escaping () -> Void
+        showIgnoredRepositories: @escaping () -> Void, showRelays: @escaping () -> Void, showNotifications: @escaping () -> Void
     ) {
         self.model = model
         self.owners = owners
@@ -36,6 +38,7 @@ public struct AccountMenu: View {
         self.relayNeedsAttention = relayNeedsAttention
         self.showIgnoredRepositories = showIgnoredRepositories
         self.showRelays = showRelays
+        self.showNotifications = showNotifications
     }
 
     public var body: some View {
@@ -67,6 +70,8 @@ public struct AccountMenu: View {
             Button("Ignored Repositories…", systemImage: "eye.slash", action: showIgnoredRepositories)
 
             Button("Relays…", systemImage: "dot.radiowaves.left.and.right", action: showRelays)
+
+            Button("Notifications…", systemImage: "bell", action: showNotifications)
 
             Button("Add Account…", systemImage: "person.badge.plus") { model.startSignIn() }
 

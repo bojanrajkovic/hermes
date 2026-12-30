@@ -5,7 +5,7 @@ options:
   bundleIdPrefix: com.coderinserepeat
 packages:
   Hermes: { path: .. }
-# Both targets have these settings.
+# Every target has these settings.
 settings:
   SWIFT_VERSION: "6.0"
   TARGETED_DEVICE_FAMILY: "1,2"
@@ -23,8 +23,9 @@ targets:
       - App
     dependencies:
       - { package: Hermes, product: HermesShared }
-      # Xcode copies the extension into the app.
+      # Xcode copies the extensions into the app.
       - { target: HermesShare }
+      - { target: HermesNotify }
     info:
       path: build/Info.plist
       properties:
@@ -37,6 +38,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.coderinserepeat.hermes
             CFBundleURLSchemes: [hermes]
+        # A relay's silent push wakes the app.
+        UIBackgroundModes: [remote-notification]
+        # `KeychainStorage` reads this name.
+        HermesKeychainGroup: &keychainGroup $(AppIdentifierPrefix)com.coderinserepeat.hermes.shared
         # The app uses only the encryption in Apple's operating systems. Apple exempts that encryption
         # from export documentation.
         # Check this setting again before you add a library that contains its own encryption.
@@ -80,6 +85,30 @@ targets:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.coderinserepeat.hermes.share
+  # Writes the text of a relay's notifications. A push contains only IDs, so the extension loads the
+  # pull request from GitHub with the sign-in that the app stored.
+  HermesNotify:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - NotificationExtension
+    dependencies:
+      - { package: Hermes, product: HermesLinks }
+    info:
+      path: build/NotificationExtension-Info.plist
+      properties:
+        CFBundleDisplayName: Hermes Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        HermesKeychainGroup: *keychainGroup
+        ITSAppUsesNonExemptEncryption: false
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.coderinserepeat.hermes.notify
+      CODE_SIGN_ENTITLEMENTS: HermesNotify.entitlements
 schemes:
   HermesMobile:
     build: { targets: { HermesMobile: all } }

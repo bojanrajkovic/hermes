@@ -54,6 +54,8 @@ enum Demo {
     static let isOn = false
     static let screen: String? = nil
     #endif
+    /// True when `screen` shows the notification switches, or the message in their place.
+    static let showsNotifications = ["notifications", "notifications-denied", "notifications-no-relay"].contains(screen)
     /// True when `screen` shows a pull request's checks or the page of one check.
     static let showsChecks = ["checks", "check", "check-steps", "check-summary"].contains(screen)
 
@@ -384,6 +386,7 @@ extension Demo {
     /// these screens add invented ones:
     /// - `relays` and `relay-badge` add a relay in each state that a row can show.
     /// - `relay-offer` adds two relays to ask about.
+    /// - `notifications`, `notifications-denied`, and `notification-offer` add a relay that sends notifications.
     @MainActor
     static func relays() -> RelaysModel {
         guard isOn else { return RelaysModel() }
@@ -415,17 +418,42 @@ extension Demo {
             let model = RelaysModel(defaults: defaults)
             model.relays.found(Array(published.prefix(2)))
             return model
+        case "notifications", "notifications-denied", "notification-offer":
+            let membership = RelayMembership(tenant: published[0].tenant, app: nil, organization: nil)
+            defaults.set(try? JSONEncoder().encode([membership]), forKey: Relays.key)
+            let model = RelaysModel(defaults: defaults)
+            model.relays.fill(states: [membership.id: .connected(repositories: [])], sendsNotifications: [membership.id])
+            return model
         default:
             return RelaysModel(defaults: defaults)
         }
     }
 
+    /// Creates the app's `PushModel`. In demo mode, it starts with the choices of a new device, and these screens
+    /// change it:
+    /// - `notifications` turns notifications on.
+    /// - `notifications-denied` turns them off in iOS's settings.
+    @MainActor
+    static func push(accounts: AccountsModel, relays: Relays) -> PushModel {
+        guard isOn else { return PushModel(accounts: accounts, relays: relays) }
+        let suite = "hermes-demo-push"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let model = PushModel(accounts: accounts, relays: relays, defaults: defaults)
+        switch screen {
+        case "notifications": model.fill(permission: .allowed, isOn: true)
+        case "notifications-denied": model.fill(permission: .denied, isOn: true)
+        default: break
+        }
+        return model
+    }
+
     /// The invented users that `HERMES_DEMO=1` signs in. Their tokens are not real, so GitHub rejects
     /// every request made with them.
     private static var demoUsers: [SignIn] {
-        ["monalisa", "octocat"].map { login in
+        [("monalisa", 1), ("octocat", 2)].map { login, id in
             SignIn(
-                login: login, name: nil, avatarURL: URL(string: "https://github.com/\(login).png")!,
+                login: login, userID: id, name: nil, avatarURL: URL(string: "https://github.com/\(login).png")!,
                 token: UserToken(
                     accessToken: "demo", accessTokenExpiresAt: .distantFuture, refreshToken: "demo", refreshTokenExpiresAt: .distantFuture
                 )

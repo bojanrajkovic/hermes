@@ -24,14 +24,18 @@ final class AppModel {
     private let ignoreList: IgnoreList
     /// The relay tenants. All signed-in users share them.
     let relays: RelaysModel
+    let push: PushModel
 
     private init() {
+        KeychainStorage.moveToSharedGroup()
         #if DEBUG
         accounts = Demo.accounts()
         relays = Demo.relays()
+        push = Demo.push(accounts: accounts, relays: relays.relays)
         #else
         accounts = AccountsModel()
         relays = RelaysModel()
+        push = PushModel(accounts: accounts, relays: relays.relays)
         #endif
         ignoreList = Demo.isOn
             ? IgnoreList(defaults: UserDefaults(suiteName: "hermes-demo")!, cloud: nil)
@@ -40,6 +44,8 @@ final class AppModel {
         relays.relays.onRepositoriesChanged = { [weak self] owners in
             for owner in owners { self?.user?.github.markRepositoriesStale(owner) }
         }
+        push.user = { [weak self] in self?.user }
+        push.saveSnapshot = { [weak self] in await self?.saveSnapshot() }
         userChanged()
     }
 
@@ -50,9 +56,10 @@ final class AppModel {
         guard accounts.currentLogin != user?.login else { return }
         // The cache contains the previous user's lists, so delete it when that user signs out or the app shows another user.
         // Delete the repository archives too, because they contain code from repositories that the previous user can read.
-        if user != nil, !Demo.isOn {
+        if let user, !Demo.isOn {
             try? FileManager.default.removeItem(at: StoreSnapshot.url)
             try? FileManager.default.removeItem(at: ArchiveCache.defaultRoot)
+            push.forgetStates(of: user.login)
         }
         if let login = accounts.currentLogin, let client = accounts.client {
             let user = UserModel(login: login, client: client, ignoreList: ignoreList)
@@ -64,17 +71,17 @@ final class AppModel {
     }
 
     /// Saves the current user's store for the next launch. Call it when the app goes to the
-    /// background, because iOS can end a background app without notifying it.
-    func saveSnapshot() {
+    /// background, and after a refresh there, because iOS can end a background app without notifying it.
+    func saveSnapshot() async {
         guard !Demo.isOn, let snapshot = user?.github.snapshot() else { return }
         // The write is atomic, so the file still contains the previous snapshot if iOS suspends the app before the write finishes.
-        Task.detached(priority: .utility) {
+        await Task.detached(priority: .utility) {
             do {
                 try snapshot.write(to: StoreSnapshot.url)
             } catch {
                 log.error("snapshot not saved: \(error, privacy: .public)")
             }
-        }
+        }.value
     }
 }
 
@@ -108,6 +115,8 @@ final class UserModel {
             openFilesChanged()
         }
     }
+    /// The tab on screen.
+    @ObservationIgnored var shownTab = AppTab.inbox
     /// The repositories that the user collapsed in the Inbox. A repository collapsed under one
     /// filter is collapsed under all of them until the app quits.
     var collapsedRepositories: Set<RepositoryRef> = []

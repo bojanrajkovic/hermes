@@ -5,6 +5,8 @@ import SwiftUI
 /// `MobileShell` target.
 @main
 struct HermesMobileApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
     var body: some Scene {
         WindowGroup { RootView() }
     }

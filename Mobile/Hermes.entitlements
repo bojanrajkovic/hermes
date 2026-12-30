@@ -5,5 +5,20 @@
 	<!-- The ignore list syncs through iCloud's key-value store. The Mac app uses the same store. -->
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
+	<!-- Xcode changes this to `production` when it signs a build for the App Store. -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- A new Keychain item goes in the first group, unless the code names another. So the relays' tokens stay in
+	     the app's own group, and only the GitHub sign-ins are in the group that the notification extension reads. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.coderinserepeat.hermes</string>
+		<string>$(AppIdentifierPrefix)com.coderinserepeat.hermes.shared</string>
+	</array>
+	<!-- Contains the lock that the app and the extension take to refresh a token. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.coderinserepeat.hermes</string>
+	</array>
 </dict>
 </plist>
