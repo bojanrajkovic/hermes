@@ -42,12 +42,14 @@ public final class PushModel {
     @ObservationIgnored var saveSnapshot: () async -> Void = {}
     @ObservationIgnored private let accounts: AccountsModel
     @ObservationIgnored private let relays: Relays
+    @ObservationIgnored private let ignoreList: IgnoreList
     @ObservationIgnored private let defaults: UserDefaults
     private static let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "push")
 
-    init(accounts: AccountsModel, relays: Relays, defaults: UserDefaults = .standard) {
+    init(accounts: AccountsModel, relays: Relays, ignoreList: IgnoreList, defaults: UserDefaults = .standard) {
         self.accounts = accounts
         self.relays = relays
+        self.ignoreList = ignoreList
         self.defaults = defaults
         choices = NotificationChoices(defaults: defaults)
         deviceToken = defaults.string(forKey: "deviceToken")
@@ -93,6 +95,9 @@ public final class PushModel {
     /// The teams of the current user, from the lists that have loaded.
     var teams: Set<Reviewer> { user()?.github.viewerTeams ?? [] }
 
+    /// The repositories whose alerts the relay skips.
+    var ignored: Set<RepositoryRef> { ignoreList.inForce }
+
     /// The registration that the app sends to each relay. Nil until the user turns notifications on and Apple
     /// sends a device token. After the user turns notifications off, it has an empty list of reasons, so the
     /// relay deletes what it stores about the device.
@@ -107,7 +112,10 @@ public final class PushModel {
         let isWanted = isOn == true && permission != .denied && !accounts.signIns.isEmpty
         // The relay uses the teams only for team review requests.
         let teams = isWanted && choices.reasons.contains(.alert(.teamReviewRequested)) ? teams : []
-        return RelayPush(deviceToken: deviceToken, environment: environment, teams: teams, reasons: isWanted ? choices.reasons : [])
+        return RelayPush(
+            deviceToken: deviceToken, environment: environment, teams: teams, reasons: isWanted ? choices.reasons : [],
+            ignored: isWanted ? ignored : []
+        )
     }
 
     // MARK: Calls from iOS

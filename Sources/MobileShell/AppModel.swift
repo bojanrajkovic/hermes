@@ -28,18 +28,18 @@ final class AppModel {
 
     private init() {
         KeychainStorage.moveToSharedGroup()
-        #if DEBUG
-        accounts = Demo.accounts()
-        relays = Demo.relays()
-        push = Demo.push(accounts: accounts, relays: relays.relays)
-        #else
-        accounts = AccountsModel()
-        relays = RelaysModel()
-        push = PushModel(accounts: accounts, relays: relays.relays)
-        #endif
         ignoreList = Demo.isOn
             ? IgnoreList(defaults: UserDefaults(suiteName: "hermes-demo")!, cloud: nil)
             : IgnoreList(defaults: .standard, cloud: NSUbiquitousKeyValueStore.default)
+        #if DEBUG
+        accounts = Demo.accounts()
+        relays = Demo.relays()
+        push = Demo.push(accounts: accounts, relays: relays.relays, ignoreList: ignoreList)
+        #else
+        accounts = AccountsModel()
+        relays = RelaysModel()
+        push = PushModel(accounts: accounts, relays: relays.relays, ignoreList: ignoreList)
+        #endif
         relays.relays.onEvent = { [weak self] in self?.user?.updates.apply($0) }
         relays.relays.onRepositoriesChanged = { [weak self] owners in
             for owner in owners { self?.user?.github.markRepositoriesStale(owner) }

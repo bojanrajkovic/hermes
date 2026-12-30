@@ -496,8 +496,8 @@ struct RelayFlowTests {
         func connected() async throws {
             try await waitFor { if case .connected = relays.states[tenant.id] { true } else { false } }
         }
-        func push(_ reasons: Set<PushReason>) -> RelayPush {
-            RelayPush(deviceToken: "0a", environment: .sandbox, teams: [], reasons: reasons)
+        func push(_ reasons: Set<PushReason>, ignored: Set<RepositoryRef> = []) -> RelayPush {
+            RelayPush(deviceToken: "0a", environment: .sandbox, teams: [], reasons: reasons, ignored: ignored)
         }
 
         relays.sync()
@@ -511,17 +511,23 @@ struct RelayFlowTests {
         relays.updateNotifications()
         #expect(!relays.isConnecting)
 
+        // Ignoring a repository changes the hello too.
+        relays.push = { push([.alert(.mention)], ignored: [RepositoryRef(owner: "acme", name: "api")]) }
+        relays.updateNotifications()
+        #expect(relays.isConnecting)
+        try await connected()
+
         relays.push = { push([]) }
         relays.updateNotifications()
         #expect(relays.isConnecting)
         try await connected()
-        #expect(try reasons(in: relay.seen.withLock { $0.frames }) == [nil, ["mention"], []])
+        #expect(try reasons(in: relay.seen.withLock { $0.frames }) == [nil, ["mention"], ["mention"], []])
 
         // The app remembers which relays send notifications, until the user removes the relay.
         #expect(makeRelays().sendsNotifications == [tenant.id])
         relays.push = { push([.alert(.mention)]) }
         relays.forget(try #require(relays.memberships.first))
-        try await waitFor { relay.seen.withLock { $0.frames.count } == 4 }
+        try await waitFor { relay.seen.withLock { $0.frames.count } == 5 }
         #expect(try reasons(in: relay.seen.withLock { $0.frames }).last == [])
         #expect(relays.sendsNotifications.isEmpty)
     }

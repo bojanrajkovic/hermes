@@ -137,7 +137,8 @@ import Testing
         let push = RelayPush(
             deviceToken: "0a1b", environment: .sandbox,
             teams: [.team(organization: "Acme", slug: "reviewers"), .user(login: "octocat")],
-            reasons: [.alert(.teamReviewRequested), .alert(.checksFailed), .state(.readyToMerge)]
+            reasons: [.alert(.teamReviewRequested), .alert(.checksFailed), .state(.readyToMerge)],
+            ignored: [RepositoryRef(owner: "Acme", name: "API")]
         )
 
         let hello = RelayConnection.hello(refreshToken: "token", organization: "acme", push: push)
@@ -146,7 +147,8 @@ import Testing
         let expected = """
             {"type": "hello", "refreshToken": "token", "organization": "acme",
              "push": {"token": "0a1b", "environment": "sandbox", "reasons": ["checks_failed", "ready_to_merge", "team_review_requested"],
-                      "teams": ["cf356384cd0e71aacf27fab41e3e08766eab28dc484369bc10e5208547b68ae9"]}}
+                      "teams": ["cf356384cd0e71aacf27fab41e3e08766eab28dc484369bc10e5208547b68ae9"],
+                      "ignored": ["d9a14f664411013d6f3841b8a45e62802cf224b552a2b946e89fd09098f3033d"]}}
             """
         #expect(try JSONSerialization.jsonObject(with: Data(hello.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: Data(expected.utf8)) as? NSDictionary)
     }
