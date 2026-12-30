@@ -248,7 +248,7 @@ public enum DeviceSignIn {
     /// - Throws: The errors that `GitHubClient.get(_:as:)` throws.
     public static func signIn(with token: UserToken, session: URLSession = .shared) async throws -> SignIn {
         let user = try await GitHubClient(session: session, token: { token.accessToken }).get("/user", as: RESTUser.self)
-        return SignIn(login: user.login, name: user.name, avatarURL: user.avatar_url, token: token)
+        return SignIn(login: user.login, userID: user.id, name: user.name, avatarURL: user.avatar_url, token: token)
     }
 
     /// Exchanges a refresh token for the next token pair. GitHub accepts a refresh token once.

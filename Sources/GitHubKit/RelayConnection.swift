@@ -9,6 +9,8 @@ public struct RelaySession: Sendable, Equatable {
     public let expiresAt: Date
     /// The repositories the member can see through the tenant's App. Events come only for these.
     public let repositories: [RepositoryRef]
+    /// Whether the relay sends notifications to phones. False for a relay whose operator hasn't set that up.
+    public let sendsNotifications: Bool
 }
 
 /// One webhook delivery, as GitHub sent it to the relay.
@@ -38,7 +40,8 @@ public enum RelayMessage: Sendable, Equatable {
                 return parts.count == 2 ? RepositoryRef(owner: parts[0], name: parts[1]) : nil
             }
             self = .session(RelaySession(
-                refreshToken: token, expiresAt: Date(timeIntervalSince1970: expiresAt), repositories: repositories
+                refreshToken: token, expiresAt: Date(timeIntervalSince1970: expiresAt), repositories: repositories,
+                sendsNotifications: object["push"] as? Bool ?? false
             ))
         case "event":
             guard let name = object["event"] as? String, let delivery = object["delivery"] as? String,
@@ -120,10 +123,18 @@ public final class RelayConnection: Sendable {
     ///
     /// `organization` is left out when Hermes knows none. The relay names it to GitHub only
     /// when the member can see no repository, to ask whether they belong to it.
-    static func hello(refreshToken: String, organization: String?) -> String {
-        var fields = ["type": "hello", "refreshToken": refreshToken]
-        fields["organization"] = organization
-        let frame = try? JSONEncoder().encode(fields)
+    ///
+    /// `push` says which notifications the relay sends to this phone. Without it, the relay keeps
+    /// what the phone last asked for.
+    static func hello(refreshToken: String, organization: String?, push: RelayPush? = nil) -> String {
+        struct Hello: Encodable {
+            let type = "hello"
+            let refreshToken: String
+            let organization: String?
+            let push: RelayPush?
+        }
+        // The encoder leaves out a field that is nil.
+        let frame = try? JSONEncoder().encode(Hello(refreshToken: refreshToken, organization: organization, push: push))
         return String(decoding: frame ?? Data(), as: UTF8.self)
     }
 
@@ -133,14 +144,17 @@ public final class RelayConnection: Sendable {
     ///   - refreshToken: The member's token for this tenant. The relay replaces it in the
     ///     `RelaySession` it answers the hello with.
     ///   - organization: The login of the organization the tenant belongs to, when known.
-    public init(tenant: RelayTenant, refreshToken: String, organization: String? = nil, session: URLSession = .shared) {
+    ///   - push: The notifications this phone asks for. Nil on a Mac, and on a phone that never asked for any.
+    public init(
+        tenant: RelayTenant, refreshToken: String, organization: String? = nil, push: RelayPush? = nil, session: URLSession = .shared
+    ) {
         let task = session.webSocketTask(with: Self.url(for: tenant))
         self.task = task
         task.resume()
         // URLSession holds the frame until the socket is open. A hello that can't be sent
         // ends the connection as a failure, which keeps the token: left open, the relay
         // would close it as unauthorized after its 60 seconds.
-        task.send(.string(Self.hello(refreshToken: refreshToken, organization: organization))) { error in if error != nil { task.cancel() } }
+        task.send(.string(Self.hello(refreshToken: refreshToken, organization: organization, push: push))) { error in if error != nil { task.cancel() } }
 
         let (events, continuation) = AsyncStream.makeStream(of: Event.self)
         self.events = events

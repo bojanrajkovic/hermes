@@ -18,10 +18,11 @@ public final class MemoryStorage: SignInStorage {
 /// Returns a sign-in whose access token expires `expiresIn` seconds after `now`, and whose
 /// refresh token expires `refreshExpiresIn` seconds after `now`.
 public func signIn(
-    _ login: String, expiresIn: TimeInterval = 8 * 3600, refreshExpiresIn: TimeInterval = 184 * 86400, now: Date = .now
+    _ login: String, userID: Int? = 1, expiresIn: TimeInterval = 8 * 3600, refreshExpiresIn: TimeInterval = 184 * 86400,
+    now: Date = .now
 ) -> SignIn {
     SignIn(
-        login: login, name: nil, avatarURL: URL(string: "https://example.com/\(login).png")!,
+        login: login, userID: userID, name: nil, avatarURL: URL(string: "https://example.com/\(login).png")!,
         token: UserToken(
             accessToken: "access-\(login)", accessTokenExpiresAt: now.addingTimeInterval(expiresIn),
             refreshToken: "refresh-\(login)", refreshTokenExpiresAt: now.addingTimeInterval(refreshExpiresIn)

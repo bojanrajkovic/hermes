@@ -10,12 +10,18 @@ import Testing
     // MARK: Messages
 
     @Test func theSessionMessageCarriesTheNewTokenAndTheRepositories() {
-        let message = message(#"{"type":"session","refreshToken":"r2","expiresAt":1700000000,"repositories":["octo/app","octo/web","bad"]}"#)
+        let message = message(#"{"type":"session","refreshToken":"r2","expiresAt":1700000000,"repositories":["octo/app","octo/web","bad"],"push":true}"#)
 
         #expect(message == .session(RelaySession(
             refreshToken: "r2", expiresAt: Date(timeIntervalSince1970: 1_700_000_000),
-            repositories: [RepositoryRef(owner: "octo", name: "app"), RepositoryRef(owner: "octo", name: "web")]
+            repositories: [RepositoryRef(owner: "octo", name: "app"), RepositoryRef(owner: "octo", name: "web")],
+            sendsNotifications: true
         )))
+    }
+
+    @Test func aSessionFromARelayWithoutNotificationsSaysNothingAboutThem() {
+        #expect(message(#"{"type":"session","refreshToken":"r2","expiresAt":0,"repositories":[]}"#)
+            == .session(RelaySession(refreshToken: "r2", expiresAt: Date(timeIntervalSince1970: 0), repositories: [], sendsNotifications: false)))
     }
 
     @Test func anEventKeepsThePayloadForTheWebhookReader() throws {
@@ -73,6 +79,24 @@ import Testing
             == ["type": "hello", "refreshToken": "token", "organization": "acme"])
         #expect(try fields(RelayConnection.hello(refreshToken: "token", organization: nil))
             == ["type": "hello", "refreshToken": "token"])
+    }
+
+    @Test func theHelloOfAPhoneAsksForNotifications() throws {
+        let push = RelayPush(
+            deviceToken: "0a1b", environment: .sandbox,
+            teams: [.team(organization: "Acme", slug: "reviewers"), .user(login: "octocat")],
+            reasons: [.alert(.teamReviewRequested), .alert(.checksFailed), .state(.readyToMerge)]
+        )
+
+        let hello = RelayConnection.hello(refreshToken: "token", organization: "acme", push: push)
+
+        // `relay/src/session.ts` defines the message.
+        let expected = """
+            {"type": "hello", "refreshToken": "token", "organization": "acme",
+             "push": {"token": "0a1b", "environment": "sandbox", "reasons": ["checks_failed", "ready_to_merge", "team_review_requested"],
+                      "teams": ["cf356384cd0e71aacf27fab41e3e08766eab28dc484369bc10e5208547b68ae9"]}}
+            """
+        #expect(try JSONSerialization.jsonObject(with: Data(hello.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: Data(expected.utf8)) as? NSDictionary)
     }
 
     @Test func aConnectionOpensTheTenantsWebSocket() {
