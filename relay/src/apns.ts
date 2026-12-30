@@ -1,3 +1,4 @@
+import { importPKCS8, SignJWT } from "jose";
 import { z } from "zod";
 import type { Alert, AlertReason, Phone } from "./notify";
 
@@ -44,24 +45,14 @@ export async function providerToken(
     return last;
   }
 
-  const der = Uint8Array.fromBase64(config.key.replaceAll(/-----[^\-]+-----/gv, ""));
-  const algorithm = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
-  const key = await crypto.subtle.importKey("pkcs8", der, algorithm, false, ["sign"]);
+  const key = await importPKCS8(config.key, "ES256");
+  const jwt = await new SignJWT()
+    .setProtectedHeader({ alg: "ES256", kid: config.keyID })
+    .setIssuer(config.teamID)
+    .setIssuedAt(now)
+    .sign(key);
 
-  const encoder = new TextEncoder();
-  const signed = [
-    { alg: "ES256", kid: config.keyID },
-    { iss: config.teamID, iat: now },
-  ]
-    .map((part) => base64url(encoder.encode(JSON.stringify(part))))
-    .join(".");
-  const signature = await crypto.subtle.sign(algorithm, key, encoder.encode(signed));
-
-  return { jwt: `${signed}.${base64url(new Uint8Array(signature))}`, issuedAt: now };
-}
-
-function base64url(bytes: Uint8Array): string {
-  return bytes.toBase64({ alphabet: "base64url", omitPadding: true });
+  return { jwt, issuedAt: now };
 }
 
 /** One request to Apple: a notification people see, or a silent push that wakes the app. */

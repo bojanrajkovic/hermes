@@ -474,8 +474,8 @@ The other parts of a push:
 A silent push contains only
 `{"aps": {"content-available": 1}, "hermes": {"user": "<hash>"}}`.
 
-The relay signs a token for Apple with the operator's push key and reuses it for
-50 minutes. Apple rejects a token that's more than an hour old, and rejects
+The relay uses [jose](https://github.com/panva/jose) to sign a token for Apple
+with the operator's push key, and reuses the token for 50 minutes. Apple rejects a token that's more than an hour old, and rejects
 pushes from a sender that signs new tokens too often.
 
 When Apple responds with `410`, or with `400` and `BadDeviceToken` or
