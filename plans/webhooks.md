@@ -169,7 +169,7 @@ screen.
 ## The setting
 
 Settings has "Get changes as they happen", off by default, because turning it
-on writes a webhook to repositories. The last page of first-run setup offers
+on writes a webhook to repositories. First-run setup offers
 the same switch. When the extension is missing, both offer to install it with
 `gh extension install cli/gh-webhook`.
 

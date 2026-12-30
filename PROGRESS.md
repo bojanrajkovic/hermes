@@ -51,7 +51,12 @@ What is built and works, and what is known not to work or is unverified.
   and load the pull requests on screen again by ID, so they do not wait for
   GitHub's search. Only repositories the viewer can push to load in full.
 - First-run setup: a sheet confirms the signed-in account, asks where
-  checkouts live, and offers webhook forwarders and relay setup.
+  checkouts live, and offers webhook forwarders, relay setup, and
+  notifications.
+- Notifications while Hermes runs, for the events that a relay names a reason
+  for, and for pull requests that became ready to merge, got new commits after a
+  review, or got conflicts. Settings has a switch for each reason. See
+  [plans/notifications.md](plans/notifications.md#on-the-mac).
 - The command palette: fuzzy search over repositories, pull requests, and
   issues, and `repo#123` references to items outside the lists.
 
@@ -417,6 +422,13 @@ What is built and works, and what is known not to work or is unverified.
   - received a push from a relay
   - run the extension, or refreshed a token in it
   - woken the app with a silent push
+- **Notifications on the Mac.** A debug build asked its question, loaded a pull
+  request from GitHub, and posted its notification, all from an event in a file.
+  Nobody has:
+  - received an event with a reason from a relay
+  - allowed notifications in macOS's own prompt
+  - seen a banner, heard the sound, or clicked a notification
+  - received a notification about a new state
 - **The iOS lists on a device.** The lists, the owner picker, and the taps in
   them were checked in the simulator, with invented pull requests and with
   lists that a debug build loaded from GitHub using `HERMES_TOKEN`. Nobody has
