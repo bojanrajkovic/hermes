@@ -172,9 +172,9 @@ send them. This section says what each party can learn from them.
   changes, at most once every 20 minutes. The push tells the phone only that
   something changed, possibly in a repository that its user can't see.
 
-The relay notifies a user without checking whether they can see the repository.
-It stores the list of repositories that a user can see only while that user's
-socket is open. If a comment mentions someone who can't see the repository, their
+The relay notifies a user without checking whether they can see the repository,
+because it stores a user's repository list only while that user's socket is
+open. If a comment mentions someone who can't see the repository, their
 phone receives only IDs, the reason, and the fixed title.
 
 ## Tokens

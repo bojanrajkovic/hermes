@@ -393,10 +393,10 @@ A row is deleted when:
 
 - The phone sends an empty `reasons`.
 - Its expiry day has passed. The alarm deletes it if no delivery comes first.
-- GitHub reports that the row's user was removed, with an `organization` delivery
-  (action `member_removed`) or a `member` delivery (action `removed`). A `member`
-  delivery means that the user was removed from one repository. If they still belong to the tenant, the relay
-  stores a new row at their phone's next hello.
+- GitHub sends an `organization` delivery (action `member_removed`) or a `member`
+  delivery (action `removed`) about the row's user. A `member` delivery means
+  that the user was removed from one repository. If they still belong to the
+  tenant, the relay stores a new row at their phone's next hello.
 - Apple says the device token no longer works.
 - The tenant's App is uninstalled.
 
@@ -422,13 +422,13 @@ review also mentions the user, the reason is `mention`.
 The other three reasons, `ready_to_merge`, `new_commits`, and `conflicts`, are
 pull request states that the phone works out itself. A `pull_request`,
 `pull_request_review`, `status`, or completed `check_suite` delivery can change
-one of those states. When one arrives, the relay sends a silent push to every
-phone in the tenant that has any of the three reasons turned on. A silent push
-wakes Hermes without showing a notification.
+one of those states. When such a delivery arrives, the relay sends a
+silent push to every phone in the tenant whose user turned on any of the three
+reasons. A silent push wakes Hermes without showing a notification.
 
-A phone gets at most one silent push every 20 minutes. If the relay held any
-back, it sends one more when the 20 minutes end, so the phone refreshes after
-the last change.
+A phone gets at most one silent push every 20 minutes. If more of these
+deliveries arrive during those 20 minutes, the relay sends one more silent push
+when the 20 minutes end, so the phone refreshes after the last change.
 
 ### Sending
 
