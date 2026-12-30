@@ -51,6 +51,7 @@ describe("hello", () => {
       token: "ab12",
       environment: "sandbox",
       teams: ["0".repeat(64)],
+      ignored: ["1".repeat(64)],
       reasons: ["review", "conflicts"],
     };
     const read = (part: object): unknown =>
@@ -73,6 +74,8 @@ describe("hello", () => {
       ["a token of over 100 bytes", { token: "ab".repeat(101) }],
       ["another environment", { environment: "staging" }],
       ["a team that is not a hash", { teams: ["acme/reviewers"] }],
+      ["an `ignored` entry that is not a hash", { ignored: ["acme/site"] }],
+      ["no `ignored` list", { ignored: undefined }],
       ["reasons that are not text", { reasons: [7] }],
       ["no reasons", { reasons: undefined }],
     ])("ignores a push part with %s, and still accepts the hello", (_name, changes) => {

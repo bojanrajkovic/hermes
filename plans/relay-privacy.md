@@ -29,7 +29,7 @@ whoever controls the Cloudflare account the relay runs in.
 | A tenant's App secrets | Webhook secret, client secret | Stored in the tenant's Durable Object. Neither one can read a repository. |
 | Routing data | Tenant ID, App ID, client ID, repository IDs per open socket | Stored in the tenant's Durable Object. Repository IDs are deleted when their socket closes. |
 | Invite codes | A code the operator made for an account's owner | Stored in the `Invites` Durable Object until a tenant registers with it, with nothing about who it was for. The tenant's Durable Object keeps the code it used. |
-| The row for each phone that asked for notifications | Device token, hashes of the user's GitHub ID, login, and teams, the reasons they picked | Stored in the tenant's Durable Object until 30 days after the phone's last hello. [relay.md](relay.md#what-the-relay-stores-for-each-phone) lists what deletes it sooner. |
+| The row for each phone that asked for notifications | Device token; hashes of the user's GitHub ID, login, teams, and ignored repositories; the reasons they picked | Stored in the tenant's Durable Object until 30 days after the phone's last hello. [relay.md](relay.md#what-the-relay-stores-for-each-phone) lists what deletes it sooner. |
 | What a connected client asked to be notified about | Hashes of the user's GitHub ID and login, the reasons they picked | Stored with the socket in the tenant's Durable Object, and deleted when the socket closes. |
 | The operator's Apple push key | The `.p8` key and the tokens signed with it | The key is a Worker secret. Each tenant's Durable Object stores the last token that it signed. Apple accepts a token for an hour. |
 
@@ -126,7 +126,8 @@ sequenceDiagram
   the tenant asked for notifications, the relay also reads:
   - the IDs of the pull request's author, the requested reviewer, the sender,
     and a removed member
-  - the organization's login and the requested team's slug
+  - the organization's login, the repository's name, and the requested team's
+    slug
   - the numbers of the pull request, the issue, the comment, and the review
   - a check suite's conclusion and pull request numbers
   - the text of a new comment, a submitted review, or a new pull request's
@@ -159,7 +160,10 @@ send them. This section says what each party can learn from them.
   them and look for a match. Mixing a secret key into the hashes wouldn't help,
   because the operator can read any key the relay can use. So the operator can
   work out which GitHub users asked for notifications, in which tenant, and for
-  what. The expiry day also shows when each phone last connected.
+  what. The expiry day also shows when each phone last connected. Each row
+  stores a hash for every repository that the user ignores. The operator can't
+  reverse those hashes into names, but can hash a name that they know or guess
+  and check whether a user ignores that repository.
 - **The operator, or someone who steals the operator's Apple key and the device
   tokens,** can send those phones fake notifications with any text. They can't
   use the key or the tokens to read data from GitHub or from the phone.

@@ -37,6 +37,11 @@ export type Phone = {
   login: string;
   /** `nameHash("team", <organization>/<team slug>)` for each team. The phone computes these. */
   teams: string[];
+  /**
+   * `nameHash("repository", <owner>/<name>)` for each repository that the user ignores. The phone
+   * computes these.
+   */
+  ignored: string[];
   reasons: PushReason[];
   /** The last day the relay keeps this phone, in days since 1970. */
   expiresOn: number;
@@ -99,7 +104,7 @@ const Text = z.object({ id: z.number(), body: z.string().nullish() }).nullish();
 // The fields of a GitHub payload that decide who gets a notification.
 const Payload = z.object({
   action: z.string().nullish(),
-  repository: z.object({ id: z.number() }).nullish(),
+  repository: z.object({ id: z.number(), full_name: z.string() }).nullish(),
   organization: z.object({ login: z.string() }).nullish(),
   sender: Person,
   member: Person,
@@ -130,10 +135,10 @@ type NameKind = "user" | "login" | "team";
 type Audience = { reason: AlertReason; kind: NameKind; names: string[] };
 
 /**
- * The SHA-256, in hex, of a user ID, a login, or a team. The hashed text starts with the kind,
- * as in `team:acme/reviewers`.
+ * Returns the SHA-256, in hex, of a user ID, a login, a team, or a repository. The hashed text
+ * starts with the kind, as in `team:acme/reviewers`.
  */
-export async function nameHash(kind: NameKind, name: string): Promise<string> {
+export async function nameHash(kind: NameKind | "repository", name: string): Promise<string> {
   const text = new TextEncoder().encode(`${kind}:${name.toLowerCase()}`);
 
   return new Uint8Array(await crypto.subtle.digest("SHA-256", text)).toHex();
@@ -197,15 +202,18 @@ type Occasion = Pick<Alert, "repository" | "number" | "detail"> & {
    * notified.
    */
   actor: string | undefined;
+  /** `nameHash("repository", <owner>/<name>)` for the delivery's repository. */
+  repositoryHash: string;
   audiences: (Audience & { hashes: Set<string> })[];
 };
 
 async function occasionOf(event: string, payload: Payload): Promise<Occasion | undefined> {
   const { pull_request: pull, issue, check_suite: suite, sender } = payload;
   const repository = payload.repository?.id;
+  const name = payload.repository?.full_name;
   // For a fork's commit, GitHub sends a check suite with an empty `pull_requests` list.
   const number = pull?.number ?? issue?.number ?? suite?.pull_requests?.[0]?.number;
-  if (repository === undefined || number === undefined) {
+  if (repository === undefined || name === undefined || number === undefined) {
     return undefined;
   }
 
@@ -224,12 +232,22 @@ async function occasionOf(event: string, payload: Payload): Promise<Occasion | u
     })),
   );
 
-  return { repository, number, detail: detailOf(event, payload), actor, audiences };
+  return {
+    repository,
+    number,
+    detail: detailOf(event, payload),
+    actor,
+    repositoryHash: await nameHash("repository", name),
+    audiences,
+  };
 }
 
-function alertsFor({ actor, audiences, ...about }: Occasion, phones: Phone[]): Alert[] {
+function alertsFor(
+  { actor, repositoryHash, audiences, ...about }: Occasion,
+  phones: Phone[],
+): Alert[] {
   return phones
-    .filter((phone) => phone.user !== actor)
+    .filter((phone) => phone.user !== actor && !phone.ignored.includes(repositoryHash))
     .flatMap((phone) => {
       const audience = audienceOf(phone, phone.teams, audiences);
 
@@ -238,7 +256,7 @@ function alertsFor({ actor, audiences, ...about }: Occasion, phones: Phone[]): A
 }
 
 function noticeFor(
-  { actor, audiences, ...about }: Occasion,
+  { actor, audiences, repository, number, detail }: Occasion,
   listener: Listener,
 ): Notice | undefined {
   const audience = listener.user === actor ? undefined : audienceOf(listener, "unknown", audiences);
@@ -248,7 +266,13 @@ function noticeFor(
 
   const [team] = audience.kind === "team" ? audience.names : [];
 
-  return { ...about, reason: audience.reason, ...(team === undefined ? {} : { team }) };
+  return {
+    repository,
+    number,
+    detail,
+    reason: audience.reason,
+    ...(team === undefined ? {} : { team }),
+  };
 }
 
 /**

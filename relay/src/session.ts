@@ -42,6 +42,7 @@ const Login = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9\-]{0,38}$/v);
 
 // Drops the reasons this relay doesn't recognize, so a newer app still gets the others.
 const Reasons = z.array(z.string().max(100)).max(100).transform(pushReasons);
+const Hashes = z.array(z.string().regex(/^[0-9a-f]{64}$/v)).max(1000);
 
 /**
  * The notifications a phone asks for. An empty `reasons` turns them off.
@@ -55,7 +56,8 @@ const PushRegistration = z.object({
     .regex(/^(?:[0-9a-f]{2}){1,100}$/iv)
     .toLowerCase(),
   environment: z.enum(["production", "sandbox"]),
-  teams: z.array(z.string().regex(/^[0-9a-f]{64}$/v)).max(1000),
+  teams: Hashes,
+  ignored: Hashes,
   reasons: Reasons,
 });
 

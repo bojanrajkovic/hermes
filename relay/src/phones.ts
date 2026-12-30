@@ -8,8 +8,9 @@ const daySeconds = 24 * 60 * 60;
 const keptDays = 30;
 
 /** A phone as its row stores it: lists are JSON text, and SQLite has no booleans. */
-type Row = Omit<Phone, "teams" | "reasons" | "silentPushOwed"> & {
+type Row = Omit<Phone, "teams" | "ignored" | "reasons" | "silentPushOwed"> & {
   teams: string;
+  ignored: string;
   reasons: string;
   silentPushOwed: number;
 };
@@ -40,6 +41,7 @@ export class Phones {
         user TEXT NOT NULL,
         login TEXT NOT NULL,
         teams TEXT NOT NULL,
+        ignored TEXT NOT NULL,
         reasons TEXT NOT NULL,
         expires_on INTEGER NOT NULL,
         silent_push_at INTEGER NOT NULL DEFAULT 0,
@@ -47,13 +49,14 @@ export class Phones {
       ) WITHOUT ROWID`,
     );
     this.sql.exec(
-      `INSERT INTO phone (token, environment, user, login, teams, reasons, expires_on)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO phone (token, environment, user, login, teams, ignored, reasons, expires_on)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (token) DO UPDATE SET
         environment = excluded.environment,
         user = excluded.user,
         login = excluded.login,
         teams = excluded.teams,
+        ignored = excluded.ignored,
         reasons = excluded.reasons,
         expires_on = excluded.expires_on`,
       phone.token,
@@ -61,6 +64,7 @@ export class Phones {
       phone.user,
       phone.login,
       JSON.stringify(phone.teams),
+      JSON.stringify(phone.ignored),
       JSON.stringify(phone.reasons),
       Math.floor(now / daySeconds) + keptDays,
     );
@@ -89,14 +93,16 @@ export class Phones {
 
     return this.sql
       .exec<Row>(
-        `SELECT token, environment, user, login, teams, reasons, expires_on AS expiresOn,
-          silent_push_at AS silentPushAt, silent_push_owed AS silentPushOwed
+        `SELECT token, environment, user, login, teams, ignored, reasons,
+          expires_on AS expiresOn, silent_push_at AS silentPushAt,
+          silent_push_owed AS silentPushOwed
         FROM phone`,
       )
       .toArray()
       .map((row) => ({
         ...row,
         teams: Strings.parse(parseJSON(row.teams)),
+        ignored: Strings.parse(parseJSON(row.ignored)),
         reasons: pushReasons(Strings.parse(parseJSON(row.reasons))),
         silentPushOwed: row.silentPushOwed === 1,
       }));
