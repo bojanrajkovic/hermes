@@ -5,7 +5,7 @@ import { classifyDelivery } from "./delivery";
 import { accessForRefreshToken, refreshTokenForCode } from "./github";
 import { invites } from "./invites";
 import { parseJSON } from "./json";
-import { nameHash, pushPlan } from "./notify";
+import { nameHash, pushPlan, type Notice, type PushPlan } from "./notify";
 import { Phones } from "./phones";
 import { decideRegistration, type Registration } from "./registration";
 import {
@@ -116,40 +116,58 @@ export class Tenant extends DurableObject<Env> {
     }
 
     const action = classifyDelivery(delivery.event, delivery.body);
+    if (action.action === "delete") {
+      this.closeEverySocket(closeCode.tenantGone, "uninstalled");
+      await this.ctx.storage.deleteAll();
+
+      return "accepted";
+    }
+
+    const phones = this.phones.current(now());
+    const listening = this.ctx
+      .getWebSockets()
+      .map(sessionOf)
+      .flatMap(({ id, listener }) => (listener === undefined ? [] : [{ id, listener }]));
+    // `pushPlan` parses the delivery's body, so the relay calls it only when a phone or a
+    // connected client asked for notifications.
+    const plan =
+      phones.length + listening.length === 0
+        ? undefined
+        : await pushPlan(
+            delivery.event,
+            parseJSON(delivery.body),
+            phones,
+            listening.map(({ listener }) => listener),
+          );
+    const notices = new Map(
+      plan?.action === "send" ? listening.map(({ id }, index) => [id, plan.notices[index]]) : [],
+    );
+
     switch (action.action) {
       case "forward":
-        this.forward(delivery, action.repository);
+        this.forward(delivery, action.repository, notices);
         break;
       case "recheck":
         // A WebSocket sends messages in order, so each client gets the event before its close frame.
         if (action.repository !== undefined) {
-          this.forward(delivery, action.repository);
+          this.forward(delivery, action.repository, notices);
         }
 
         this.closeEverySocket(closeCode.recheck, "recheck");
         break;
-      case "delete":
-        this.closeEverySocket(closeCode.tenantGone, "uninstalled");
-        await this.ctx.storage.deleteAll();
-
-        return "accepted";
       case "ignore":
         break;
     }
 
-    await this.notifyPhones(delivery);
+    if (plan !== undefined) {
+      await this.notifyPhones(plan);
+    }
 
     return "accepted";
   }
 
   /** Sends the pushes a delivery calls for, or deletes the phones of a user who was removed. */
-  private async notifyPhones(delivery: Delivery): Promise<void> {
-    const phones = this.phones.current(now());
-    if (phones.length === 0) {
-      return;
-    }
-
-    const plan = await pushPlan(delivery.event, parseJSON(delivery.body), phones);
+  private async notifyPhones(plan: PushPlan): Promise<void> {
     switch (plan.action) {
       case "forget":
         this.phones.deleteUser(plan.user);
@@ -209,8 +227,15 @@ export class Tenant extends DurableObject<Env> {
     );
   }
 
-  /** Sends a delivery to the sockets whose user can see its repository. */
-  private forward(delivery: Delivery, repository: number): void {
+  /**
+   * Sends a delivery to the sockets whose user can see its repository. `notices` maps a
+   * session's ID to the notice to add to that session's message.
+   */
+  private forward(
+    delivery: Delivery,
+    repository: number,
+    notices: Map<string, Notice | undefined>,
+  ): void {
     if (!this.hasSessionTable) {
       return;
     }
@@ -229,14 +254,23 @@ export class Tenant extends DurableObject<Env> {
     }
 
     // The body goes in as GitHub sent it, so the client gets the payload byte for byte.
-    const message =
+    const start =
       `{"type":"event","event":${JSON.stringify(delivery.event)},` +
-      `"delivery":${JSON.stringify(delivery.id)},"payload":${delivery.body}}`;
+      `"delivery":${JSON.stringify(delivery.id)},`;
+    const end = `"payload":${delivery.body}}`;
 
     for (const socket of this.ctx.getWebSockets()) {
       const session = sessionOf(socket);
-      if (sessions.has(session.id)) {
-        send(socket, message);
+      if (!sessions.has(session.id)) {
+        continue;
+      }
+
+      const notice = notices.get(session.id);
+      if (notice === undefined) {
+        send(socket, start + end);
+      } else {
+        const { detail, ...rest } = notice;
+        send(socket, `${start}"notify":${JSON.stringify({ ...rest, ...detail })},${end}`);
       }
     }
   }
@@ -354,7 +388,7 @@ export class Tenant extends DurableObject<Env> {
       registration,
       greeting.refreshToken,
       greeting.organization,
-      push !== undefined && push.reasons.length > 0,
+      (push !== undefined && push.reasons.length > 0) || greeting.notify.length > 0,
     ).catch(() => "unreachable" as const);
     if (access === "unreachable") {
       this.end(socket, closeCode.unreachable, "GitHub unreachable");
@@ -401,7 +435,16 @@ export class Tenant extends DurableObject<Env> {
 
     const outOfDate = closures !== this.closures;
 
-    const open: Session = { id: session.id, expiresAt: now() + sessionSeconds, state: "open" };
+    const listener =
+      identity === undefined || greeting.notify.length === 0
+        ? undefined
+        : { ...identity, reasons: greeting.notify };
+    const open: Session = {
+      id: session.id,
+      expiresAt: now() + sessionSeconds,
+      state: "open",
+      ...(listener === undefined ? {} : { listener }),
+    };
     socket.serializeAttachment(open);
     if (!outOfDate) {
       this.createSessionTable();
@@ -430,6 +473,9 @@ export class Tenant extends DurableObject<Env> {
         expiresAt: open.expiresAt,
         repositories: access.repositories.map((repository) => repository.fullName),
         push: canPush,
+        // False only when the client asked for reasons and `GET /user` failed. A client whose
+        // hello had no `notify` part reads `true` here to learn that the relay supports the part.
+        notify: listener !== undefined || greeting.notify.length === 0,
       }),
     );
     // The old refresh token is spent, so the client needs the session message either way.

@@ -67,11 +67,31 @@ type Detail =
   | { review: number }
   | Record<string, never>;
 
+/** A connected client that asked the relay to add the notification reason to its events. */
+export type Listener = Pick<Phone, "user" | "login" | "reasons">;
+
+/**
+ * One notification for one connected client. The relay sends it as the `notify` field of that
+ * client's event message.
+ */
+export type Notice = Omit<Alert, "phone"> & {
+  /**
+   * The requested team, as `acme/reviewers`, when the reason is a team review request. The relay
+   * doesn't know which teams a client's user is on, so the client checks that its user is on
+   * this team.
+   */
+  team?: string;
+};
+
 export type PushPlan =
   /** Someone lost access: delete the phones of the user with this hash. */
   | { action: "forget"; user: string }
-  /** Send these notifications. `silent` says whether a pull request's state may have changed. */
-  | { action: "send"; alerts: Alert[]; silent: boolean };
+  /**
+   * Send these notifications. `notices[i]` is the notice for `listeners[i]`, or `undefined` when
+   * the delivery doesn't notify that listener. `silent` says whether a pull request's state may
+   * have changed.
+   */
+  | { action: "send"; alerts: Alert[]; notices: (Notice | undefined)[]; silent: boolean };
 
 const Person = z.object({ id: z.number() }).nullish();
 const Text = z.object({ id: z.number(), body: z.string().nullish() }).nullish();
@@ -119,15 +139,20 @@ export async function nameHash(kind: NameKind, name: string): Promise<string> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", text)).toHex();
 }
 
-/** Decides which phones a verified delivery notifies. `payload` is GitHub's body, parsed. */
+/**
+ * Decides which phones and which connected clients a verified delivery notifies. `payload` is
+ * GitHub's body, parsed.
+ */
 export async function pushPlan(
   event: string,
   payload: unknown,
   phones: Phone[],
+  listeners: Listener[] = [],
 ): Promise<PushPlan> {
+  const nobody = listeners.map(() => undefined);
   const parsed = Payload.safeParse(payload);
   if (!parsed.success) {
-    return { action: "send", alerts: [], silent: false };
+    return { action: "send", alerts: [], notices: nobody, silent: false };
   }
 
   const removed = removedUser(event, parsed.data);
@@ -135,9 +160,12 @@ export async function pushPlan(
     return { action: "forget", user: await nameHash("user", String(removed)) };
   }
 
+  const occasion = await occasionOf(event, parsed.data);
+
   return {
     action: "send",
-    alerts: await alertsFor(event, parsed.data, phones),
+    alerts: occasion === undefined ? [] : alertsFor(occasion, phones),
+    notices: occasion === undefined ? nobody : listeners.map((one) => noticeFor(occasion, one)),
     silent: changesState(event, parsed.data),
   };
 }
@@ -162,57 +190,94 @@ function changesState(event: string, payload: Payload): boolean {
   );
 }
 
-async function alertsFor(event: string, payload: Payload, phones: Phone[]): Promise<Alert[]> {
+/** The pull request or issue that a delivery is about, and the audiences that it could notify. */
+type Occasion = Pick<Alert, "repository" | "number" | "detail"> & {
+  /**
+   * The hash of the user who caused the delivery, or `undefined` when that user can still be
+   * notified.
+   */
+  actor: string | undefined;
+  audiences: (Audience & { hashes: Set<string> })[];
+};
+
+async function occasionOf(event: string, payload: Payload): Promise<Occasion | undefined> {
   const { pull_request: pull, issue, check_suite: suite, sender } = payload;
   const repository = payload.repository?.id;
   // For a fork's commit, GitHub sends a check suite with an empty `pull_requests` list.
   const number = pull?.number ?? issue?.number ?? suite?.pull_requests?.[0]?.number;
   if (repository === undefined || number === undefined) {
-    return [];
+    return undefined;
   }
 
-  const detail = detailOf(event, payload);
-  // Skips the phones of the person who caused the delivery. Check suites are the exception,
+  // The relay skips the person who caused the delivery. Check suites are the exception,
   // because the sender pushed the commit and needs to know that its checks failed.
   const actor =
     event === "check_suite" || sender === undefined || sender === null
       ? undefined
       : await nameHash("user", String(sender.id));
   const audiences = await Promise.all(
-    audiencesOf(event, payload).map(async ({ reason, kind, names }) => ({
-      reason,
-      kind,
-      hashes: new Set(await Promise.all(names.map(async (name) => await nameHash(kind, name)))),
+    audiencesOf(event, payload).map(async (audience) => ({
+      ...audience,
+      hashes: new Set(
+        await Promise.all(audience.names.map(async (name) => await nameHash(audience.kind, name))),
+      ),
     })),
   );
 
+  return { repository, number, detail: detailOf(event, payload), actor, audiences };
+}
+
+function alertsFor({ actor, audiences, ...about }: Occasion, phones: Phone[]): Alert[] {
   return phones
     .filter((phone) => phone.user !== actor)
     .flatMap((phone) => {
-      const audience = audiences.find(
-        ({ reason, kind, hashes }) =>
-          phone.reasons.includes(reason) && hashesOf(phone, kind).some((hash) => hashes.has(hash)),
-      );
+      const audience = audienceOf(phone, phone.teams, audiences);
 
-      return audience === undefined
-        ? []
-        : [{ phone, repository, number, reason: audience.reason, detail }];
+      return audience === undefined ? [] : [{ phone, ...about, reason: audience.reason }];
     });
 }
 
-/**
- * A phone's hashes of one kind. The relay compares each kind separately because it can't check
- * team hashes, and a phone could send another person's user hash as one.
- */
-function hashesOf(phone: Phone, kind: NameKind): string[] {
-  switch (kind) {
-    case "user":
-      return [phone.user];
-    case "login":
-      return [phone.login];
-    case "team":
-      return phone.teams;
+function noticeFor(
+  { actor, audiences, ...about }: Occasion,
+  listener: Listener,
+): Notice | undefined {
+  const audience = listener.user === actor ? undefined : audienceOf(listener, "unknown", audiences);
+  if (audience === undefined) {
+    return undefined;
   }
+
+  const [team] = audience.kind === "team" ? audience.names : [];
+
+  return { ...about, reason: audience.reason, ...(team === undefined ? {} : { team }) };
+}
+
+/**
+ * Returns the first audience that includes this phone or client and whose reason the phone or
+ * client turned on.
+ *
+ * The relay compares each kind of hash separately because it can't check team hashes, and a
+ * phone could send another person's user hash as a team hash. When `teams` is `"unknown"`, every
+ * team review request matches.
+ */
+function audienceOf(
+  { user, login, reasons }: Listener,
+  teams: string[] | "unknown",
+  audiences: Occasion["audiences"],
+): Occasion["audiences"][number] | undefined {
+  return audiences.find(({ reason, kind, hashes }) => {
+    if (!reasons.includes(reason)) {
+      return false;
+    }
+
+    switch (kind) {
+      case "user":
+        return hashes.has(user);
+      case "login":
+        return hashes.has(login);
+      case "team":
+        return teams === "unknown" ? hashes.size > 0 : teams.some((team) => hashes.has(team));
+    }
+  });
 }
 
 const failingConclusions = ["failure", "timed_out", "startup_failure"];

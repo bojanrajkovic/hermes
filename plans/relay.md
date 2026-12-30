@@ -129,8 +129,13 @@ A forwarded delivery is one text message:
 The payload is the request body, byte for byte. The relay does not re-encode
 it.
 
-When the tenant has a phone that asked for notifications, the relay reads more
-of the payload to decide who to notify.
+For a client that asked for reasons, the relay can add one more field, `notify`,
+before `payload`.
+[Notification reasons for a connected client](#notification-reasons-for-a-connected-client)
+describes it.
+
+When a phone or a connected client asked for notifications, the relay reads
+more of the payload to decide who to notify.
 [Who gets a notification](#who-gets-a-notification) lists the deliveries and the
 people.
 
@@ -274,12 +279,16 @@ Then it sends the session:
   "refreshToken": "<the new refresh token>",
   "expiresAt": 1794000000,
   "repositories": ["acme/site", "acme/api"],
-  "push": true
+  "push": true,
+  "notify": true
 }
 ```
 
 `push` is `true` when the operator has set an Apple push key, which the relay
 needs to send notifications.
+
+`notify` is `true` unless the hello asked for reasons and the relay's
+`GET /user` request to GitHub failed.
 
 The relay reads one message from a socket. Anything the client sends after
 its hello is ignored.
@@ -490,6 +499,50 @@ token. Workers Logs are off, so run `wrangler tail` to read those lines.
 
 A Worker on Cloudflare's free plan can make 50 requests while it handles one
 delivery. The relay drops any pushes past that number.
+
+### Notification reasons for a connected client
+
+The relay sends Apple pushes only to phones. Hermes on a Mac posts its own
+notifications while it runs, and asks the relay which events should notify its
+user. To ask, it adds a `notify` part to its hello:
+
+```json
+{ "reasons": ["review_requested", "review", "mention"] }
+```
+
+The relay sends `GET /user` to GitHub, as it does for a phone. It stores the
+hashes of the user's ID and login, and the reasons, with the socket until the
+socket closes. The relay ignores a malformed `notify` part and opens the
+session as usual.
+
+When a delivery should notify the client's user, the relay adds a `notify`
+field to the event message:
+
+```json
+{
+  "type": "event",
+  "event": "issue_comment",
+  "delivery": "<the X-GitHub-Delivery header>",
+  "notify": { "repository": 7, "number": 5, "reason": "comment", "comment": 81 },
+  "payload": { "…": "GitHub's payload" }
+}
+```
+
+`notify` has the same fields as the `hermes` part of a push, without `user`.
+The relay picks the reason from the table in
+[Who gets a notification](#who-gets-a-notification), with these differences:
+
+- The relay doesn't know which teams a client's user is on. For a team's review
+  request, the relay adds `notify` to the event for every client that turned
+  `team_review_requested` on, and includes the team, as in
+  `"team": "acme/reviewers"`. The client checks that its user is on that team.
+- The relay forwards an event only to a client whose user can see the
+  repository, so a user who loses access to a repository also stops getting
+  notifications for it.
+- The relay never sends `ready_to_merge`, `new_commits`, or `conflicts` in
+  `notify`. The client detects those three itself: after a refresh, it compares
+  each pull request's states with the states that it saved after the previous
+  refresh.
 
 ### Apple's push key
 

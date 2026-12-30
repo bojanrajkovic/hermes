@@ -86,8 +86,12 @@ const registration = {
   reasons: ["review", "conflicts"],
 };
 
-/** Says hello on a new socket, and returns the session message. */
-async function hello(tenant: string, push?: object): Promise<unknown> {
+/**
+ * Says hello on a new socket, with `parts` added to the hello. Returns the array that collects
+ * the socket's messages. It contains the session message at first, and each later message is
+ * appended as it arrives.
+ */
+async function listen(tenant: string, parts: object): Promise<unknown[]> {
   const response = await exports.default.fetch(`https://relay.test/t/${tenant}/connect`, {
     headers: { upgrade: "websocket" },
   });
@@ -98,12 +102,26 @@ async function hello(tenant: string, push?: object): Promise<unknown> {
     messages.push(JSON.parse(String(event.data)));
   });
   socket.accept();
-  socket.send(JSON.stringify({ type: "hello", refreshToken: "ghr_old", push }));
+  socket.send(JSON.stringify({ type: "hello", refreshToken: "ghr_old", ...parts }));
   await vi.waitFor(() => {
     expect(messages).toHaveLength(1);
   });
 
-  return messages[0];
+  return messages;
+}
+
+/** Waits for the event message that follows the session message. */
+async function nextEvent(messages: unknown[]): Promise<unknown> {
+  await vi.waitFor(() => {
+    expect(messages).toHaveLength(2);
+  });
+
+  return messages[1];
+}
+
+/** Says hello on a new socket, and returns the session message. */
+async function hello(tenant: string, push?: object): Promise<unknown> {
+  return (await listen(tenant, { push }))[0];
 }
 
 async function deliver(tenant: string, event: string, payload: object): Promise<void> {
@@ -221,6 +239,60 @@ describe("a phone that asks for notifications", () => {
     expect(await hello(tenant, registration)).toMatchObject({ type: "session", push: false });
 
     expect(await rows(tenant)).toEqual([]);
+  });
+});
+
+describe("a client that asks for reasons", () => {
+  it("gets the reason in an event that notifies its user", async () => {
+    const tenant = await registeredTenant();
+    gitHubAndApple();
+    const messages = await listen(tenant, { notify: { reasons: ["review"] } });
+    expect(messages[0]).toMatchObject({ type: "session", notify: true });
+
+    await deliver(tenant, "pull_request_review", review);
+
+    expect(await nextEvent(messages)).toMatchObject({
+      type: "event",
+      event: "pull_request_review",
+      notify: { repository: 7, number: 5, reason: "review", review: 91 },
+      payload: review,
+    });
+  });
+
+  it("gets an event without a `notify` field when it turned off the delivery's reason", async () => {
+    const tenant = await registeredTenant();
+    gitHubAndApple();
+    const messages = await listen(tenant, { notify: { reasons: ["comment"] } });
+
+    await deliver(tenant, "pull_request_review", review);
+
+    expect(await nextEvent(messages)).toEqual({
+      type: "event",
+      event: "pull_request_review",
+      delivery: "delivery-1",
+      payload: review,
+    });
+  });
+
+  it("gets `notify: true` in its session from a relay with no Apple key", async () => {
+    const tenant = await registeredTenant();
+    gitHubAndApple();
+    await runInDurableObject(env.TENANT.getByName(tenant), (instance) => {
+      Reflect.set(instance, "env", { ...env, APNS_KEY: "" });
+    });
+
+    expect(await hello(tenant)).toMatchObject({ type: "session", push: false, notify: true });
+  });
+
+  it("gets `notify: false` in its session, and events without a `notify` field, when `GET /user` fails", async () => {
+    const tenant = await registeredTenant();
+    gitHubAndApple({ user: 503 });
+    const messages = await listen(tenant, { notify: { reasons: ["review"] } });
+    expect(messages[0]).toMatchObject({ type: "session", notify: false });
+
+    await deliver(tenant, "pull_request_review", review);
+
+    expect(await nextEvent(messages)).not.toHaveProperty("notify");
   });
 });
 
