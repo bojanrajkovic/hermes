@@ -64,6 +64,7 @@ public struct ChecksList: View {
             let runs = CheckList.rerunnableRuns(checks)
             if !runs.isEmpty {
                 RerunButton(title: "Re-run Failed Jobs") { await model.rerun(.failedJobs(runs: runs), on: commit, in: store) }
+                    .labelStyle(.titleAndIcon)
                     .frame(maxWidth: .infinity)
             }
         }
