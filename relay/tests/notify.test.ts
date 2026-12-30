@@ -239,6 +239,11 @@ describe("a mention", () => {
     ["ask @acme/reviewers", []],
     ["see https://example.com/@bob", []],
     ["`@bob` and\n```swift\n@ann\n```\n@jo", ["jo"]],
+    ["``a ` @bob`` and\n~~~\n@ann\n~~~\n@jo", ["jo"]],
+    ["An example:\n\n    @bob\n\n@ann", ["ann"]],
+    ["[@bob](https://example.com/bob) and [@ann][1]\n\n[1]: https://example.com/ann", []],
+    ["<!-- @bob -->\n\n@ann", ["ann"]],
+    ["> @bob wrote\n\n- thanks,\n  @ann", ["bob", "ann"]],
     ["", []],
   ])("in %j names %j", (text, logins) => {
     expect(mentionedLogins(text)).toEqual(logins);

@@ -1,3 +1,5 @@
+import type { Nodes } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 
 /** The events that the relay sends a visible notification for as soon as they happen. */
@@ -288,16 +290,42 @@ function mentions(body: string | null | undefined): Audience {
 }
 
 /**
- * The logins a Markdown text mentions, lowercased and without repeats. Like GitHub, it skips code,
- * email addresses, and teams (`@acme/reviewers`).
+ * Returns the logins that the Markdown in `text` mentions, lowercased and without repeats. Like
+ * GitHub, the function skips code, links, email addresses, and team mentions (`@acme/reviewers`).
  */
 export function mentionedLogins(text: string): string[] {
-  const prose = text.replaceAll(/```[\s\S]*?```|`[^`\n]*`/gv, " ");
-  const found = prose.matchAll(
-    /(?<![a-z\d\/])@(?<login>[a-z\d]+(?:[\-_][a-z\d]+)*)(?![a-z\d]|[\-_][a-z\d]|\/[a-z\d])/giv,
-  );
+  // Parsing a long text takes tens of milliseconds, so parse only a text that contains an
+  // `@login`. Most don't.
+  if (text.search(mention) === -1) {
+    return [];
+  }
+
+  const found = prose(fromMarkdown(text)).matchAll(mention);
 
   return [...new Set(Array.from(found, (match) => (match.groups?.["login"] ?? "").toLowerCase()))];
+}
+
+/** Matches an `@login` that isn't part of an email address, a URL, or a team's name. */
+const mention =
+  /(?<![a-z\d\/])@(?<login>[a-z\d]+(?:[\-_][a-z\d]+)*)(?![a-z\d]|[\-_][a-z\d]|\/[a-z\d])/giv;
+
+/**
+ * Returns the text in `node` that GitHub reads mentions from, with each text node on its own line.
+ *
+ * shortcut: skips HTML blocks, so it misses a mention between a tag such as `<details>` and the
+ * next blank line. If those mentions matter, render the text to HTML and read mentions from the
+ * HTML.
+ */
+function prose(node: Nodes): string {
+  if (node.type === "text") {
+    return node.value;
+  }
+
+  if (node.type === "link" || node.type === "linkReference" || !("children" in node)) {
+    return "";
+  }
+
+  return node.children.map(prose).join("\n");
 }
 
 /** The least time between two silent pushes to one phone. */

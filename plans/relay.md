@@ -412,12 +412,17 @@ pick the phones to notify:
 | `pull_request_review`, `submitted` | `review` | The pull request's author. |
 | `issue_comment`, `created` | `comment` | The pull request's author. A comment on an issue notifies only the people it mentions. |
 | `pull_request_review_comment`, `created` | `mention` | Only the people it mentions. GitHub also sends a `pull_request_review` delivery for each diff comment, and that delivery notifies the author. |
-| A new comment, a submitted review, or an opened pull request | `mention` | Each `@login` in its text, except in code. |
+| A new comment, a submitted review, or an opened pull request | `mention` | Each person whose `@login` appears in its text outside code and links. |
 | `check_suite`, `completed`, with conclusion `failure`, `timed_out`, or `startup_failure` | `checks_failed` | The delivery's sender, who pushed the commit. For a fork's commit, GitHub sends a check suite with an empty pull request list, so the relay skips that delivery. |
 
 The relay doesn't notify people about their own actions, except for failed
 checks. A phone gets at most one notification per delivery. When a comment or a
 review also mentions the user, the reason is `mention`.
+
+The relay finds mentions by parsing the text as Markdown with
+[`mdast-util-from-markdown`](https://github.com/syntax-tree/mdast-util-from-markdown).
+It skips HTML blocks, so it misses a mention between a tag such as `<details>`
+and the next blank line.
 
 The other three reasons, `ready_to_merge`, `new_commits`, and `conflicts`, are
 pull request states that the phone works out itself. A `pull_request`,
