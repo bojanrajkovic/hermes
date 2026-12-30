@@ -438,6 +438,58 @@ struct RelayFlowTests {
         relays.stopAll()
     }
 
+    // MARK: Notifications
+
+    /// The codes in the `reasons` list of each hello that the relay got. Nil for a hello without a `push` part.
+    private func reasons(in frames: [String]) throws -> [[String]?] {
+        try frames.map { frame in
+            let hello = try JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any]
+            return (hello?["push"] as? [String: Any])?["reasons"] as? [String]
+        }
+    }
+
+    @Test func aChangedChoiceOfNotificationsReconnectsATenantThatSendsThem() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = Self.session.replacing("}", with: #","push":true}"#)
+        let (tenant, relay) = try await connectedTenant(sending: session, closingWith: nil)
+        defer {
+            relay.listener.cancel()
+            RelayKeychain.set(refreshToken: nil, for: tenant)
+        }
+        let relays = makeRelays()
+        func connected() async throws {
+            try await waitFor { if case .connected = relays.states[tenant.id] { true } else { false } }
+        }
+        func push(_ reasons: Set<PushReason>) -> RelayPush {
+            RelayPush(deviceToken: "0a", environment: .sandbox, teams: [], reasons: reasons)
+        }
+
+        relays.sync()
+        // The user chooses while the tenant connects. The app waits for the session, which has the next token.
+        relays.push = { push([.alert(.mention)]) }
+        relays.updatePush()
+        try await waitFor { relay.seen.withLock { $0.frames.count } == 2 }
+        try await connected()
+
+        // The same choice needs no new connection.
+        relays.updatePush()
+        #expect(!relays.isConnecting)
+
+        relays.push = { push([]) }
+        relays.updatePush()
+        #expect(relays.isConnecting)
+        try await connected()
+        #expect(try reasons(in: relay.seen.withLock { $0.frames }) == [nil, ["mention"], []])
+
+        // The app remembers which relays send notifications, until the user removes the relay.
+        #expect(makeRelays().sendsNotifications == [tenant.id])
+        relays.push = { push([.alert(.mention)]) }
+        relays.forget(try #require(relays.memberships.first))
+        try await waitFor { relay.seen.withLock { $0.frames.count } == 4 }
+        #expect(try reasons(in: relay.seen.withLock { $0.frames }).last == [])
+        #expect(relays.sendsNotifications.isEmpty)
+    }
+
     @Test func aTenantTheRelayNoLongerHasStillSaysSoAfterARelaunch() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
         let (tenant, relay) = try await connectedTenant(closingWith: .privateCode(4004))

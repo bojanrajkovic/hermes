@@ -189,6 +189,11 @@ public final class Relays {
     @ObservationIgnored public var onEvent: (RelayEvent) -> Void = { _ in }
     /// Called with the accounts whose repositories changed since the tenant's last session.
     @ObservationIgnored public var onRepositoriesChanged: (Set<String>) -> Void = { _ in }
+    /// Returns the notifications that this phone asks each relay for. Nil on a Mac, and on a phone that never
+    /// asked for any. After a change, call `updatePush()`.
+    @ObservationIgnored public var push: () -> RelayPush? = { nil }
+    /// What the hello of each tenant's connection asked for, by the tenant's ID.
+    @ObservationIgnored private var sentPush: [String: RelayPush] = [:]
 
     @ObservationIgnored private var connections: [String: RelayConnection] = [:]
     /// When each tenant's connection started, which also tells it from an earlier one.
@@ -228,6 +233,7 @@ public final class Relays {
         memberships = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([RelayMembership].self, from: $0) } ?? []
         declined = Set(defaults.stringArray(forKey: "relayDeclined") ?? [])
         gone = Set(defaults.stringArray(forKey: "relayGone") ?? [])
+        sendsNotifications = Set(defaults.stringArray(forKey: "relaySendsNotifications") ?? [])
         states = Dictionary(uniqueKeysWithValues: gone.map { ($0, .gone) })
     }
 
@@ -327,10 +333,12 @@ public final class Relays {
     /// Stops using a tenant on this device. The App stays on GitHub and the tenant on the relay.
     public func forget(_ membership: RelayMembership) {
         disconnect(membership.id)
+        turnOffNotifications(from: membership)
         states[membership.id] = nil
         lastEvents[membership.id] = nil
         failures[membership.id] = nil
         gone.remove(membership.id)
+        sendsNotifications.remove(membership.id)
         // A sign-in the browser has not come back from is no longer wanted.
         signIns = signIns.filter { $0.value.tenantID != membership.id }
         memberships.removeAll { $0.id == membership.id }
@@ -340,6 +348,12 @@ public final class Relays {
     /// The tenants the relay no longer has, by ID, kept so each row still says so after a relaunch.
     private var gone: Set<String> {
         didSet { defaults.set(gone.sorted(), forKey: "relayGone") }
+    }
+
+    /// The tenants whose relay sends notifications to phones, by ID, as each one's last session said. They're
+    /// saved, so the app knows them before the first connection of a launch.
+    public internal(set) var sendsNotifications: Set<String> {
+        didSet { defaults.set(sendsNotifications.sorted(), forKey: "relaySendsNotifications") }
     }
 
     // MARK: Joining and signing in
@@ -501,6 +515,28 @@ public final class Relays {
 
     @ObservationIgnored private var isSuspended = false
 
+    /// Connects again each tenant whose connection asked for other notifications than `push` returns now, because
+    /// a relay reads only the hello. A connection that is still waiting for its session is checked when the
+    /// session arrives, because the relay may have spent its token already.
+    public func updatePush() {
+        for case (let id, .connected) in states where sendsNotifications.contains(id) && sentPush[id] != push() { close(id) }
+        sync()
+    }
+
+    /// Tells a relay to stop sending notifications to this phone. The relay deletes what it stores about a phone
+    /// when a hello asks for no notifications, so this opens a connection for one hello.
+    private func turnOffNotifications(from membership: RelayMembership) {
+        guard sendsNotifications.contains(membership.id), let push = push(),
+              let token = RelayKeychain.refreshToken(for: membership.tenant) else { return }
+        let connection = RelayConnection(
+            tenant: membership.tenant, refreshToken: token, organization: membership.organization, push: push.turnedOff
+        )
+        Task {
+            for await _ in connection.events { break }
+            connection.stop()
+        }
+    }
+
     /// Asks each tenant's server which commit it runs.
     public func loadVersions() async {
         for server in Set(memberships.map(\.tenant.server)) {
@@ -521,7 +557,9 @@ public final class Relays {
         let started = Date.now
         startedAt[id] = started
         states[id] = .connecting
-        let connection = RelayConnection(tenant: membership.tenant, refreshToken: token, organization: membership.organization)
+        let push = push()
+        sentPush[id] = push
+        let connection = RelayConnection(tenant: membership.tenant, refreshToken: token, organization: membership.organization, push: push)
         connections[id] = connection
         // One task reads the connection in order. The relay can send a session and close in
         // the same instant, and the session's token has to be stored before the ending
@@ -561,6 +599,11 @@ public final class Relays {
             }
             let repositories = Set(session.repositories)
             states[membership.id] = .connected(repositories: repositories)
+            if session.sendsNotifications {
+                sendsNotifications.insert(membership.id)
+            } else {
+                sendsNotifications.remove(membership.id)
+            }
             // When access may have changed, such as after a repository is created, the relay closes every socket.
             // The new session lists the repositories that GitHub now lets this user see, so comparing it with
             // the last list finds the change.
@@ -569,7 +612,7 @@ public final class Relays {
             }
             lastRepositories[membership.id] = repositories
             Self.log.notice("tenant \(membership.id.prefix(8), privacy: .public) covers \(session.repositories.count) repositories")
-            if isSuspended { close(membership.id) }
+            if isSuspended { close(membership.id) } else { updatePush() }
         case .event(let event):
             lastEvents[membership.id] = .now
             onEvent(event)

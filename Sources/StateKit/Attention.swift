@@ -56,8 +56,8 @@ public enum AttentionReason: Int, Comparable, Hashable, Sendable {
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// The strongest reason `pullRequest` needs the viewer's attention, or nil when it does not.
-public func attentionReason(for pullRequest: PullRequest, viewer: String, signals: AttentionSignals, now: Date) -> AttentionReason? {
+/// Every reason `pullRequest` needs the viewer's attention, in no particular order.
+public func attentionReasons(for pullRequest: PullRequest, viewer: String, signals: AttentionSignals, now: Date) -> [AttentionReason] {
     let isMine = pullRequest.author?.login == viewer
     var reasons: [AttentionReason] = []
 
@@ -83,7 +83,12 @@ public func attentionReason(for pullRequest: PullRequest, viewer: String, signal
         }
         if now.timeIntervalSince(pullRequest.createdAt) < 24 * 3600 { reasons.append(.openedRecently) }
     }
-    return reasons.min()
+    return reasons
+}
+
+/// The strongest reason `pullRequest` needs the viewer's attention, or nil when it does not.
+public func attentionReason(for pullRequest: PullRequest, viewer: String, signals: AttentionSignals, now: Date) -> AttentionReason? {
+    attentionReasons(for: pullRequest, viewer: viewer, signals: signals, now: now).min()
 }
 
 /// The pull requests that need the viewer's attention, each with its strongest reason, ranked by
