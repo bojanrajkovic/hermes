@@ -1,29 +1,39 @@
-import AppKit
 import Foundation
 import GitHubKit
 import os
 
-/// A relay tenant this Mac uses.
-struct RelayMembership: Codable, Hashable, Identifiable {
+/// A relay tenant this device uses.
+public struct RelayMembership: Codable, Hashable, Identifiable, Sendable {
     /// The GitHub App the user registered for a tenant.
-    struct App: Codable, Hashable {
+    public struct App: Codable, Hashable, Sendable {
         /// The account that owns the App: the user's own, or an organization they own.
-        let account: String
+        public let account: String
         /// The App's name in its URLs, such as `hermes-acme`.
-        let slug: String
+        public let slug: String
+
+        public init(account: String, slug: String) {
+            self.account = account
+            self.slug = slug
+        }
     }
 
-    let tenant: RelayTenant
+    public let tenant: RelayTenant
     /// The App behind the tenant, when this user set the tenant up. Nil for a tenant joined
     /// by a link, whose App belongs to someone else.
-    let app: App?
+    public let app: App?
     /// The organization the tenant belongs to, when Hermes knows it: the tenant was set up
     /// for one, or found in one's `.github-private`. Hermes names it to the relay, which can
     /// then tell a member who has no repository yet from someone outside the organization.
     /// Nil for a personal account, which has no members to ask GitHub about.
-    var organization: String?
+    public var organization: String?
 
-    var id: String { tenant.id }
+    public var id: String { tenant.id }
+
+    public init(tenant: RelayTenant, app: App?, organization: String? = nil) {
+        self.tenant = tenant
+        self.app = app
+        self.organization = organization
+    }
 
     /// Returns the accounts whose `.github-private` repository Publish can commit the tenant's
     /// file to. For a tenant set up on this Mac, that's only the App's account. For a tenant
@@ -31,7 +41,7 @@ struct RelayMembership: Codable, Hashable, Identifiable {
     /// in the order of `ownedAccounts`. The viewer can own a tenant they joined by a link.
     /// `ownedAccounts` lists the viewer's personal account and the organizations they own,
     /// because only an owner can publish.
-    func publishAccounts(repositories: Set<RepositoryRef>, ownedAccounts: [String]) -> [String] {
+    public func publishAccounts(repositories: Set<RepositoryRef>, ownedAccounts: [String]) -> [String] {
         if let app { return [app.account] }
         // GitHub logins are case-insensitive.
         let owners = Set(repositories.map { $0.owner.lowercased() })
@@ -40,19 +50,39 @@ struct RelayMembership: Codable, Hashable, Identifiable {
 }
 
 /// A relay tenant an account publishes in its `.github-private` repository.
-struct PublishedRelay: Hashable, Identifiable {
+public struct PublishedRelay: Hashable, Identifiable, Sendable {
     /// The account's login.
-    let account: String
-    var isOrganization = false
-    let tenant: RelayTenant
+    public let account: String
+    public let isOrganization: Bool
+    public let tenant: RelayTenant
 
-    var id: String { "\(account)/\(tenant.id)" }
+    public init(account: String, isOrganization: Bool = false, tenant: RelayTenant) {
+        self.account = account
+        self.isOrganization = isOrganization
+        self.tenant = tenant
+    }
+
+    public var id: String { "\(account)/\(tenant.id)" }
     /// The account's login, when the account is an organization.
-    var organization: String? { isOrganization ? account : nil }
+    public var organization: String? { isOrganization ? account : nil }
+}
+
+extension GitHubClient {
+    /// Reads the relay tenant that each of `accounts` publishes.
+    public func publishedRelays(of accounts: [Account]) async -> [PublishedRelay] {
+        var published: [PublishedRelay] = []
+        for account in accounts {
+            // An account with no file, and one that can't be read, publishes no relay.
+            if let tenant = try? await publishedRelay(of: account.login) {
+                published.append(PublishedRelay(account: account.login, isOrganization: account.kind == .organization, tenant: tenant))
+            }
+        }
+        return published
+    }
 }
 
 /// What a tenant's connection is doing.
-enum RelayState: Equatable {
+public enum RelayState: Equatable, Sendable {
     /// There is no refresh token: the user has not signed in to the tenant, or the relay
     /// refused the token and they have to sign in again.
     case signedOut
@@ -65,12 +95,12 @@ enum RelayState: Equatable {
     case gone
 }
 
-/// The relay tenants this Mac uses, their connections, and the setup of a new one. A user
+/// The relay tenants this device uses, their connections, and the setup of a new one. A user
 /// can have several: one for their own account and one for each organization, each with
 /// its own App, refresh token, and connection. See `plans/relay-client.md`.
 @Observable
 @MainActor
-final class Relays {
+public final class Relays {
     /// What a tenant does after its connection ends.
     enum Next: Equatable {
         case connect
@@ -92,8 +122,8 @@ final class Relays {
         case .unauthorized: return .signIn
         case .gone: return .stop
         case .recheck, .failed:
-            let count = ran >= Forwarders.settledAfter ? 1 : failures + 1
-            return .wait(delay: Forwarders.retryDelay(afterFailures: count), failures: count)
+            let count = ran >= Retry.settledAfter ? 1 : failures + 1
+            return .wait(delay: Retry.delay(afterFailures: count), failures: count)
         }
     }
 
@@ -109,8 +139,8 @@ final class Relays {
 
     /// Setting up a tenant: Hermes sends the owner to GitHub to create an App, GitHub sends
     /// them back with a code, and Hermes hands the App's secrets to the relay.
-    struct Setup {
-        enum Phase: Equatable {
+    public struct Setup {
+        public enum Phase: Equatable {
             /// The browser is on GitHub's page that creates the App.
             case creatingApp
             /// GitHub made the App. Its secrets are on their way to the relay.
@@ -122,18 +152,18 @@ final class Relays {
         let tenant: RelayTenant
         let account: Account
         /// Sent to GitHub and expected back in the `hermes://relay.setup` link.
-        let state: String
+        public let state: String
         var invite: String
         /// The App's secrets, from when GitHub makes it until the relay has them. Held in
         /// memory only, so a refused invite code can be corrected without a second App.
-        var credentials: RelayAppCredentials?
+        public internal(set) var credentials: RelayAppCredentials?
         /// GitHub's code for the App's secrets, kept when redeeming it failed in a way that
         /// left it good. GitHub made the App already, so the code is the only way to its secrets.
-        var code: String?
-        var phase: Phase
+        public internal(set) var code: String?
+        public internal(set) var phase: Phase
 
         /// Whether the step that failed can be tried again without a second App.
-        var canRetry: Bool { credentials != nil || code != nil }
+        public var canRetry: Bool { credentials != nil || code != nil }
 
         /// The page that posts the manifest, in the temporary directory.
         var page: URL {
@@ -141,24 +171,24 @@ final class Relays {
         }
     }
 
-    private(set) var memberships: [RelayMembership] {
+    public private(set) var memberships: [RelayMembership] {
         didSet { defaults.set(try? JSONEncoder().encode(memberships), forKey: Self.key) }
     }
-    private(set) var setup: Setup?
+    public private(set) var setup: Setup?
 
     /// Each tenant's connection, by the tenant's ID. A tenant with no entry has not been tried yet.
-    private(set) var states: [String: RelayState] = [:]
+    public internal(set) var states: [String: RelayState] = [:]
     /// When each tenant last sent an event, by the tenant's ID. Settings shows it, because a
     /// connection that is open proves only that the relay answered, not that events arrive.
-    private(set) var lastEvents: [String: Date] = [:]
+    public private(set) var lastEvents: [String: Date] = [:]
     /// The commit each relay server reports, for Settings.
-    private(set) var versions: [URL: String] = [:]
+    public private(set) var versions: [URL: String] = [:]
     /// The tenants the viewer's accounts publish, as last looked up.
-    private(set) var published: [PublishedRelay] = []
+    public private(set) var published: [PublishedRelay] = []
     /// Called for each webhook delivery a relay sends.
-    @ObservationIgnored var onEvent: (RelayEvent) -> Void = { _ in }
+    @ObservationIgnored public var onEvent: (RelayEvent) -> Void = { _ in }
     /// Called with the accounts whose repositories changed since the tenant's last session.
-    @ObservationIgnored var onRepositoriesChanged: (Set<String>) -> Void = { _ in }
+    @ObservationIgnored public var onRepositoriesChanged: (Set<String>) -> Void = { _ in }
 
     @ObservationIgnored private var connections: [String: RelayConnection] = [:]
     /// When each tenant's connection started, which also tells it from an earlier one.
@@ -178,7 +208,7 @@ final class Relays {
     @ObservationIgnored private var signIns: [String: SignIn] = [:]
 
     /// The repositories a connected tenant sends events for. They need no forwarder.
-    var covered: Set<RepositoryRef> {
+    public var covered: Set<RepositoryRef> {
         states.values.reduce(into: []) { covered, state in
             if case .connected(let repositories) = state { covered.formUnion(repositories) }
         }
@@ -188,10 +218,10 @@ final class Relays {
     private let defaults: UserDefaults
     /// Opens a page in the browser.
     private let open: @MainActor (URL) -> Void
-    static let key = "relayMemberships"
+    public static let key = "relayMemberships"
     static let log = Logger(subsystem: "com.coderinserepeat.hermes", category: "relay")
 
-    init(defaults: UserDefaults, api: RelayAPI = RelayAPI(), open: @escaping @MainActor (URL) -> Void) {
+    public init(defaults: UserDefaults, api: RelayAPI = RelayAPI(), open: @escaping @MainActor (URL) -> Void) {
         self.defaults = defaults
         self.api = api
         self.open = open
@@ -205,7 +235,7 @@ final class Relays {
     /// that posts the App's manifest, and opens it in the browser. The owner creates the App there.
     ///
     /// - Returns: Why the setup did not start, or nil. When it did not, no App exists.
-    func beginSetup(account: Account, server: URL, invite: String) async -> String? {
+    public func beginSetup(account: Account, server: URL, invite: String) async -> String? {
         guard let tenant = RelayTenant(server: server) else { return "That is not a relay's address." }
 
         // GitHub fixes the App's webhook and sign-in addresses when it creates the App. A
@@ -237,7 +267,7 @@ final class Relays {
     /// Redeems the code GitHub sent back for the App's secrets, then registers the tenant.
     /// The caller has checked that the link's state is this setup's. `retrySetup` calls it
     /// again with the code it kept.
-    func finishSetup(code: String) async {
+    public func finishSetup(code: String) async {
         guard let setup, setup.phase == .creatingApp || setup.code == code else { return }
         self.setup?.code = nil
         self.setup?.phase = .registering
@@ -254,7 +284,7 @@ final class Relays {
 
     /// Repeats the step of the setup that failed: redeeming GitHub's code when that is what
     /// failed, and otherwise registering, with another invite code when one is given.
-    func retrySetup(invite: String? = nil) async {
+    public func retrySetup(invite: String? = nil) async {
         if let code = setup?.code {
             await finishSetup(code: code)
         } else {
@@ -289,13 +319,13 @@ final class Relays {
     }
 
     /// Drops the setup in progress, finished or not.
-    func endSetup() {
+    public func endSetup() {
         if let setup { try? FileManager.default.removeItem(at: setup.page) }
         setup = nil
     }
 
-    /// Stops using a tenant on this Mac. The App stays on GitHub and the tenant on the relay.
-    func forget(_ membership: RelayMembership) {
+    /// Stops using a tenant on this device. The App stays on GitHub and the tenant on the relay.
+    public func forget(_ membership: RelayMembership) {
         disconnect(membership.id)
         states[membership.id] = nil
         lastEvents[membership.id] = nil
@@ -319,19 +349,22 @@ final class Relays {
         didSet { defaults.set(declined.sorted(), forKey: "relayDeclined") }
     }
 
-    /// Whether to ask about a tenant an account publishes: not one whose ID this Mac has, and
-    /// not one the user turned down. A tenant turned down stays in `available`, for Settings.
-    func shouldOffer(_ tenant: RelayTenant) -> Bool {
+    /// Whether to ask about a tenant an account publishes: not one whose ID this device
+    /// has, and not one the user turned down. A tenant turned down stays in `available`.
+    public func shouldOffer(_ tenant: RelayTenant) -> Bool {
         !memberships.contains { $0.id == tenant.id } && !declined.contains(tenant.id)
     }
 
-    func decline(_ tenant: RelayTenant) {
+    /// The published tenant to ask about next. Nil when the user has joined or declined all of them.
+    public var nextOffer: PublishedRelay? { published.first { shouldOffer($0.tenant) } }
+
+    public func decline(_ tenant: RelayTenant) {
         declined.insert(tenant.id)
     }
 
-    /// Records the tenants the viewer's accounts publish. A tenant this Mac joined by a link
+    /// Records the tenants the viewer's accounts publish. A tenant this device joined by a link
     /// came with no account, so one an organization publishes gets its organization here.
-    func found(_ published: [PublishedRelay]) {
+    public func found(_ published: [PublishedRelay]) {
         self.published = published
         for index in memberships.indices where memberships[index].organization == nil {
             let tenant = memberships[index].tenant
@@ -341,28 +374,42 @@ final class Relays {
         }
     }
 
-    /// The published tenants this Mac does not use. Settings lists them, so one the user
-    /// turned down can still be connected to.
-    var available: [PublishedRelay] {
+    /// The published tenants this device does not use. Settings on the Mac and the Relays
+    /// sheet on iOS list them, so the user can still join one they turned down.
+    public var available: [PublishedRelay] {
         published.filter { published in !memberships.contains { $0.tenant == published.tenant } }
+    }
+
+    /// The account that set a tenant up or publishes it. For a tenant with neither, the
+    /// owners of the repositories the relay says it covers.
+    public func title(of membership: RelayMembership) -> String {
+        if let app = membership.app { return app.account }
+        if let published = published.first(where: { $0.tenant == membership.tenant }) { return published.account }
+        guard case .connected(let repositories) = states[membership.id], !repositories.isEmpty else { return "Joined by link" }
+        return Set(repositories.map(\.owner)).sorted().joined(separator: ", ")
     }
 
     /// Why a tenant can't be added, or nil when it can. A tenant's ID names one tenant, and
     /// the connection, the sign-in, and the Keychain item all go by it. A link or a
     /// published file that gives a known ID another server is refused, so it can't take
-    /// the place of the tenant this Mac uses.
-    func refusal(of tenant: RelayTenant) -> String? {
+    /// the place of the tenant this device uses.
+    public func refusal(of tenant: RelayTenant) -> String? {
         guard let other = memberships.first(where: { $0.id == tenant.id && $0.tenant != tenant }) else { return nil }
         func host(_ tenant: RelayTenant) -> String { tenant.server.host() ?? tenant.server.absoluteString }
-        return "This Mac already uses a relay tenant with this ID, at \(host(other.tenant)). The one at \(host(tenant)) claims the same ID, so Hermes did not add it."
+        #if os(macOS)
+        let device = "This Mac"
+        #else
+        let device = "This device"
+        #endif
+        return "\(device) already uses a relay tenant with this ID, at \(host(other.tenant)). The one at \(host(tenant)) claims the same ID, so Hermes did not add it."
     }
 
-    /// Adds a tenant from a join link or a published file, when this Mac does not have it
+    /// Adds a tenant from a join link or a published file, when this device does not have it
     /// yet, and signs in to it. Does nothing for a tenant `refusal(of:)` refuses.
     ///
     /// - Parameter organization: The organization that publishes the tenant. Nil for a join
     ///   link, which names no account, and for a personal account.
-    func join(_ tenant: RelayTenant, organization: String? = nil) {
+    public func join(_ tenant: RelayTenant, organization: String? = nil) {
         guard refusal(of: tenant) == nil else { return }
         let membership = memberships.first { $0.tenant == tenant } ?? RelayMembership(tenant: tenant, app: nil, organization: organization)
         if !memberships.contains(membership) { memberships.append(membership) }
@@ -372,7 +419,7 @@ final class Relays {
     /// Opens the tenant's sign-in in the browser, with a new `state` and the challenge of a
     /// new verifier. The relay sends the user on to GitHub and back to Hermes with a
     /// `hermes://relay.session` link.
-    func signIn(_ membership: RelayMembership) {
+    public func signIn(_ membership: RelayMembership) {
         let state = UUID().uuidString
         let verifier = RelayVerifier()
         signIns[state] = SignIn(tenantID: membership.id, verifier: verifier)
@@ -383,7 +430,7 @@ final class Relays {
     /// for the refresh token, stores it, and connects.
     ///
     /// - Returns: What went wrong, or nil.
-    func finishSignIn(tenantID: String, grant: String, state: String) async -> String? {
+    public func finishSignIn(tenantID: String, grant: String, state: String) async -> String? {
         // The relay sends back the state Hermes gave it. Any other link was not asked for.
         guard let signIn = signIns[state], signIn.tenantID == tenantID,
               let membership = memberships.first(where: { $0.id == tenantID }) else {
@@ -414,8 +461,9 @@ final class Relays {
     // MARK: Connections
 
     /// Connects every tenant that has a refresh token and no connection, except one that is
-    /// waiting to retry, signed out, or gone.
-    func sync() {
+    /// waiting to retry, signed out, or gone. Does nothing while the connections are suspended.
+    public func sync() {
+        guard !isSuspended else { return }
         for membership in memberships where connections[membership.id] == nil {
             switch states[membership.id] {
             case .signedOut, .gone, .connecting, .connected: continue
@@ -425,12 +473,36 @@ final class Relays {
         }
     }
 
-    func stopAll() {
-        for id in Array(connections.keys) { disconnect(id) }
+    public func stopAll() {
+        for id in Array(connections.keys) { close(id) }
     }
 
+    /// Closes the connections and keeps them closed until `resume()`. The iOS app calls this when
+    /// it goes to the background, because iOS suspends the app's sockets there.
+    ///
+    /// A connection that is still waiting for its session closes once the session arrives. The
+    /// relay may have spent that connection's token already, and the session has the next one.
+    public func suspend() {
+        isSuspended = true
+        for id in Array(connections.keys) where states[id] != .connecting { close(id) }
+    }
+
+    /// Connects again after `suspend()`. A tenant that was waiting to retry connects at once.
+    public func resume() {
+        if isSuspended {
+            isSuspended = false
+            for case (let id, .waiting) in states { states[id] = nil }
+        }
+        sync()
+    }
+
+    /// Whether a connection is still waiting for its session.
+    public var isConnecting: Bool { states.values.contains(.connecting) }
+
+    @ObservationIgnored private var isSuspended = false
+
     /// Asks each tenant's server which commit it runs.
-    func loadVersions() async {
+    public func loadVersions() async {
         for server in Set(memberships.map(\.tenant.server)) {
             if let commit = try? await api.version(of: server) { versions[server] = commit }
         }
@@ -440,6 +512,10 @@ final class Relays {
         let id = membership.id
         guard let token = RelayKeychain.refreshToken(for: membership.tenant) else {
             states[id] = .signedOut
+            return
+        }
+        guard !isSuspended else {
+            states[id] = nil
             return
         }
         let started = Date.now
@@ -467,6 +543,12 @@ final class Relays {
         startedAt[id] = nil
     }
 
+    /// Closes a tenant's connection and clears its state, so the next `sync()` connects again.
+    private func close(_ id: String) {
+        disconnect(id)
+        states[id] = nil
+    }
+
     /// A message from the connection that started at `started`. One from an earlier
     /// connection of the tenant is dropped.
     private func received(_ message: RelayMessage, from membership: RelayMembership, started: Date) {
@@ -487,6 +569,7 @@ final class Relays {
             }
             lastRepositories[membership.id] = repositories
             Self.log.notice("tenant \(membership.id.prefix(8), privacy: .public) covers \(session.repositories.count) repositories")
+            if isSuspended { close(membership.id) }
         case .event(let event):
             lastEvents[membership.id] = .now
             onEvent(event)
@@ -501,7 +584,7 @@ final class Relays {
         let ran = Date.now.timeIntervalSince(started)
         // A connection that held was working, as with a forwarder, so the failures before it
         // are not counted with the next one, whatever ended it.
-        if ran >= Forwarders.settledAfter { failures[id] = nil }
+        if ran >= Retry.settledAfter { failures[id] = nil }
         let next = Self.next(after: ending, failures: failures[id] ?? 0, ran: ran)
         Self.log.notice("tenant \(id.prefix(8), privacy: .public) ended: \(String(describing: ending), privacy: .public)")
         switch next {

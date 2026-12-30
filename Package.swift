@@ -135,7 +135,7 @@ let package = Package(
         .testTarget(name: "ChecksUITests", dependencies: ["ChecksUI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SessionsUITests", dependencies: ["SessionsUI"]),
         .testTarget(name: "AccountsUITests", dependencies: ["AccountsUI", "GitHubKit", "TestSupport"]),
-        .testTarget(name: "MobileShellTests", dependencies: ["MobileShell", "GitHubKit"]),
+        .testTarget(name: "MobileShellTests", dependencies: ["MobileShell", "GitHubKit", "StateKit"]),
         .testTarget(name: "HermesTests", dependencies: ["Hermes", "HermesUI", "GitHubKit", "StateKit", "TestSupport"]),
         .testTarget(name: "StateKitTests", dependencies: ["StateKit", "GitHubKit", "TestSupport"]),
         // Helpers the test targets share.

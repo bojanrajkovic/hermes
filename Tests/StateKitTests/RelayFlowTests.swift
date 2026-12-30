@@ -5,7 +5,7 @@ import Network
 import os
 import TestSupport
 import Testing
-@testable import Hermes
+@testable import StateKit
 
 /// Answers the relay's and GitHub's HTTP calls in place of the network. Each test gives a
 /// host its own answers, so tests that run at once do not share any.
@@ -51,8 +51,8 @@ final class StubRelayHTTP: URLProtocol, @unchecked Sendable {
 }
 
 /// A WebSocket server on this Mac that stands in for a tenant's connection. It reads each
-/// client's first frame, then sends `frame`, when there is one, and closes with `closeCode`
-/// in the same instant.
+/// client's first frame, waits for `answerDelay`, and sends `frame` unless `frame` is nil. It then
+/// closes at once with `closeCode`, or stays open when `closeCode` is nil.
 private final class StandInRelay: Sendable {
     /// What the clients sent: the names of the headers on their connection requests, and
     /// each one's first frame.
@@ -64,7 +64,7 @@ private final class StandInRelay: Sendable {
     let seen = OSAllocatedUnfairLock(initialState: Seen())
     let listener: NWListener
 
-    init(sending frame: String?, closeCode: NWProtocolWebSocket.CloseCode) async throws {
+    init(sending frame: String?, closeCode: NWProtocolWebSocket.CloseCode?, answerDelay: Duration = .zero) async throws {
         let options = NWProtocolWebSocket.Options()
         options.setClientRequestHandler(.global()) { [seen] _, headers in
             seen.withLock { $0.headers += headers.map(\.name) }
@@ -79,17 +79,19 @@ private final class StandInRelay: Sendable {
             connection.start(queue: .global())
             connection.receiveMessage { content, _, _, _ in
                 seen.withLock { $0.frames.append(String(decoding: content ?? Data(), as: UTF8.self)) }
-                let close = NWProtocolWebSocket.Metadata(opcode: .close)
-                close.closeCode = closeCode
-                let closing = NWConnection.ContentContext(identifier: "close", metadata: [close])
-                guard let frame else {
+                @Sendable func close() {
+                    guard let closeCode else { return }
+                    let close = NWProtocolWebSocket.Metadata(opcode: .close)
+                    close.closeCode = closeCode
+                    let closing = NWConnection.ContentContext(identifier: "close", metadata: [close])
                     connection.send(content: nil, contentContext: closing, completion: .idempotent)
-                    return
                 }
-                let text = NWConnection.ContentContext(identifier: "frame", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
-                connection.send(content: Data(frame.utf8), contentContext: text, completion: .contentProcessed { _ in
-                    connection.send(content: nil, contentContext: closing, completion: .idempotent)
-                })
+                Task {
+                    try? await Task.sleep(for: answerDelay)
+                    guard let frame else { return close() }
+                    let text = NWConnection.ContentContext(identifier: "frame", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
+                    connection.send(content: Data(frame.utf8), contentContext: text, completion: .contentProcessed { _ in close() })
+                }
             }
         }
         let ready = OSAllocatedUnfairLock<CheckedContinuation<Void, Never>?>(initialState: nil)
@@ -310,9 +312,9 @@ struct RelayFlowTests {
     /// A tenant on a stand-in relay on this Mac, with a refresh token in the Keychain. The
     /// relay answers the client's first frame with `frame`, when there is one, and closes.
     private func connectedTenant(
-        sending frame: String? = session, closingWith closeCode: NWProtocolWebSocket.CloseCode
+        sending frame: String? = session, closingWith closeCode: NWProtocolWebSocket.CloseCode?, answerDelay: Duration = .zero
     ) async throws -> (RelayTenant, StandInRelay) {
-        let relay = try await StandInRelay(sending: frame, closeCode: closeCode)
+        let relay = try await StandInRelay(sending: frame, closeCode: closeCode, answerDelay: answerDelay)
         let port = try #require(relay.listener.port)
         let tenant = try #require(RelayTenant(server: URL(string: "http://127.0.0.1:\(port.rawValue)")!))
         try #require(RelayKeychain.set(refreshToken: "old-token", for: tenant))
@@ -386,6 +388,54 @@ struct RelayFlowTests {
 
         // The relay did not use the token, so the next connection sends it again.
         #expect(RelayKeychain.refreshToken(for: tenant) == "old-token")
+    }
+
+    @Test func suspendingWhileConnectingSavesTheNewTokenBeforeTheConnectionCloses() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let (tenant, relay) = try await connectedTenant(closingWith: nil, answerDelay: .milliseconds(300))
+        defer {
+            relay.listener.cancel()
+            RelayKeychain.set(refreshToken: nil, for: tenant)
+        }
+        let relays = makeRelays()
+
+        relays.sync()
+        relays.suspend()
+        // The relay may have spent the token, so the connection stays open until the next token arrives.
+        #expect(relays.isConnecting)
+        try await waitFor { !relays.isConnecting }
+        #expect(RelayKeychain.refreshToken(for: tenant) == "new-token")
+        #expect(relays.states[tenant.id] == nil)
+        // The app's timer still calls `sync()` while the connections are suspended.
+        relays.sync()
+        #expect(relays.states[tenant.id] == nil)
+
+        relays.resume()
+        try await waitFor { if case .connected = relays.states[tenant.id] { true } else { false } }
+        #expect(relay.seen.withLock { $0.frames.last }?.contains("new-token") == true)
+
+        relays.suspend()
+        #expect(relays.states[tenant.id] == nil)
+    }
+
+    @Test func resumingConnectsAtOnceInsteadOfWaitingForTheNextTry() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let (tenant, relay) = try await connectedTenant(sending: nil, closingWith: .protocolCode(.internalServerError))
+        defer {
+            relay.listener.cancel()
+            RelayKeychain.set(refreshToken: nil, for: tenant)
+        }
+        let relays = makeRelays()
+        relays.sync()
+        try await waitFor { if case .waiting = relays.states[tenant.id] { true } else { false } }
+
+        // The app also calls `resume()` when the connections aren't suspended. The tenant then keeps waiting to retry.
+        relays.resume()
+        #expect(!relays.isConnecting)
+        relays.suspend()
+        relays.resume()
+        #expect(relays.isConnecting)
+        relays.stopAll()
     }
 
     @Test func aTenantTheRelayNoLongerHasStillSaysSoAfterARelaunch() async throws {

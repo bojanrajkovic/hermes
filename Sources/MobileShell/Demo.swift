@@ -380,6 +380,46 @@ extension Demo {
         return accounts
     }
 
+    /// Creates the app's `RelaysModel`. In demo mode, each launch starts without saved relays, and
+    /// these screens add invented ones:
+    /// - `relays` and `relay-badge` add a relay in each state that a row can show.
+    /// - `relay-offer` adds two relays to ask about.
+    @MainActor
+    static func relays() -> RelaysModel {
+        guard isOn else { return RelaysModel() }
+        let suite = "hermes-demo-relays"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+
+        let accounts = ["monalisa", "acme", "octo-org", "hubot-org", "initech"]
+        let published = accounts.map { account in
+            PublishedRelay(
+                account: account, isOrganization: account != "monalisa",
+                tenant: RelayTenant(server: URL(string: "https://relay.example.invalid")!)!
+            )
+        }
+        switch screen {
+        case "relays", "relay-badge":
+            let memberships = published.dropLast().map { RelayMembership(tenant: $0.tenant, app: nil, organization: $0.organization) }
+            defaults.set(try? JSONEncoder().encode(memberships), forKey: Relays.key)
+            let model = RelaysModel(defaults: defaults)
+            let states: [RelayState] = [
+                .connected(repositories: Set(["hermes", "hermes-playground"].map { RepositoryRef(owner: "monalisa", name: $0) })),
+                .signedOut, .waiting(retryAt: .distantFuture, error: "The network connection was lost."), .gone,
+            ]
+            model.relays.fill(states: Dictionary(uniqueKeysWithValues: zip(memberships.map(\.id), states)))
+            model.relays.decline(published[4].tenant)
+            model.relays.found(published)
+            return model
+        case "relay-offer":
+            let model = RelaysModel(defaults: defaults)
+            model.relays.found(Array(published.prefix(2)))
+            return model
+        default:
+            return RelaysModel(defaults: defaults)
+        }
+    }
+
     /// The invented users that `HERMES_DEMO=1` signs in. Their tokens are not real, so GitHub rejects
     /// every request made with them.
     private static var demoUsers: [SignIn] {

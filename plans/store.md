@@ -198,7 +198,7 @@ loads that pull request once more. [webhooks.md](webhooks.md) has the details.
 
 ## Webhooks
 
-`AppStore.reload` puts each webhook or relay delivery into the store: a pull
+`WebhookUpdates` in `StateKit` puts each webhook or relay delivery into the store: a pull
 request's fields into its record, a comment or review into its detail, a
 thread change into its threads, a check into its commit's checks. What a
 payload can't carry loads, but only while a screen shows it (`isShowing`).

@@ -2,7 +2,7 @@ import Foundation
 import GitHubKit
 import TestSupport
 import Testing
-@testable import Hermes
+@testable import StateKit
 
 /// Which held pull request an event is about. With none, Hermes loads the account.
 @MainActor

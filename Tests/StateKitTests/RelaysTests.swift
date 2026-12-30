@@ -2,7 +2,7 @@ import Foundation
 import GitHubKit
 import TestSupport
 import Testing
-@testable import Hermes
+@testable import StateKit
 
 @MainActor
 struct RelaysTests {
@@ -21,6 +21,10 @@ struct RelaysTests {
         #expect(next(.failed("dropped"), failures: 2) == .wait(delay: 120, failures: 3))
         // Five minutes connected was a working connection, so the count starts over.
         #expect(next(.failed("dropped"), failures: 6, ran: 300) == .wait(delay: 30, failures: 1))
+    }
+
+    @Test func theRetryDelayDoublesFromHalfAMinuteToHalfAnHour() {
+        #expect([1, 2, 3, 7, 30].map(Retry.delay) == [30, 60, 120, 1800, 1800])
     }
 
     @Test func aRecheckWithinSecondsWaitsLikeAFailure() {
@@ -60,6 +64,30 @@ struct RelaysTests {
         // Settings still lists it, and not the one this Mac uses.
         relays.found([PublishedRelay(account: "acme", tenant: joined), PublishedRelay(account: "octo", tenant: published)])
         #expect(relays.available == [PublishedRelay(account: "octo", tenant: published)])
+    }
+
+    @Test func theNextOfferSkipsATenantThatWasJoinedDeclinedOrRemoved() throws {
+        let suite = "relays-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = try #require(URL(string: "https://relay.example.invalid"))
+        let published = try ["acme", "octo", "hubot"].map { PublishedRelay(account: $0, tenant: try #require(RelayTenant(server: server))) }
+        let relays = Relays(defaults: defaults, open: { _ in })
+        #expect(relays.nextOffer == nil)
+
+        relays.found(published)
+        #expect(relays.nextOffer == published[0])
+        relays.join(published[0].tenant)
+        #expect(relays.nextOffer == published[1])
+        relays.decline(published[1].tenant)
+        #expect(relays.nextOffer == published[2])
+
+        // The iOS app declines the tenant that it removes.
+        relays.decline(published[2].tenant)
+        relays.forget(try #require(relays.memberships.first))
+        relays.decline(published[0].tenant)
+        #expect(relays.nextOffer == nil)
+        #expect(relays.available == published)
     }
 
     private let publishRepositories: Set<RepositoryRef> = [
