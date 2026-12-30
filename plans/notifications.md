@@ -274,7 +274,7 @@ sequenceDiagram
     G->>R: webhook: a new comment
     R->>H: event: payload, and notify with the reason and IDs
     H->>H: applies the event to the store
-    H->>H: checks the reason's switch, and the team
+    H->>H: checks the reason's switch, the team, and the ignore list
     H->>G: loads the pull request and the comment
     G-->>H: title, author, text
     H->>H: posts the notification, with the default sound
@@ -283,6 +283,9 @@ sequenceDiagram
 - **Team review requests.** The relay doesn't know the user's teams, so it includes
   the team in `notify`. Hermes posts the notification only if the user is on
   that team.
+- **Ignored repositories.** Hermes skips the notification if the event's
+  repository is on [the ignore list](store.md#the-ignore-list). The Mac checks the list itself, so
+  its hello doesn't include the list.
 - **A failed request.** If Hermes can't load the text from GitHub, it logs the
   error and posts nothing.
 

@@ -68,10 +68,12 @@ final class Notifier {
 
     // MARK: Posting
 
-    /// Posts a notification for an event that has a reason, if that reason's switch is on.
+    /// Posts a notification for an event that has a reason, if that reason's switch is on and the user doesn't
+    /// ignore the repository.
     func received(_ event: RelayEvent) {
         guard canPost, let notification = event.notification,
-              notification.isWanted(reasons: wantedReasons, teams: github.viewerTeams) else { return }
+              notification.isWanted(reasons: wantedReasons, teams: github.viewerTeams),
+              !event.happened(in: ignoreList.inForce) else { return }
         Task {
             do {
                 let text = try await NotificationText.load(for: notification.alert, client: github.client)

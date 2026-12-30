@@ -27,6 +27,11 @@ public struct RelayEvent: Sendable, Equatable {
     public let payload: Data
     /// Why the event should notify the user. Nil when the event has no valid `notify` object.
     public let notification: RelayNotification?
+
+    /// Returns whether the event happened in one of `repositories`.
+    public func happened(in repositories: Set<RepositoryRef>) -> Bool {
+        WebhookEvent(payload: payload).map { repositories.contains($0.repository) } ?? false
+    }
 }
 
 /// One message from the relay.

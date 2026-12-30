@@ -91,6 +91,15 @@ import Testing
         #expect(!failed.isWanted(reasons: [.comment], teams: []))
     }
 
+    @Test func anEventMatchesTheRepositoryInItsPayload() throws {
+        let frame = #"{"type":"event","event":"check_suite","delivery":"d-1","payload":{"repository":{"name":"api","owner":{"login":"acme"}}}}"#
+        guard case .event(let event) = try #require(message(frame)) else { throw CancellationError() }
+
+        #expect(event.happened(in: [RepositoryRef(owner: "acme", name: "api"), RepositoryRef(owner: "acme", name: "site")]))
+        #expect(!event.happened(in: [RepositoryRef(owner: "acme", name: "site")]))
+        #expect(!event.happened(in: []))
+    }
+
     @Test func framesHermesDoesNotKnowAreSkipped() {
         #expect(message(#"{"type":"notice","text":"hello"}"#) == nil)
         #expect(message(#"{"type":"session","refreshToken":"r2"}"#) == nil)
