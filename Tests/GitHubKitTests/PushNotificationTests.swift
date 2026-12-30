@@ -89,7 +89,7 @@ private func userInfo(_ hermes: String) throws -> [AnyHashable: Any] {
         #expect(try body(.review, remark("Nice.", state: "APPROVED")) == "alice approved.")
         #expect(try body(.review, remark("See below.", state: "CHANGES_REQUESTED")) == "alice requested changes.")
         #expect(try body(.review, remark("One question.", state: "COMMENTED")) == "alice: One question.")
-        // GitHub sends a review with no text of its own for a comment on the diff.
+        // When somebody comments on the diff, GitHub creates a review with an empty body.
         #expect(try body(.review, remark(nil, state: "COMMENTED")) == "alice commented.")
     }
 

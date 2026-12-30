@@ -471,7 +471,7 @@ struct RelayFlowTests {
         try await waitFor { relay.seen.withLock { $0.frames.count } == 2 }
         try await connected()
 
-        // The same choice needs no new connection.
+        // An unchanged choice keeps the connection open.
         relays.updatePush()
         #expect(!relays.isConnecting)
 

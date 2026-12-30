@@ -59,8 +59,8 @@ import Testing
         #expect(changes([pullRequest(1, mergeable: .conflicting)], saved: unknown.current).new == [state(1, .conflicts)])
     }
 
-    @Test func everyStateOfAPullRequestCounts() {
-        // Both are weaker reasons than the review request, which puts the pull request in the Inbox.
+    @Test func aStateIsFoundEvenWhenAStrongerReasonExists() {
+        // Each pull request also has another reason: a review request for the first, and failed checks for the second.
         let theirs = pullRequest(2, author: user("alice"), head: "new", requested: [.user(login: "bojan")], reviewed: "old")
         let failing = pullRequest(3, checks: .failed, mergeable: .conflicting)
 

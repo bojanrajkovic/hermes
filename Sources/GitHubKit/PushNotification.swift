@@ -14,8 +14,7 @@ public enum AlertReason: String, CaseIterable, Sendable {
     case checksFailed = "checks_failed"
 }
 
-/// A state of a pull request that Hermes finds after a silent push wakes it. The raw values are the
-/// relay's codes.
+/// A pull request state that Hermes looks for after a silent push. The raw values are the relay's codes.
 public enum StateReason: String, CaseIterable, Codable, Sendable {
     case readyToMerge = "ready_to_merge"
     /// Somebody pushed commits after the user's review.
@@ -40,7 +39,7 @@ public enum PushReason: Hashable, CaseIterable, Sendable {
     }
 }
 
-/// The `push` part of the hello that a phone sends to a relay.
+/// The `push` part of the hello that an iPhone or iPad sends to a relay.
 public struct RelayPush: Encodable, Equatable, Sendable {
     /// Which of Apple's servers issued the device token.
     public enum Environment: String, Encodable, Sendable {
@@ -58,19 +57,19 @@ public struct RelayPush: Encodable, Equatable, Sendable {
     public init(deviceToken: String, environment: Environment, teams: Set<Reviewer>, reasons: Set<PushReason>) {
         token = deviceToken
         self.environment = environment
-        // Sorted, so two registrations with the same contents are equal.
+        // Sorts both lists, so that two registrations with the same contents are equal.
         self.teams = teams.compactMap {
             if case .team(let organization, let slug) = $0 { RelayName.team(organization: organization, slug: slug).hash } else { nil }
         }.sorted()
         self.reasons = reasons.map(\.code).sorted()
     }
 
-    /// The registration of the same phone with every notification off. It makes the relay delete what it stores
-    /// about the phone.
+    /// The same device's registration with every notification off. A relay that receives it deletes what it
+    /// stores about the device.
     public var turnedOff: RelayPush { RelayPush(deviceToken: token, environment: environment, teams: [], reasons: []) }
 }
 
-/// Someone that the relay identifies only by a hash. `nameHash` in `relay/src/notify.ts` computes
+/// A user or team that the relay identifies only by a hash. `nameHash` in `relay/src/notify.ts` computes
 /// the same hashes.
 public enum RelayName: Sendable {
     /// A user, by GitHub's numeric ID.
@@ -94,7 +93,7 @@ func sha256(_ text: String) -> String {
     SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
 }
 
-/// What a relay's push says about the event that it's for.
+/// The contents of a relay's alert, which is about one event.
 public struct PushAlert: Equatable, Sendable {
     /// The comment or review that a push is about, by its ID. GitHub serves each kind at a different address.
     public enum Remark: Equatable, Sendable {
@@ -110,7 +109,7 @@ public struct PushAlert: Equatable, Sendable {
     /// The number of the pull request or the issue.
     public let number: Int
     public let reason: AlertReason
-    /// Nil when the push isn't about a comment or a review, such as a review request.
+    /// Nil for an alert without a comment or a review, such as a review request.
     public let remark: Remark?
     /// The hash of the notified user's ID.
     public let user: String

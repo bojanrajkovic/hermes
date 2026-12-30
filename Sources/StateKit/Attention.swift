@@ -56,7 +56,7 @@ public enum AttentionReason: Int, Comparable, Hashable, Sendable {
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// Every reason `pullRequest` needs the viewer's attention, in no particular order.
+/// Returns every reason that `pullRequest` needs the viewer's attention, in no particular order.
 public func attentionReasons(for pullRequest: PullRequest, viewer: String, signals: AttentionSignals, now: Date) -> [AttentionReason] {
     let isMine = pullRequest.author?.login == viewer
     var reasons: [AttentionReason] = []

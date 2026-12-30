@@ -33,7 +33,7 @@ public final class PushDelivery: Sendable {
         }
     }
 
-    /// Delivers the notification, unless it's delivered already.
+    /// Delivers the notification, unless it was already delivered.
     ///
     /// - Parameter text: The text from GitHub. Nil to keep the relay's text.
     public func finish(with text: NotificationText? = nil) {

@@ -393,10 +393,6 @@ GitHub to ask whether the member belongs to it: a member whose access is still
 being granted keeps the connection, and someone outside the organization is
 closed with `4003`. [relay.md](relay.md) has the relay's side.
 
-On iPhone and iPad, the hello can also have a `push` part, which asks the relay
-for notifications. See
-[notifications.md](notifications.md#registering-with-a-relay).
-
 `RelayMembership.organization` holds it. Hermes knows it from three places:
 
 | How this Mac got the tenant | Organization |
@@ -405,6 +401,10 @@ for notifications. See
 | Setup, for the user's own account | None. A personal account has no members to ask about. |
 | Found in an organization's `.github-private` | That organization. |
 | A join link | None at first, because a link names no account. It is filled in when Hermes finds the tenant published by an organization, which it checks after the join and at each launch. |
+
+On iPhone and iPad, the hello can also have a `push` part, which asks the relay
+for notifications. See
+[notifications.md](notifications.md#registering-with-a-relay).
 
 ```mermaid
 sequenceDiagram

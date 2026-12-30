@@ -334,7 +334,7 @@ extension ClientTests {
 
     // MARK: Two processes
 
-    @Test func aRefreshHappensOnlyWhenTheTokensStillNeedItUnderTheLock() {
+    @Test func aRefreshUnderTheLockHappensOnlyWhenTheTokensStillNeedIt() {
         let expiring = signIn("octocat", expiresIn: 60, now: now), fresh = signIn("octocat", now: now)
         let ended = signIn("octocat", expiresIn: -60, refreshExpiresIn: -1, now: now)
 

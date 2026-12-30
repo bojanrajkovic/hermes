@@ -19,7 +19,7 @@ import Testing
         )))
     }
 
-    @Test func aSessionFromARelayWithoutNotificationsSaysNothingAboutThem() {
+    @Test func aSessionWithoutAPushFlagMeansNoNotifications() {
         #expect(message(#"{"type":"session","refreshToken":"r2","expiresAt":0,"repositories":[]}"#)
             == .session(RelaySession(refreshToken: "r2", expiresAt: Date(timeIntervalSince1970: 0), repositories: [], sendsNotifications: false)))
     }
@@ -81,7 +81,7 @@ import Testing
             == ["type": "hello", "refreshToken": "token"])
     }
 
-    @Test func theHelloOfAPhoneAsksForNotifications() throws {
+    @Test func theHelloAsksForNotifications() throws {
         let push = RelayPush(
             deviceToken: "0a1b", environment: .sandbox,
             teams: [.team(organization: "Acme", slug: "reviewers"), .user(login: "octocat")],

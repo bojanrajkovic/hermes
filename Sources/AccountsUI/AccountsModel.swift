@@ -135,8 +135,8 @@ public final class AccountsModel {
         _ = try? await tokens.accessToken(for: currentLogin)
     }
 
-    /// Loads the ID of each user whose sign-in an earlier version of the app stored without one. A push
-    /// names its user by a hash of the ID.
+    /// Loads the missing user IDs of sign-ins that an earlier version of the app stored. A push identifies its
+    /// user by a hash of the ID.
     public func loadMissingUserIDs() async {
         guard signIns.contains(where: { $0.userID == nil }) else { return }
         await tokens.addMissingUserIDs()

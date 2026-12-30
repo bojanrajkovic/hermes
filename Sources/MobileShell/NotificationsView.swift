@@ -3,8 +3,8 @@ import GitHubKit
 import HermesUI
 import SwiftUI
 
-/// The sheet where the user turns notifications on or off, and picks what to be notified about. When iOS
-/// doesn't let the app notify, or no relay sends notifications, a message replaces the switches.
+/// The sheet where the user turns notifications on or off, and picks what to be notified about. When
+/// notifications are turned off in iOS's settings, or no relay sends them, a message replaces the switches.
 struct NotificationsView: View {
     @Bindable var model: PushModel
     @Environment(\.dismiss) private var dismiss

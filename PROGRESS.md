@@ -317,8 +317,8 @@ What is built and works, and what is known not to work or is unverified.
   In the background, the app closes the connections. When it returns, it
   connects again and reloads the lists. See
   [plans/relay-client.md](plans/relay-client.md#on-iphone-and-ipad).
-- The app gets notifications through a relay that sends them. It asks once
-  whether the user wants them. The Notifications sheet, in the account menu, has a
+- A relay can send notifications to the app. The app asks once whether the user
+  wants them. The Notifications sheet, in the account menu, has a
   switch for each reason: review requests, reviews, comments, mentions, failed
   checks, new commits after a review, ready to merge, and conflicts. A tap opens
   the pull request, comment, or review. See
@@ -409,9 +409,10 @@ What is built and works, and what is known not to work or is unverified.
   check stopped at the alert that iOS shows before the browser sheet. With a
   real tenant, nobody has joined, signed in, received an event, or returned from
   the background.
-- **Notifications on a device.** In the simulator, the question, the sheet, a
-  tap, and the banner were checked, and a debug build wrote a comment's
-  notification from GitHub's answer. The simulator can't run the extension or
+- **Notifications on a device.** The question about notifications, the
+  Notifications sheet, a tap on a notification, and the banner were checked in
+  the simulator. A debug build also loaded a comment from GitHub and wrote its
+  notification. The simulator can't run the extension or
   wake the app. Nobody has:
   - received a push from a relay
   - run the extension, or refreshed a token in it

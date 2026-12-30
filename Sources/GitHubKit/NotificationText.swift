@@ -52,7 +52,7 @@ extension UNNotificationContent {
 
 // MARK: Loading
 
-/// A pull request or an issue, from `GET /repositories/{id}/issues/{number}`. GitHub serves both there.
+/// A pull request or an issue, from `GET /repositories/{id}/issues/{number}`. GitHub serves both at this path.
 struct RESTItem: Decodable, Equatable, Sendable {
     let title: String
     let body: String?
@@ -75,8 +75,8 @@ struct RESTRemark: Decodable, Equatable, Sendable {
 }
 
 extension NotificationText {
-    /// Loads the pull request or issue that `alert` is about from GitHub, as the user that the alert is for,
-    /// and writes the notification.
+    /// Loads the alert's pull request or issue from GitHub with the notified user's token, and writes the
+    /// notification.
     ///
     /// - Throws: `GitHubError.signedOut` when the alert's user isn't signed in on this device, and the errors
     ///   of `SignInStorage.all()` and `GitHubClient.get(_:as:)`.
@@ -93,8 +93,8 @@ extension NotificationText {
 
     /// Writes the notification for an event.
     ///
-    /// - Parameter remark: The comment or review that the event is about, if it's about one.
-    /// - Throws: `GitHubError.decoding` when the item's address isn't a pull request's or an issue's.
+    /// - Parameter remark: The event's comment or review. Nil for other events, such as a review request.
+    /// - Throws: `GitHubError.decoding` when `item.html_url` isn't the address of a pull request or an issue.
     init(reason: AlertReason, item: RESTItem, remark: RESTRemark?) throws {
         let url = remark?.html_url ?? item.html_url
         let key: ItemKey

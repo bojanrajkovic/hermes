@@ -15,7 +15,7 @@ func deliversTheOriginalOnce() {
         let text = "\(content.title): \(content.body)"
         delivered.withLock { $0.append(text) }
     }
-    // iOS can say that the time is up after the delivery.
+    // iOS can report that the extension ran out of time even after the delivery.
     delivery.finish()
 
     #expect(delivered.withLock { $0 } == ["New comment: Open Hermes to see it."])

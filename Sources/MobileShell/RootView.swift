@@ -42,7 +42,7 @@ public struct RootView: View {
             updateRelays()
         }
         .onChange(of: model.accounts.signIns.map(\.login)) {
-            // After the last user signs out, each relay is told to stop its notifications before the connections close.
+            // After the last user signs out, tell each relay to stop its notifications before the connections close.
             if model.accounts.signIns.isEmpty { model.relays.relays.updatePush() }
             updateRelays()
         }

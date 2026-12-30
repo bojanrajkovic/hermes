@@ -1,9 +1,10 @@
 # Notifications on iPhone and iPad
 
 A [relay](relay.md) can send notifications to the iPhone and iPad app through
-Apple's push service. This page describes the app's side: what the user can
-choose, how a notification gets its text, and how the app finds a change that no
-single event reports. The Mac app has no notifications.
+Apple's push service. This page describes what the user can choose, how the
+notification extension writes a notification's text, and how the app finds
+changes that no single event reports. Only the iPhone and iPad app shows
+notifications.
 
 A notification takes one of two paths:
 
@@ -33,29 +34,31 @@ A notification takes one of two paths:
 |---|---|
 | The payload, the hashes, the text, and the shared token lock | `GitHubKit` |
 | The hello's `push` part, and the comparison of states | `StateKit` |
-| `PushModel`, the Notifications sheet, and the question | `MobileShell` |
+| `PushModel`, the Notifications sheet, and the question about notifications | `MobileShell` |
 | The app delegate, which passes iOS's calls to `PushModel` | `Mobile/App` |
 | The notification extension's entry point | `Mobile/NotificationExtension` |
 
 ## Turning notifications on
 
 After the app first connects to a relay that sends notifications, it asks "Get
-notifications through this relay?" It asks once per device. Only a tap on Get
-Notifications leads to iOS's own question, because iOS asks only once. The app
-shows its question in the same alert as [the question about joining a
-relay](relay-client.md#on-iphone-and-ipad), so the two never overlap.
+notifications through this relay?" It asks once per device. The app shows iOS's
+own permission question only after the user taps Get Notifications, because iOS
+asks only once. The app shows its question in the same alert as [the question
+about joining a relay](relay-client.md#on-iphone-and-ipad), so the two never
+overlap.
 
 Notifications… in the account menu opens `NotificationsView`, a sheet with a
-switch for all notifications and one for each reason. The choice applies to every
+switch for all notifications and one for each reason. The choices apply to every
 relay and every signed-in user. In two cases, the sheet has no switches:
 
 - If the user turned notifications off in iOS's settings, it shows an Open
   Settings button.
-- If none of the device's relays sends notifications, it shows a message.
+- If none of the device's relays sends notifications, it says so.
 
 ## Registering with a relay
 
-The relay learns about a device from [the hello](relay-client.md#the-connection):
+The app registers the device in [the hello](relay-client.md#the-connection), the
+first message on a connection:
 
 ```json
 {
@@ -72,34 +75,39 @@ The relay learns about a device from [the hello](relay-client.md#the-connection)
 
 - `environment` is `sandbox` in a debug build, because Apple issues a debug
   build's token for its test servers.
-- `teams` has the hash of each of the current user's teams. The app sends them
-  only while Team review requested is on, because the relay needs them only for
-  that.
+- `teams` has the hash of each of the current user's teams. The relay uses them
+  only for team review requests, so the app sends them only while Team review
+  requested is on.
 - An empty `reasons` list makes the relay delete what it stores about the device.
 
 The relay reads only the hello, so the app reconnects to change the registration.
-`Relays.updatePush()` compares what each connection sent with what the app wants
-now, and reconnects the tenants where the two differ. It runs when:
+`Relays.updatePush()` compares the `push` part that each connection sent with the
+one that the app would send now, and reconnects each tenant where they differ. It
+runs when:
 
 - the Notifications sheet closes
 - Apple sends a new device token
 - the app comes to the front, because the user can change iOS's setting
 - the user's teams change
 
-Notifications stop in three ways besides the switch. When the last user signs
-out, the app reconnects with an empty list before it closes the connections. When
-the user removes a relay, the app opens one more connection to it with an empty
-list. When the user turns notifications off in iOS's settings, the app sends an
-empty list the next time it comes to the front.
+Besides the switch, three actions turn notifications off:
+
+- **The last user signs out.** The app reconnects with an empty `reasons` list
+  before it closes the connections.
+- **The user removes a relay.** The app opens one more connection to that relay
+  and sends an empty list.
+- **The user turns notifications off in iOS's settings.** The app sends an empty
+  list the next time it comes to the front.
 
 `push` in the relay's session message says whether the relay can send
-notifications. `Relays.sendsNotifications` saves the answer for each tenant.
+notifications. `Relays.sendsNotifications` contains the IDs of the tenants whose
+relay can send them.
 
 ## An alert
 
-The alert contains IDs and a placeholder text, and no names or titles, because it
-passes through Apple's servers. The notification extension, `HermesNotify`,
-replaces the text before iOS shows the notification:
+The alert contains only IDs and a placeholder text. It passes through Apple's
+servers, so the relay leaves out names and titles. The notification extension,
+`HermesNotify`, replaces the text before iOS shows the notification:
 
 ```mermaid
 sequenceDiagram
@@ -126,14 +134,17 @@ title is the pull request's title, and the subtitle is `owner/repo #number`. The
 body is one sentence, such as "monalisa approved." or the start of a comment. An
 excerpt leaves out code blocks, quotes, and Markdown's punctuation.
 
-`PushDelivery` delivers the notification once. It delivers the relay's own text
-when no sign-in matches, when GitHub refuses a request, or when iOS says that the
-extension's time is up.
+`PushDelivery` delivers the notification once. It delivers the placeholder text
+in three cases:
+
+- No sign-in matches the push's hash.
+- A request to GitHub fails.
+- The extension runs out of time.
 
 ## A silent push
 
-Three reasons are states of a pull request, not events: ready to merge, new
-commits after the user's review, and conflicts. The app finds them itself:
+No single event reports that a pull request is ready to merge, has new commits
+after the user's review, or has conflicts. The app finds these states itself:
 
 ```mermaid
 sequenceDiagram
@@ -155,27 +166,28 @@ sequenceDiagram
 the selected owner. `StateChanges` in `StateKit` then compares the states of each
 owner's pull requests with the saved ones:
 
-- **Only what is true now is saved.** A pull request that stops being ready to
-  merge and becomes ready again notifies again.
-- **The first comparison for an owner only saves.** Otherwise, every state would
-  be new.
+- **The app saves only the states that are true now.** If a pull request stops
+  being ready to merge and becomes ready again, the app posts another
+  notification.
+- **The first comparison for an owner only saves the states.** Otherwise, the app
+  would post a notification for every state that is already true.
 - **A pull request keeps its saved states while GitHub computes whether it can
-  merge.** After a push to the base branch, GitHub reports the answer as unknown
-  for a while. Without this exception, each such push would repeat every "Ready to
-  merge".
-- **A failed refresh changes nothing.** The app compares an owner's states only
-  after a refresh that finished.
+  merge.** After a push to the base branch, GitHub reports the merge state as
+  unknown for a while. Without this exception, the app would post "Ready to
+  merge" again after every such push.
+- **The app compares an owner's states only after a successful refresh.** After a
+  failed one, the saved states stay the same.
 
-`attentionReasons` supplies the states, so a notification agrees with
-[the Inbox](attention-inbox.md). Ignored repositories don't notify. While the app
-is on screen, it saves the states after each refresh and posts nothing, because
+The states come from `attentionReasons`, which
+[the Inbox](attention-inbox.md) also uses. The app skips ignored repositories.
+While the app is on screen, it only saves the states after each refresh, because
 the user can see the Inbox.
 
-The app refreshes only the current user's lists, because it caches no other
-user's. A silent push for another signed-in user does nothing.
+The app caches only the current user's lists, so it refreshes only those. It
+ignores a silent push for another signed-in user.
 
-iOS gives the app about 30 seconds for each wake. The log has the time that a
-wake took:
+After a silent push, iOS lets the app run for about 30 seconds. The app logs how
+long each refresh took:
 
 ```sh
 log stream --predicate 'subsystem == "com.coderinserepeat.hermes" AND category == "push"'
@@ -185,8 +197,8 @@ log stream --predicate 'subsystem == "com.coderinserepeat.hermes" AND category =
 
 Each notification stores the address of its page on github.com, with the anchor
 of the comment or review. A tap opens the page through `LinkRoute`, as
-[a link](ios.md#links) does. If the notification is for another signed-in user, the app
-switches to that user first.
+[a link](ios.md#links) does. If the notification is for another signed-in user,
+the app switches to that user first.
 
 While the app is on screen, a notification shows as a banner, unless its pull
 request is the one that is open. Notifications about the same pull request share
@@ -194,9 +206,9 @@ a thread, so iOS groups them.
 
 ## Testing
 
-The simulator can't run the extension or wake the app. `xcrun simctl push` shows
-an alert with the placeholder text, without running the extension, and refuses a
-silent push. Both paths need a device and a relay with a push key.
+The simulator can't run the extension or wake the app. There, `xcrun simctl push`
+shows an alert with its placeholder text and rejects a silent push. To test
+either path fully, use a device and a relay with a push key.
 
-The [demo](ios.md#building-for-ios) has a screen for the sheet and one for the
-question.
+The [demo](ios.md#building-for-ios) has screens for the Notifications sheet and
+for the question about notifications.

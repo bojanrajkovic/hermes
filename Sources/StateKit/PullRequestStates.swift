@@ -25,8 +25,8 @@ public struct StateChanges: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - pullRequests: All of the owner's open pull requests.
-    ///   - saved: The states from the last comparison. Nil for the first one, which finds nothing new, because
-    ///     every state would be.
+    ///   - saved: The states from the last comparison. Nil for the first comparison, which only saves
+    ///     the states. Otherwise, all of them would be new.
     ///   - reasons: The states that the user wants notifications about.
     public init(
         pullRequests: [PullRequest], viewer: String, signals: AttentionSignals,
@@ -37,7 +37,8 @@ public struct StateChanges: Equatable, Sendable {
                 .compactMap(StateReason.init).map { PullRequestState(key: pullRequest.key, reason: $0) }
         })
         // After a push to the base branch, GitHub needs some time to compute whether a pull request can merge.
-        // Until then it keeps its saved states, or it would be "ready to merge" again a moment later.
+        // Until then, the pull request keeps its saved states. Otherwise, the app would notify about "ready to
+        // merge" again a moment later.
         let unknown = Set(pullRequests.filter { $0.mergeable == .unknown }.map(\.key))
         current.formUnion((saved ?? []).filter { unknown.contains($0.key) && $0.reason != .newCommits })
 
@@ -48,8 +49,8 @@ public struct StateChanges: Equatable, Sendable {
 }
 
 extension StateReason {
-    /// The state that puts a pull request in the Inbox for `reason`. Nil for a reason that isn't one of the
-    /// states that Hermes notifies about.
+    /// Converts an Inbox reason to the matching state. Returns nil when that reason isn't a state that Hermes
+    /// notifies about.
     init?(_ reason: AttentionReason) {
         switch reason {
         case .readyToMerge: self = .readyToMerge

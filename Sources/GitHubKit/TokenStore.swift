@@ -84,7 +84,7 @@ public struct KeychainStorage: SignInStorage {
                 kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             ]) { _, new in new }
             let status = SecItemAdd(copy as CFDictionary, nil)
-            // A copy is in the group already when iOS ended the app between the add and the delete.
+            // If iOS ended the app between an earlier add and its delete, the group already contains a copy.
             guard status == errSecSuccess || status == errSecDuplicateItem else {
                 DeviceSignIn.log.error("couldn't move the sign-in of \(login, privacy: .public): \(KeychainError(status: status).localizedDescription, privacy: .public)")
                 continue
@@ -158,7 +158,7 @@ public actor TokenStore {
         self.init(storage: storage, session: session, lock: .tokenRefresh, now: now)
     }
 
-    /// - Parameter lock: Held during each refresh. Nil when no other process refreshes these tokens.
+    /// - Parameter lock: The lock that the store holds during each refresh. Nil when no other process refreshes these tokens.
     init(storage: any SignInStorage, session: URLSession, lock: FileLock?, now: @escaping @Sendable () -> Date) {
         self.storage = storage
         self.session = session
@@ -248,7 +248,7 @@ public actor TokenStore {
     ///
     /// - Parameters:
     ///   - stored: The user's sign-in, read while the store holds the lock.
-    ///   - rejected: The access token that GitHub rejected. Nil for a refresh because of a token's age.
+    ///   - rejected: The access token that GitHub rejected. Nil when the store refreshes the tokens because of their age.
     static func step(stored: SignIn?, rejected: String?, now: Date) -> LockedStep {
         guard let stored else { return .signedOut }
         switch stored.token.freshness(now: now) {

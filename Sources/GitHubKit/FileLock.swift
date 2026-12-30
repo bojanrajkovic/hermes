@@ -1,7 +1,7 @@
 import Foundation
 import System
 
-/// A lock that two processes share through a file. Only one caller at a time holds it, in any process.
+/// A lock that two processes share through a file. Only one caller across all processes can hold it at a time.
 /// The system releases the lock when the process that holds it ends.
 struct FileLock: Sendable {
     let url: URL
@@ -22,7 +22,7 @@ struct FileLock: Sendable {
     /// - Throws: `Errno` when the file can't be opened or locked, and what `body` throws.
     func withLock<T>(isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> T) async throws -> T {
         #if os(iOS)
-        // iOS ends an app that it suspends while the app holds a lock on a file in a shared container.
+        // If an app holds a lock on a file in a shared container when iOS suspends it, iOS ends the app.
         // The activity keeps the app running until the semaphore is signaled.
         let finished = DispatchSemaphore(value: 0)
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Refresh a GitHub token") { isExpired in

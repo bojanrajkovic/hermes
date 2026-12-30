@@ -120,11 +120,14 @@ The iOS app has two parts. Almost all of it is package code:
   signed-out screen or the signed-in app. `AppModel` holds the state that
   outlives a view: the `AccountsModel`, and a `UserModel` for the current
   user. It's the iOS counterpart of the Mac's `AppStore`.
-- **`Mobile/`** contains the Xcode app target, `HermesMobile`. `Mobile/App` has
-  the asset catalog with the app icon, the privacy manifest, the `@main`
-  type, which shows `RootView`, and the app delegate, which passes iOS's calls
-  about notifications to `MobileShell`. Keep other code out of it: `make
-  ios-check` and the tests don't cover it.
+- **`Mobile/`** contains the Xcode app target, `HermesMobile`. Keep other code
+  out of `Mobile/App`, because `make ios-check` and the tests don't cover it. It
+  has:
+  - the asset catalog with the app icon
+  - the privacy manifest
+  - the `@main` type, which shows `RootView`
+  - the app delegate, which passes iOS's calls about notifications to
+    `MobileShell`
 
 Each feature's views and model go in a `*UI` target, as on the Mac.
 `AccountsUI` is the first one made for iOS. The tabs and lists are in
@@ -147,8 +150,8 @@ targets have entitlements:
 |---|---|---|---|
 | iCloud key-value store | Yes | No | Syncs [the ignore list](#ignored-repositories) with the Mac app |
 | Push notifications | Yes | No | Lets the app get a device token |
-| Keychain group `com.coderinserepeat.hermes.shared` | Yes | Yes | Holds [the sign-ins](#tokens) |
-| App Group `group.com.coderinserepeat.hermes` | Yes | Yes | Holds the lock file for [a token refresh](#tokens) |
+| Keychain group `com.coderinserepeat.hermes.shared` | Yes | Yes | Stores [the sign-ins](#tokens) |
+| App Group `group.com.coderinserepeat.hermes` | Yes | Yes | Contains the lock file for [a token refresh](#tokens) |
 
 ## Building for iOS
 
@@ -404,9 +407,9 @@ stateDiagram-v2
 
 The app and the notification extension are two processes, and each has a
 `TokenStore`. If both sent the same refresh token, GitHub would reject the second
-request and the user would be signed out. So each refresh holds `FileLock`, a lock
-on a file in the App Group's container, and reads the sign-in again before it sends
-anything:
+request and the user would be signed out. So each refresh takes `FileLock`,
+which locks a file in the App Group's container. It then reads the sign-in again
+before it sends the refresh token:
 
 ```mermaid
 flowchart TD
@@ -420,8 +423,8 @@ flowchart TD
     Out --> Release
 ```
 
-If iOS ends the extension after GitHub answers and before the Keychain has the
-new pair, the user has to sign in again.
+If iOS ends the extension after GitHub returns the new pair but before the
+extension saves it, the user has to sign in again.
 
 GitHub rejects an access token with HTTP 401 when the user revokes Hermes in
 GitHub's settings. The request fails, and the client has the store refresh

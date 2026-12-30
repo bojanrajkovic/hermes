@@ -189,10 +189,10 @@ public final class Relays {
     @ObservationIgnored public var onEvent: (RelayEvent) -> Void = { _ in }
     /// Called with the accounts whose repositories changed since the tenant's last session.
     @ObservationIgnored public var onRepositoriesChanged: (Set<String>) -> Void = { _ in }
-    /// Returns the notifications that this phone asks each relay for. Nil on a Mac, and on a phone that never
-    /// asked for any. After a change, call `updatePush()`.
+    /// Returns the notifications that this device asks each relay for. Nil on a Mac, and on an iPhone or iPad
+    /// that never asked for any. After a change, call `updatePush()`.
     @ObservationIgnored public var push: () -> RelayPush? = { nil }
-    /// What the hello of each tenant's connection asked for, by the tenant's ID.
+    /// The notifications that each tenant's last hello asked for, by the tenant's ID.
     @ObservationIgnored private var sentPush: [String: RelayPush] = [:]
 
     @ObservationIgnored private var connections: [String: RelayConnection] = [:]
@@ -350,7 +350,7 @@ public final class Relays {
         didSet { defaults.set(gone.sorted(), forKey: "relayGone") }
     }
 
-    /// The tenants whose relay sends notifications to phones, by ID, as each one's last session said. They're
+    /// The IDs of the tenants whose relay sends notifications, according to each tenant's last session. They're
     /// saved, so the app knows them before the first connection of a launch.
     public internal(set) var sendsNotifications: Set<String> {
         didSet { defaults.set(sendsNotifications.sorted(), forKey: "relaySendsNotifications") }
@@ -515,15 +515,16 @@ public final class Relays {
 
     @ObservationIgnored private var isSuspended = false
 
-    /// Connects again each tenant whose connection asked for other notifications than `push` returns now, because
-    /// a relay reads only the hello. A connection that is still waiting for its session is checked when the
-    /// session arrives, because the relay may have spent its token already.
+    /// Reconnects each tenant whose last hello asked for different notifications than `push` returns now. A relay
+    /// reads the choice only from the hello, so a change needs a new connection. If a tenant is still waiting for
+    /// its session, the check runs when the session arrives, because the relay may have already used the refresh
+    /// token.
     public func updatePush() {
         for case (let id, .connected) in states where sendsNotifications.contains(id) && sentPush[id] != push() { close(id) }
         sync()
     }
 
-    /// Tells a relay to stop sending notifications to this phone. The relay deletes what it stores about a phone
+    /// Tells a relay to stop sending notifications to this device. The relay deletes what it stores about a device
     /// when a hello asks for no notifications, so this opens a connection for one hello.
     private func turnOffNotifications(from membership: RelayMembership) {
         guard sendsNotifications.contains(membership.id), let push = push(),

@@ -2,11 +2,13 @@ import MobileShell
 import UIKit
 import UserNotifications
 
-/// Passes iOS's calls about notifications to `PushModel`. SwiftUI has no way to receive them.
-/// iOS makes the notification center's calls on the main thread, but its protocol doesn't say so.
+/// Passes iOS's calls about notifications to `PushModel`, because SwiftUI can't receive them. One conformance
+/// is `@preconcurrency` because iOS calls the notification center's delegate on the main thread, but the
+/// protocol isn't marked `@MainActor`.
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
-    /// Sets the delegate before the launch ends, or iOS drops the tap that launched the app.
+    /// Sets the notification center's delegate during the launch. If it's set later, iOS drops the tap that
+    /// launched the app.
     func application(
         _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {

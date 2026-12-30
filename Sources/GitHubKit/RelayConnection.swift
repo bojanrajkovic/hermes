@@ -9,7 +9,8 @@ public struct RelaySession: Sendable, Equatable {
     public let expiresAt: Date
     /// The repositories the member can see through the tenant's App. Events come only for these.
     public let repositories: [RepositoryRef]
-    /// Whether the relay sends notifications to phones. False for a relay whose operator hasn't set that up.
+    /// Whether the relay sends notifications to iPhones and iPads. False when the relay's operator hasn't set
+    /// up notifications.
     public let sendsNotifications: Bool
 }
 
@@ -124,8 +125,8 @@ public final class RelayConnection: Sendable {
     /// `organization` is left out when Hermes knows none. The relay names it to GitHub only
     /// when the member can see no repository, to ask whether they belong to it.
     ///
-    /// `push` says which notifications the relay sends to this phone. Without it, the relay keeps
-    /// what the phone last asked for.
+    /// `push` says which notifications the relay sends to this device. Without it, the relay keeps
+    /// what the device last asked for.
     static func hello(refreshToken: String, organization: String?, push: RelayPush? = nil) -> String {
         struct Hello: Encodable {
             let type = "hello"
@@ -144,7 +145,8 @@ public final class RelayConnection: Sendable {
     ///   - refreshToken: The member's token for this tenant. The relay replaces it in the
     ///     `RelaySession` it answers the hello with.
     ///   - organization: The login of the organization the tenant belongs to, when known.
-    ///   - push: The notifications this phone asks for. Nil on a Mac, and on a phone that never asked for any.
+    ///   - push: The notifications this device asks for. Nil on a Mac, and on an iPhone or iPad that never asked
+    ///     for any.
     public init(
         tenant: RelayTenant, refreshToken: String, organization: String? = nil, push: RelayPush? = nil, session: URLSession = .shared
     ) {

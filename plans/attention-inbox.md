@@ -31,7 +31,7 @@ applies here as in the other lists.
 `attentionReasons(for:viewer:signals:now:)` in `StateKit` computes the reasons
 from the pull request and `AttentionSignals`, and `attentionReason` returns the
 strongest one. [Notifications](notifications.md#a-silent-push) on iPhone and iPad
-use every reason.
+use the full list, because a pull request can have several reasons at once.
 
 The pull request holds most of what a reason needs, so a reason is as current as
 the pull request:

@@ -6,11 +6,11 @@ import StateKit
 import UIKit
 import UserNotifications
 
-/// The notifications that this device gets: whether the user allows them, which ones they chose, and what
-/// happens when one arrives. One choice applies to every relay.
+/// Stores the user's notification choices, registers the device with the relays, and handles the notifications
+/// that arrive. One set of choices applies to every relay.
 ///
-/// A relay's alert goes to the notification extension, which writes its text. A relay's silent push comes here,
-/// and the model refreshes the lists and posts a notification for each state that became true.
+/// iOS passes a relay's alert to the notification extension, which writes the text. After a relay's silent push,
+/// this model refreshes the lists and posts a notification for each state that became true.
 @Observable @MainActor
 public final class PushModel {
     /// The app's only instance. The app delegate passes iOS's calls to it.
@@ -21,13 +21,14 @@ public final class PushModel {
         case undetermined, denied, allowed
     }
 
-    /// Nil until iOS answers.
+    /// Nil until the app reads the setting.
     private(set) var permission: Permission?
     /// Whether the user wants notifications. Nil until they answer the app's question or use the switch.
     private(set) var isOn: Bool? {
         didSet { defaults.set(isOn, forKey: "notificationsOn") }
     }
-    /// What the user wants notifications about. A change reaches the relays through `Relays.updatePush()`.
+    /// The reasons that the user wants notifications for. After a change, `Relays.updatePush()` sends them to the
+    /// relays.
     var reasons: Set<PushReason> {
         didSet { defaults.set(reasons.map(\.code).sorted(), forKey: Self.reasonsKey) }
     }
@@ -64,7 +65,7 @@ public final class PushModel {
 
     // MARK: The user's choice
 
-    /// Whether the app asks if the user wants notifications. It asks once per device, after the first connection to
+    /// Whether the app should ask the user about notifications. It asks once per device, after the first connection to
     /// a relay that sends them.
     var isAsking: Bool { isOn == nil && isAvailable }
 
@@ -85,8 +86,8 @@ public final class PushModel {
         }
     }
 
-    /// Reads iOS's setting, because the user can change it in Settings. If the app may notify, asks Apple for the
-    /// device token, which can change between launches.
+    /// Reads iOS's setting, because the user can change it in Settings. If notifications are on and iOS allows
+    /// them, asks Apple for the device token, which can change between launches.
     func updatePermission() async {
         guard !Demo.isOn else { return }
         permission = switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
@@ -104,8 +105,9 @@ public final class PushModel {
         return store.accounts.keys.reduce(into: []) { $0.formUnion(store.attention(of: $1).teams) }
     }
 
-    /// What this device asks each relay for. Nil until Apple sends a token, which it does only after the user
-    /// turns notifications on. After the user turns them off, it asks for none, so the relay forgets the device.
+    /// The registration that the app sends to each relay. Nil until the user turns notifications on and Apple
+    /// sends a device token. After the user turns notifications off, it has an empty list of reasons, so the
+    /// relay deletes what it stores about the device.
     private var registration: RelayPush? {
         guard let deviceToken else { return nil }
         #if DEBUG
@@ -113,7 +115,7 @@ public final class PushModel {
         #else
         let environment = RelayPush.Environment.production
         #endif
-        // The app may have no answer from iOS yet. The user's last choice then counts.
+        // While `permission` is nil, only the user's last choice decides.
         let isWanted = isOn == true && permission != .denied && !accounts.signIns.isEmpty
         // The relay uses the teams only for team review requests.
         let teams = isWanted && reasons.contains(.alert(.teamReviewRequested)) ? teams : []
@@ -122,7 +124,7 @@ public final class PushModel {
 
     // MARK: Calls from iOS
 
-    /// Takes the token that Apple sent for this device, and sends it to the relays.
+    /// Saves the token that Apple sent for this device, and sends it to the relays.
     public func registered(deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         if token != self.deviceToken { self.deviceToken = token }
@@ -130,7 +132,7 @@ public final class PushModel {
     }
 
     public func registrationFailed(_ error: any Error) {
-        Self.log.error("Apple sent no device token: \(error.localizedDescription, privacy: .public)")
+        Self.log.error("couldn't get a device token from Apple:\(error.localizedDescription, privacy: .public)")
     }
 
     /// Returns how to show a notification that arrives while the app is on screen: as a banner, unless the
@@ -170,7 +172,7 @@ public final class PushModel {
 
         var posted = 0
         for owner in owners {
-            // A failed refresh leaves the lists incomplete, and the next comparison would find the missing states new.
+            // A failed refresh leaves the lists incomplete, and the next comparison would report the missing states as new.
             guard let lastRefresh = store.lists(of: owner).lastRefresh, lastRefresh >= started else { continue }
             let new = saveStates(of: owner, for: user)
             guard UIApplication.shared.applicationState == .background, isOn == true else { continue }
@@ -212,7 +214,7 @@ public final class PushModel {
         return changes.new
     }
 
-    /// Deletes the saved states of a user, because they name repositories that the user can read.
+    /// Deletes the saved states of a user, because they include the names of repositories that the user can read.
     func forgetStates(of login: String) {
         defaults.removeObject(forKey: Self.statesKey(of: login))
     }
