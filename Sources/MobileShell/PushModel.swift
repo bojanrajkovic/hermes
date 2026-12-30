@@ -78,7 +78,7 @@ public final class PushModel {
         guard isOn else { return }
         Task {
             do {
-                try await UNUserNotificationCenter.current().requestAuthorization(options: .alert)
+                try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             } catch {
                 Self.log.error("couldn't ask for permission: \(error, privacy: .public)")
             }
@@ -136,10 +136,12 @@ public final class PushModel {
     }
 
     /// Returns how to show a notification that arrives while the app is on screen: as a banner, unless the
-    /// notification is about the pull request that the user is looking at.
+    /// notification is about the pull request that the user is looking at. iOS plays a sound only for a
+    /// notification that has a sound. Each alert from a relay has the default sound, and a notification
+    /// about a state change is silent.
     public func presentation(of content: UNNotificationContent) -> UNNotificationPresentationOptions {
         if let item = content.item, let user = user(), item == user.open[user.shownTab] { return [] }
-        return [.banner, .list]
+        return [.banner, .list, .sound]
     }
 
     /// Opens the page of a notification that the user tapped, as the user that the notification is for.

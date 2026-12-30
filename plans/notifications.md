@@ -9,10 +9,12 @@ notifications.
 A notification takes one of two paths:
 
 - **An alert** is about one event, such as a review or a comment. The relay sends
-  it as soon as GitHub reports the event.
+  it as soon as GitHub reports the event. iOS plays the default sound when the
+  alert arrives.
 - **A silent push** says that some pull request may have changed state. The app
   wakes in the background, reloads the lists, and finds the change itself. iOS
   decides when to deliver a silent push, so these notifications can be late.
+  The app posts them without a sound.
 
 | Reason | Code | Path | On by default |
 |---|---|---|---|
