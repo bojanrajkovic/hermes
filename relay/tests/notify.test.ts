@@ -1,0 +1,313 @@
+import { assert, describe, expect, it } from "vitest";
+import {
+  mentionedLogins,
+  nameHash,
+  pushPlan,
+  pushReasons,
+  silentPush,
+  type Phone,
+} from "../src/notify";
+
+/** A GitHub user, as a delivery names one. */
+type User = { id: number; login: string };
+
+const ann: User = { id: 1, login: "Ann" };
+const bob: User = { id: 2, login: "bob" };
+
+/** The phone of a user in the team `acme/reviewers`, with every reason on. */
+async function phoneOf({ id, login }: User, changes: Partial<Phone> = {}): Promise<Phone> {
+  return {
+    token: `token-${login}`,
+    environment: "production",
+    user: await nameHash("user", String(id)),
+    login: await nameHash("login", login),
+    teams: [await nameHash("team", "acme/reviewers")],
+    reasons: [...pushReasons],
+    expiresOn: 30,
+    silentPushAt: 0,
+    silentPushOwed: false,
+    ...changes,
+  };
+}
+
+/** The notifications that a delivery causes, each as `<token> <reason>`. */
+async function alerts(event: string, payload: object, phones?: Phone[]): Promise<string[]> {
+  const plan = await pushPlan(
+    event,
+    { repository: { id: 7 }, organization: { login: "Acme" }, ...payload },
+    phones ?? [await phoneOf(ann), await phoneOf(bob)],
+  );
+  assert(plan.action === "send", "the delivery sends nothing");
+
+  return plan.alerts.map(({ phone, reason }) => `${phone.token} ${reason}`);
+}
+
+const pull = { number: 5, user: ann, body: null };
+
+describe("nameHash", () => {
+  it("is the SHA-256 of the kind and the lowercased name", async () => {
+    // printf 'team:acme/reviewers' | shasum -a 256
+    expect(await nameHash("team", "Acme/Reviewers")).toBe(
+      "cf356384cd0e71aacf27fab41e3e08766eab28dc484369bc10e5208547b68ae9",
+    );
+  });
+});
+
+describe("a review request", () => {
+  it("notifies the requested reviewer", async () => {
+    const payload = {
+      action: "review_requested",
+      pull_request: pull,
+      requested_reviewer: bob,
+      sender: ann,
+    };
+    expect(await alerts("pull_request", payload)).toEqual(["token-bob review_requested"]);
+  });
+
+  it("notifies the requested team, except the member who made the request", async () => {
+    const payload = {
+      action: "review_requested",
+      pull_request: pull,
+      requested_team: { slug: "reviewers" },
+      sender: ann,
+    };
+    expect(await alerts("pull_request", payload)).toEqual(["token-bob team_review_requested"]);
+    expect(
+      await alerts("pull_request", { ...payload, requested_team: { slug: "writers" } }),
+    ).toEqual([]);
+  });
+
+  it("does not match a team hash that is really another person's user hash", async () => {
+    const payload = {
+      action: "review_requested",
+      pull_request: pull,
+      requested_reviewer: bob,
+      sender: ann,
+    };
+    const eve = await phoneOf(
+      { id: 3, login: "eve" },
+      { teams: [await nameHash("user", String(bob.id))] },
+    );
+    expect(await alerts("pull_request", payload, [eve])).toEqual([]);
+  });
+
+  it("skips a phone that has the reason turned off", async () => {
+    const payload = {
+      action: "review_requested",
+      pull_request: pull,
+      requested_reviewer: bob,
+      sender: ann,
+    };
+    const phone = await phoneOf(bob, { reasons: ["team_review_requested", "mention"] });
+    expect(await alerts("pull_request", payload, [phone])).toEqual([]);
+  });
+});
+
+describe("a submitted review", () => {
+  const review = { id: 91, user: bob, body: "Looks good" };
+
+  it("notifies the pull request's author, and includes the review's ID", async () => {
+    const phone = await phoneOf(ann);
+    const payload = {
+      action: "submitted",
+      repository: { id: 7 },
+      pull_request: pull,
+      review,
+      sender: bob,
+    };
+    expect(await pushPlan("pull_request_review", payload, [phone])).toEqual({
+      action: "send",
+      alerts: [{ phone, repository: 7, number: 5, reason: "review", detail: { review: 91 } }],
+      silent: true,
+    });
+  });
+
+  it("does not notify an author who reviews their own pull request", async () => {
+    const payload = { action: "submitted", pull_request: pull, review, sender: ann };
+    expect(await alerts("pull_request_review", payload)).toEqual([]);
+  });
+
+  it("notifies nobody when it is edited", async () => {
+    const payload = { action: "edited", pull_request: pull, review, sender: bob };
+    expect(await alerts("pull_request_review", payload)).toEqual([]);
+  });
+});
+
+describe("a new comment", () => {
+  const comment = { id: 81, user: bob, body: "Why?" };
+  const onPullRequest = { number: 5, user: ann, pull_request: { url: "https://github.test" } };
+
+  it("notifies the author about conversation and diff comments, and includes the comment's ID", async () => {
+    const phone = await phoneOf(ann);
+    const common = { action: "created", repository: { id: 7 }, comment, sender: bob };
+    const alert = {
+      phone,
+      repository: 7,
+      number: 5,
+      reason: "comment",
+      detail: { comment: 81 },
+    };
+    expect(await pushPlan("issue_comment", { ...common, issue: onPullRequest }, [phone])).toEqual({
+      action: "send",
+      alerts: [alert],
+      silent: false,
+    });
+    expect(
+      await pushPlan("pull_request_review_comment", { ...common, pull_request: pull }, [phone]),
+    ).toEqual({ action: "send", alerts: [alert], silent: false });
+  });
+
+  it("does not notify an author who comments", async () => {
+    const payload = { action: "created", issue: onPullRequest, comment, sender: ann };
+    expect(await alerts("issue_comment", payload)).toEqual([]);
+  });
+
+  it("sends only a mention when it mentions the author", async () => {
+    const payload = {
+      action: "created",
+      issue: onPullRequest,
+      comment: { ...comment, body: "@ann why?" },
+      sender: bob,
+    };
+    expect(await alerts("issue_comment", payload)).toEqual(["token-Ann mention"]);
+  });
+
+  it("sends a comment notification when a mentioned author has mentions turned off", async () => {
+    const payload = {
+      action: "created",
+      issue: onPullRequest,
+      comment: { ...comment, body: "@ann why?" },
+      sender: bob,
+    };
+    const phone = await phoneOf(ann, { reasons: ["comment"] });
+    expect(await alerts("issue_comment", payload, [phone])).toEqual(["token-Ann comment"]);
+  });
+
+  it("notifies only the mentioned people when it's on an issue", async () => {
+    const issue = { number: 6, user: ann };
+    const payload = { action: "created", issue, comment, sender: bob };
+    expect(await alerts("issue_comment", payload)).toEqual([]);
+    expect(
+      await alerts("issue_comment", { ...payload, comment: { ...comment, body: "cc @Ann" } }),
+    ).toEqual(["token-Ann mention"]);
+  });
+});
+
+describe("a mention", () => {
+  it("in a description or a review notifies the people mentioned, except the writer", async () => {
+    const opened = {
+      action: "opened",
+      pull_request: { ...pull, body: "For @bob, from @ann" },
+      sender: ann,
+    };
+    expect(await alerts("pull_request", opened)).toEqual(["token-bob mention"]);
+
+    const review = {
+      action: "submitted",
+      pull_request: pull,
+      review: { id: 91, body: "@ann and @bob" },
+      sender: bob,
+    };
+    expect(await alerts("pull_request_review", review)).toEqual(["token-Ann mention"]);
+  });
+
+  it.each([
+    ["@bob", ["bob"]],
+    ["Thanks @Bob, and (@ann)!", ["bob", "ann"]],
+    ["@bob @bob", ["bob"]],
+    ["@bob's idea, @ann-lee. @jo_acme", ["bob", "ann-lee", "jo_acme"]],
+    ["*@bob* _@ann_", ["bob", "ann"]],
+    ["@bob- and @ann_", ["bob", "ann"]],
+    ["mail bob@example.com", []],
+    ["ask @acme/reviewers", []],
+    ["see https://example.com/@bob", []],
+    ["`@bob` and\n```swift\n@ann\n```\n@jo", ["jo"]],
+    ["", []],
+  ])("in %j names %j", (text, logins) => {
+    expect(mentionedLogins(text)).toEqual(logins);
+  });
+});
+
+describe("a finished check suite", () => {
+  const payload = {
+    action: "completed",
+    check_suite: { conclusion: "failure", pull_requests: [{ number: 5 }] },
+    sender: ann,
+  };
+
+  it.each(["failure", "timed_out", "startup_failure"])(
+    "that ends in %s notifies who pushed the commit",
+    async (conclusion) => {
+      const suite = { ...payload.check_suite, conclusion };
+      expect(await alerts("check_suite", { ...payload, check_suite: suite })).toEqual([
+        "token-Ann checks_failed",
+      ]);
+    },
+  );
+
+  it.each(["success", "cancelled", "neutral", null])(
+    "that ends in %s notifies nobody",
+    async (conclusion) => {
+      const suite = { ...payload.check_suite, conclusion };
+      expect(await alerts("check_suite", { ...payload, check_suite: suite })).toEqual([]);
+    },
+  );
+
+  it("notifies nobody when its list of pull requests is empty", async () => {
+    const suite = { conclusion: "failure", pull_requests: [] };
+    expect(await alerts("check_suite", { ...payload, check_suite: suite })).toEqual([]);
+  });
+});
+
+describe("a change to a pull request's state", () => {
+  it.each([
+    ["pull_request", "synchronize", true],
+    ["pull_request_review", "dismissed", true],
+    ["check_suite", "completed", true],
+    ["check_suite", "requested", false],
+    ["status", undefined, true],
+    ["issue_comment", "created", false],
+    ["check_run", "completed", false],
+  ])("%s %s calls for a silent push: %s", async (event, action, silent) => {
+    expect(await pushPlan(event, { action }, [])).toEqual({ action: "send", alerts: [], silent });
+  });
+});
+
+describe("a removed member", () => {
+  it.each([
+    ["organization", { action: "member_removed", membership: { user: bob } }],
+    ["member", { action: "removed", member: bob }],
+  ])("in a delivery of %s has their phones deleted", async (event, payload) => {
+    expect(await pushPlan(event, payload, [])).toEqual({
+      action: "forget",
+      user: await nameHash("user", "2"),
+    });
+  });
+
+  it("is not a member who was added", async () => {
+    const plan = await pushPlan("member", { action: "added", member: bob }, []);
+    expect(plan.action).toBe("send");
+  });
+});
+
+describe("a payload of another shape", () => {
+  it.each([[undefined], [[]], [{ sender: "ann" }]])("%j notifies nobody", async (payload) => {
+    const plan = await pushPlan("pull_request", payload, [await phoneOf(ann)]);
+    expect(plan).toMatchObject({ action: "send", alerts: [] });
+  });
+});
+
+describe("silentPush", () => {
+  it.each(["ready_to_merge", "new_commits", "conflicts"])(
+    "wakes a phone with %s on, once every 20 minutes",
+    async (reason) => {
+      const phone = await phoneOf(ann, { reasons: [reason], silentPushAt: 10_000 });
+      expect(silentPush(phone, 10_000 + 20 * 60 - 1)).toBe("later");
+      expect(silentPush(phone, 10_000 + 20 * 60)).toBe("now");
+    },
+  );
+
+  it("never wakes a phone that has all three reasons turned off", async () => {
+    expect(silentPush(await phoneOf(ann, { reasons: ["review"] }), 10_000)).toBe("never");
+  });
+});

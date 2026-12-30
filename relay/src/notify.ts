@@ -1,0 +1,289 @@
+import { z } from "zod";
+
+/** The events that the relay sends a visible notification for as soon as they happen. */
+const alertReasons = [
+  "review_requested",
+  "team_review_requested",
+  "review",
+  "comment",
+  "mention",
+  "checks_failed",
+] as const;
+
+/** The pull request states that the phone works out itself after a silent push wakes it. */
+const stateReasons = ["ready_to_merge", "new_commits", "conflicts"] as const;
+
+export const pushReasons = [...alertReasons, ...stateReasons] as const;
+
+export type AlertReason = (typeof alertReasons)[number];
+
+/** A phone that asked for notifications. This is all the relay stores about it. */
+export type Phone = {
+  /** Apple's token for the app on this phone, in hex. */
+  token: string;
+  /** Which of Apple's servers issued the token. */
+  environment: "production" | "sandbox";
+  /** `nameHash("user", <GitHub user ID>)` */
+  user: string;
+  /** `nameHash("login", <GitHub login>)` */
+  login: string;
+  /** `nameHash("team", <organization>/<team slug>)` for each team. The phone computes these. */
+  teams: string[];
+  reasons: string[];
+  /** The last day the relay keeps this phone, in days since 1970. */
+  expiresOn: number;
+  /** When the relay last sent this phone a silent push, in Unix seconds, or 0 if it hasn't. */
+  silentPushAt: number;
+  /** Whether the relay held back a silent push since then and has to send one when the wait ends. */
+  silentPushOwed: boolean;
+};
+
+/** One notification for one phone. */
+export type Alert = {
+  phone: Phone;
+  repository: number;
+  /** The pull request's number, or the issue's. */
+  number: number;
+  reason: AlertReason;
+  detail: Detail;
+};
+
+/** The ID of the comment or review that a notification is about. Empty for other notifications. */
+type Detail = { comment: number } | { review: number } | Record<string, never>;
+
+export type PushPlan =
+  /** Someone lost access: delete the phones of the user with this hash. */
+  | { action: "forget"; user: string }
+  /** Send these notifications. `silent` says whether a pull request's state may have changed. */
+  | { action: "send"; alerts: Alert[]; silent: boolean };
+
+const Person = z.object({ id: z.number() }).nullish();
+const Text = z.object({ id: z.number(), body: z.string().nullish() }).nullish();
+
+// The fields of a GitHub payload that decide who gets a notification.
+const Payload = z.object({
+  action: z.string().nullish(),
+  repository: z.object({ id: z.number() }).nullish(),
+  organization: z.object({ login: z.string() }).nullish(),
+  sender: Person,
+  member: Person,
+  membership: z.object({ user: Person }).nullish(),
+  requested_reviewer: Person,
+  requested_team: z.object({ slug: z.string() }).nullish(),
+  pull_request: z
+    .object({ number: z.number(), user: Person, body: z.string().nullish() })
+    .nullish(),
+  issue: z
+    .object({ number: z.number(), user: Person, pull_request: z.object({}).optional() })
+    .nullish(),
+  comment: Text,
+  review: Text,
+  check_suite: z
+    .object({
+      conclusion: z.string().nullish(),
+      pull_requests: z.array(z.object({ number: z.number() })).nullish(),
+    })
+    .nullish(),
+});
+
+type Payload = z.infer<typeof Payload>;
+
+type NameKind = "user" | "login" | "team";
+
+/** The people to notify for one reason. `names` contains the strings to pass to `nameHash`. */
+type Audience = { reason: AlertReason; kind: NameKind; names: string[] };
+
+/**
+ * The SHA-256, in hex, of a user ID, a login, or a team. The hashed text starts with the kind,
+ * as in `team:acme/reviewers`.
+ */
+export async function nameHash(kind: NameKind, name: string): Promise<string> {
+  const text = new TextEncoder().encode(`${kind}:${name.toLowerCase()}`);
+
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", text)).toHex();
+}
+
+/** Decides which phones a verified delivery notifies. `payload` is GitHub's body, parsed. */
+export async function pushPlan(
+  event: string,
+  payload: unknown,
+  phones: Phone[],
+): Promise<PushPlan> {
+  const parsed = Payload.safeParse(payload);
+  if (!parsed.success) {
+    return { action: "send", alerts: [], silent: false };
+  }
+
+  const removed = removedUser(event, parsed.data);
+  if (removed !== undefined) {
+    return { action: "forget", user: await nameHash("user", String(removed)) };
+  }
+
+  return {
+    action: "send",
+    alerts: await alertsFor(event, parsed.data, phones),
+    silent: changesState(event, parsed.data),
+  };
+}
+
+/** The user a delivery says was removed from the organization or from a repository. */
+function removedUser(event: string, payload: Payload): number | undefined {
+  switch (`${event}.${payload.action ?? ""}`) {
+    case "organization.member_removed":
+      return payload.membership?.user?.id;
+    case "member.removed":
+      return payload.member?.id;
+    default:
+      return undefined;
+  }
+}
+
+/** Whether a delivery can make a pull request ready to merge, cause conflicts, or add commits. */
+function changesState(event: string, payload: Payload): boolean {
+  return (
+    ["pull_request", "pull_request_review", "status"].includes(event) ||
+    (event === "check_suite" && payload.action === "completed")
+  );
+}
+
+async function alertsFor(event: string, payload: Payload, phones: Phone[]): Promise<Alert[]> {
+  const { pull_request: pull, issue, check_suite: suite, sender } = payload;
+  const repository = payload.repository?.id;
+  // For a fork's commit, GitHub sends a check suite with an empty `pull_requests` list.
+  const number = pull?.number ?? issue?.number ?? suite?.pull_requests?.[0]?.number;
+  if (repository === undefined || number === undefined) {
+    return [];
+  }
+
+  const detail = detailOf(payload);
+  // Skips the phones of the person who caused the delivery. Check suites are the exception,
+  // because the sender pushed the commit and needs to know that its checks failed.
+  const actor =
+    event === "check_suite" || sender === undefined || sender === null
+      ? undefined
+      : await nameHash("user", String(sender.id));
+  const audiences = await Promise.all(
+    audiencesOf(event, payload).map(async ({ reason, kind, names }) => ({
+      reason,
+      kind,
+      hashes: new Set(await Promise.all(names.map(async (name) => await nameHash(kind, name)))),
+    })),
+  );
+
+  return phones
+    .filter((phone) => phone.user !== actor)
+    .flatMap((phone) => {
+      const audience = audiences.find(
+        ({ reason, kind, hashes }) =>
+          phone.reasons.includes(reason) && hashesOf(phone, kind).some((hash) => hashes.has(hash)),
+      );
+
+      return audience === undefined
+        ? []
+        : [{ phone, repository, number, reason: audience.reason, detail }];
+    });
+}
+
+/**
+ * A phone's hashes of one kind. The relay compares each kind separately because it can't check
+ * team hashes, and a phone could send another person's user hash as one.
+ */
+function hashesOf(phone: Phone, kind: NameKind): string[] {
+  switch (kind) {
+    case "user":
+      return [phone.user];
+    case "login":
+      return [phone.login];
+    case "team":
+      return phone.teams;
+  }
+}
+
+const failingConclusions = ["failure", "timed_out", "startup_failure"];
+
+/** A delivery's audiences, by priority. A phone in two of them is notified only for the first. */
+function audiencesOf(event: string, payload: Payload): Audience[] {
+  const { pull_request: pull, issue, comment, review, check_suite: suite } = payload;
+
+  switch (`${event}.${payload.action ?? ""}`) {
+    case "pull_request.review_requested":
+      // GitHub sends one delivery for each person or team.
+      return [user("review_requested", payload.requested_reviewer?.id), requestedTeam(payload)];
+    case "pull_request.opened":
+      return [mentions(pull?.body)];
+    case "pull_request_review.submitted":
+      return [mentions(review?.body), user("review", pull?.user?.id)];
+    case "pull_request_review_comment.created":
+      return [mentions(comment?.body), user("comment", pull?.user?.id)];
+    case "issue_comment.created": {
+      // GitHub sends `issue_comment` for comments on issues and on pull requests. It sets
+      // `issue.pull_request` only for a pull request.
+      const author = issue?.pull_request === undefined ? undefined : issue.user?.id;
+
+      return [mentions(comment?.body), user("comment", author)];
+    }
+
+    case "check_suite.completed":
+      return failingConclusions.includes(suite?.conclusion ?? "")
+        ? [user("checks_failed", payload.sender?.id)]
+        : [];
+    default:
+      return [];
+  }
+}
+
+function detailOf({ comment, review }: Payload): Detail {
+  if (comment !== undefined && comment !== null) {
+    return { comment: comment.id };
+  }
+
+  return review === undefined || review === null ? {} : { review: review.id };
+}
+
+function user(reason: AlertReason, id: number | undefined): Audience {
+  return { reason, kind: "user", names: id === undefined ? [] : [String(id)] };
+}
+
+function requestedTeam(payload: Payload): Audience {
+  const organization = payload.organization?.login;
+  const team = payload.requested_team?.slug;
+  const named = organization !== undefined && team !== undefined;
+
+  return {
+    reason: "team_review_requested",
+    kind: "team",
+    names: named ? [`${organization}/${team}`] : [],
+  };
+}
+
+function mentions(body: string | null | undefined): Audience {
+  return { reason: "mention", kind: "login", names: mentionedLogins(body ?? "") };
+}
+
+/**
+ * The logins a Markdown text mentions, lowercased and without repeats. Like GitHub, it skips code,
+ * email addresses, and teams (`@acme/reviewers`).
+ */
+export function mentionedLogins(text: string): string[] {
+  const prose = text.replaceAll(/```[\s\S]*?```|`[^`\n]*`/gv, " ");
+  const found = prose.matchAll(
+    /(?<![a-z\d\/])@(?<login>[a-z\d]+(?:[\-_][a-z\d]+)*)(?![a-z\d]|[\-_][a-z\d]|\/[a-z\d])/giv,
+  );
+
+  return [...new Set(Array.from(found, (match) => (match.groups?.["login"] ?? "").toLowerCase()))];
+}
+
+/** The least time between two silent pushes to one phone. */
+export const silentPushSeconds = 20 * 60;
+
+/**
+ * Whether to wake a phone for a change to a pull request's state. "later" means the relay woke
+ * the phone too recently, and has to send one silent push when the wait ends.
+ */
+export function silentPush(phone: Phone, now: number): "now" | "later" | "never" {
+  if (!stateReasons.some((reason) => phone.reasons.includes(reason))) {
+    return "never";
+  }
+
+  return now >= phone.silentPushAt + silentPushSeconds ? "now" : "later";
+}
