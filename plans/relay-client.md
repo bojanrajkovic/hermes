@@ -320,6 +320,9 @@ including a tenant that was waiting to retry. The app also reloads the selected
 owner's lists, because it missed any events sent while it was disconnected. Like
 the Mac app, it drops events for owners whose lists aren't showing.
 
+While the app is closed, a relay can still reach it with
+[notifications](notifications.md).
+
 ## Relay servers
 
 Every tenant names its server, and Hermes has no setting for one relay to use
@@ -390,6 +393,10 @@ GitHub to ask whether the member belongs to it: a member whose access is still
 being granted keeps the connection, and someone outside the organization is
 closed with `4003`. [relay.md](relay.md) has the relay's side.
 
+On iPhone and iPad, the hello can also have a `push` part, which asks the relay
+for notifications. See
+[notifications.md](notifications.md#registering-with-a-relay).
+
 `RelayMembership.organization` holds it. Hermes knows it from three places:
 
 | How this Mac got the tenant | Organization |
@@ -415,7 +422,8 @@ sequenceDiagram
 
 The relay answers the hello with a `RelaySession`. Its refresh token replaces
 the one in the hello, which no longer works. Its repositories are the ones
-the member can see through the tenant's App. Each later message is a
+the member can see through the tenant's App. Its `push` flag says whether the
+relay can send notifications. Each later message is a
 `RelayEvent`: GitHub's name for the event, the delivery's ID, and the payload
 as GitHub sent it. A frame of any other shape is skipped.
 

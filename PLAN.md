@@ -21,6 +21,7 @@ documentation. Read it with [PROGRESS.md](PROGRESS.md) to get up to speed.
 - [plans/design-system.md](plans/design-system.md): the type scale, layout metrics, and shared views in `HermesUI`.
 - [plans/build-system.md](plans/build-system.md): how `make` and `build.sh` turn the package into a signed app, the tool versions `mise.toml` and `.xcode-version` pin, which dependency updates Renovate opens and merges, and the test switches.
 - [plans/ios.md](plans/ios.md): which targets build for iOS, how Mac-only code stays out of that build, how the iPhone and iPad app is built, signed, and uploaded to TestFlight, how sign-in and token refresh work, how the tabs, the lists, Search, the pull request page, the issue page, the stack page, the file list, and the diff work, how the user comments, submits a review, and merges, how Go to Definition searches a downloaded archive of the repository, and how the app and its share extension open links.
+- [plans/notifications.md](plans/notifications.md): how the iPhone and iPad app registers for notifications with a relay, how a notification gets its text, and how the app finds new pull request states in the background.
 - [plans/relay.md](plans/relay.md): the relay Worker in `relay/`, the requests it answers, its packages, lint rules, and layout, and how to check a change to it.
 
 ## Decisions

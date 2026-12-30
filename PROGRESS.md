@@ -317,6 +317,12 @@ What is built and works, and what is known not to work or is unverified.
   In the background, the app closes the connections. When it returns, it
   connects again and reloads the lists. See
   [plans/relay-client.md](plans/relay-client.md#on-iphone-and-ipad).
+- The app gets notifications through a relay that sends them. It asks once
+  whether the user wants them. The Notifications sheet, in the account menu, has a
+  switch for each reason: review requests, reviews, comments, mentions, failed
+  checks, new commits after a review, ready to merge, and conflicts. A tap opens
+  the pull request, comment, or review. See
+  [plans/notifications.md](plans/notifications.md).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.
 
@@ -403,6 +409,13 @@ What is built and works, and what is known not to work or is unverified.
   check stopped at the alert that iOS shows before the browser sheet. With a
   real tenant, nobody has joined, signed in, received an event, or returned from
   the background.
+- **Notifications on a device.** In the simulator, the question, the sheet, a
+  tap, and the banner were checked, and a debug build wrote a comment's
+  notification from GitHub's answer. The simulator can't run the extension or
+  wake the app. Nobody has:
+  - received a push from a relay
+  - run the extension, or refreshed a token in it
+  - woken the app with a silent push
 - **The iOS lists on a device.** The lists, the owner picker, and the taps in
   them were checked in the simulator, with invented pull requests and with
   lists that a debug build loaded from GitHub using `HERMES_TOKEN`. Nobody has
