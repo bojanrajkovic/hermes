@@ -130,7 +130,8 @@ struct CommentCard: View {
             }
             ReactionBar(subject)
                 .padding([.horizontal, .bottom], Theme.cardPadding)
-                // A review without a summary has no text above the reactions, only the header.
+                // A review without a summary has only the header above the reactions, so the
+                // reactions need their own top padding.
                 .padding(.top, isEmpty && emptyText == nil ? Theme.cardPadding : 0)
         }
         .card()
@@ -149,7 +150,7 @@ struct ThreadCard: View {
     /// - Parameters:
     ///   - startsExpanded: Whether the card shows its comments at first. By default, a
     ///     resolved thread starts collapsed.
-    ///   - subject: Returns what a reaction to a comment changes.
+    ///   - subject: Returns the `ReactionSubject` for a comment.
     init(
         thread: ReviewThread, baseURL: URL, startsExpanded: Bool? = nil, isNew: @escaping (Comment) -> Bool = { _ in false },
         subject: @escaping (Comment) -> ReactionSubject

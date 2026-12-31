@@ -30,8 +30,8 @@ public struct ReactionSubject {
     }
 }
 
-/// The reactions to a description, comment, or review, as a row of chips. A click or tap on a
-/// chip adds the viewer's reaction or removes it. Without reactions, the row takes no space.
+/// The reactions to a description, comment, or review, as a row of chips. Clicking or tapping
+/// a chip adds or removes the viewer's reaction. The view is empty when there are no reactions.
 public struct ReactionBar: View {
     private let subject: ReactionSubject
     @State private var failure: String?
@@ -58,7 +58,8 @@ public struct ReactionBar: View {
     }
 }
 
-/// An emoji and the number of users who reacted with it, tinted when the viewer is one of them.
+/// An emoji and the number of users who reacted with it. The chip is tinted when the viewer is
+/// one of them.
 private struct ReactionChip: View {
     let group: ReactionGroup
 
@@ -85,8 +86,8 @@ private struct ReactionChip: View {
     }
 }
 
-/// The smiley button in a card's header. It opens the eight reactions, with a checkmark on the
-/// ones that the viewer has.
+/// The smiley button in a card's header. It opens a menu of GitHub's eight reactions, with a
+/// checkmark on the viewer's own.
 public struct ReactionButton: View {
     private let subject: ReactionSubject
     @State private var failure: String?

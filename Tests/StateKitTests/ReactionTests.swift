@@ -4,7 +4,6 @@ import TestSupport
 import Testing
 @testable import StateKit
 
-/// A reaction shows at once in the loaded detail, and then the detail shows what GitHub answered.
 @MainActor
 struct ReactionTests {
     private let stub = StubHTTP()
@@ -17,7 +16,7 @@ struct ReactionTests {
         store = GitHubStore(client: stub.client)
     }
 
-    /// GitHub's answer when `count` users reacted with a thumbs up.
+    /// Returns the JSON that GitHub sends when `count` users reacted with a thumbs up.
     private func answer(count: Int, viewerHasReacted: Bool) -> String {
         #"{"result":{"reactionGroups":[{"content":"THUMBS_UP","viewerHasReacted":\#(viewerHasReacted),"reactors":{"totalCount":\#(count)}}]}}"#
     }
@@ -44,7 +43,7 @@ struct ReactionTests {
         )
     }
 
-    /// Waits until the store shows `expected`, which it does before GitHub answers.
+    /// Waits until the store shows `expected` for `subject`.
     private func waitUntilShown(_ expected: [ReactionGroup], on subject: String) async {
         while store.reactions(of: subject, in: key) != expected { await Task.yield() }
     }
@@ -78,7 +77,7 @@ struct ReactionTests {
         #expect(store.issueDetails[key]?.comments[0].reactions == (subject == "IC_1" ? thumbsUp(5, viewerHasReacted: true) : before))
     }
 
-    @Test func aRefusedReactionRestoresTheEarlierOnes() async {
+    @Test func aRefusedReactionRestoresTheEarlierReactions() async {
         loadPullRequest()
         stub.enqueue(refusal)
 
@@ -106,7 +105,7 @@ struct ReactionTests {
         #expect(store.reactionChanges.isEmpty)
     }
 
-    @Test func aRefusedSecondTapShowsWhatGitHubAnsweredToTheFirst() async throws {
+    @Test func aRefusedSecondTapRestoresGitHubsFirstAnswer() async throws {
         loadPullRequest()
         stub.enqueue(answer(count: 2, viewerHasReacted: true), delay: 0.1)
         stub.enqueue(refusal)

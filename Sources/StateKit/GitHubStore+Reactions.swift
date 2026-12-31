@@ -3,7 +3,8 @@ import GitHubKit
 
 /// The changes to one subject's reactions that GitHub hasn't answered yet.
 struct ReactionChanges {
-    /// The subject's reactions as GitHub last reported them, before the changes that still wait.
+    /// The reactions that GitHub last returned for the subject, without the changes that are
+    /// still waiting.
     var confirmed: [ReactionGroup]
     var waiting = 0
     var last: Task<Void, any Error>?
@@ -13,8 +14,8 @@ extension GitHubStore {
     /// Returns the reactions to a loaded description, comment, or review.
     ///
     /// - Parameters:
-    ///   - subjectID: The node ID of the pull request, issue, comment, or review. The ID of a
-    ///     pull request or an issue means its description.
+    ///   - subjectID: The node ID of the pull request, issue, comment, or review. Pass the
+    ///     ID of a pull request or an issue to get the reactions to its description.
     ///   - key: The pull request or issue that the subject belongs to.
     /// - Returns: Nil when the subject isn't loaded.
     public func reactions(of subjectID: String, in key: ItemKey) -> [ReactionGroup]? {
@@ -23,17 +24,17 @@ extension GitHubStore {
         return nil
     }
 
-    /// Adds the viewer's reaction of one kind, or removes the one they have. The change shows
-    /// at once, and GitHub's answer then replaces it.
+    /// Adds the viewer's reaction of this kind, or removes it if the viewer already has it. The
+    /// store shows the change at once, then replaces it with GitHub's answer.
     ///
-    /// Changes to one subject go to GitHub one at a time, in the order the user made them. Only
-    /// the answer to the last one is shown, so an earlier answer can't undo a later tap.
+    /// Changes to one subject go to GitHub one at a time, in the order the user made them. The
+    /// store shows only the last answer, so an earlier answer can't undo a later tap.
     ///
     /// - Parameters:
     ///   - subjectID: The node ID of the pull request, issue, comment, or review.
     ///   - key: The pull request or issue that the subject belongs to.
-    /// - Throws: What GitHub answered. When no later change waits, the subject then shows the
-    ///   reactions that GitHub last confirmed.
+    /// - Throws: The error from the request. If no later change is waiting, the store then shows
+    ///   the reactions that GitHub last confirmed.
     public func toggleReaction(_ kind: ReactionKind, on subjectID: String, in key: ItemKey) async throws {
         guard let shown = reactions(of: subjectID, in: key) else { return }
         let hasReacted = shown.contains { $0.kind == kind && $0.viewerHasReacted }
@@ -43,6 +44,8 @@ extension GitHubStore {
         let change = Task {
             _ = await previous?.result
             defer { finishReactionChange(on: subjectID, in: key) }
+            // Assigning the awaited value directly would keep the dictionary entry open across the
+            // `await`. A second tap changes that entry meanwhile, and the app crashes.
             let answer = hasReacted
                 ? try await client.removeReaction(kind, from: subjectID)
                 : try await client.addReaction(kind, to: subjectID)
@@ -56,7 +59,7 @@ extension GitHubStore {
         try await change.value
     }
 
-    /// Shows what GitHub confirmed, once no change to the subject waits.
+    /// Shows the reactions that GitHub last confirmed if no other change to the subject is waiting.
     private func finishReactionChange(on subjectID: String, in key: ItemKey) {
         reactionChanges[subjectID]?.waiting -= 1
         guard let changes = reactionChanges[subjectID], changes.waiting == 0 else { return }
@@ -64,8 +67,8 @@ extension GitHubStore {
         setReactions(changes.confirmed, of: subjectID, in: key)
     }
 
-    /// Replaces a subject's reactions. A detail load that runs meanwhile loads again, because
-    /// GitHub may have answered it before the change.
+    /// Replaces a subject's reactions. A detail load that's already running then runs again,
+    /// because its response may predate the change.
     private func setReactions(_ reactions: [ReactionGroup], of subjectID: String, in key: ItemKey) {
         if let path = details[key]?.reactions(of: subjectID) {
             details[key]?[keyPath: path] = reactions
@@ -75,7 +78,8 @@ extension GitHubStore {
         detailWrites[key, default: 0] += 1
     }
 
-    /// Finds a subject's reactions in an issue's detail. The issue's own ID is in its record.
+    /// Finds a subject's reactions in an issue's detail. `IssueDetail` has no ID, so this compares
+    /// `subjectID` with the ID in the issue's record.
     private func issueReactions(of subjectID: String, in key: ItemKey) -> WritableKeyPath<IssueDetail, [ReactionGroup]>? {
         if issues[key]?.id == subjectID { return \.reactions }
         guard let index = issueDetails[key]?.comments.firstIndex(where: { $0.id == subjectID }) else { return nil }

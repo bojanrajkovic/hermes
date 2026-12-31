@@ -181,7 +181,7 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         #expect(thread.comments[0].author?.login == "bojanrajkovic")
     }
 
-    @Test func reactionsDecodeWithoutTheKindsNobodyUsed() throws {
+    @Test func decodingReactionsDropsUnusedKinds() throws {
         let detail = try graphQLFixture(
             "pull_request_detail", as: RepositoryData<PullRequestField<PullRequestDetail>>.self
         ).repository.pullRequest

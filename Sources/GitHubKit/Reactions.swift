@@ -1,6 +1,6 @@
 import Foundation
 
-/// A kind of reaction. The cases are in the order that GitHub lists them.
+/// The eight reactions that GitHub supports, in GitHub's order.
 public enum ReactionKind: String, Sendable, Hashable, Codable, CaseIterable {
     case thumbsUp = "THUMBS_UP"
     case thumbsDown = "THUMBS_DOWN"
@@ -24,7 +24,7 @@ public enum ReactionKind: String, Sendable, Hashable, Codable, CaseIterable {
         }
     }
 
-    /// The reaction's name in a menu, which VoiceOver also reads.
+    /// The name for menus, tooltips, and VoiceOver.
     public var name: String {
         switch self {
         case .thumbsUp: "Thumbs Up"
@@ -77,8 +77,8 @@ extension ReactionGroup: Codable {
 }
 
 extension [ReactionGroup] {
-    /// Returns the groups after the viewer adds a reaction of `toggled`, or removes the one they
-    /// have. The result has no empty group and is in GitHub's order.
+    /// Returns the groups with the viewer's `toggled` reaction added, or removed if the viewer
+    /// already has it. The result omits groups with a count of 0 and is in GitHub's order.
     public func toggling(_ toggled: ReactionKind) -> [ReactionGroup] {
         ReactionKind.allCases.compactMap { kind in
             var group = first { $0.kind == kind } ?? ReactionGroup(kind: kind, count: 0, viewerHasReacted: false)
@@ -92,8 +92,9 @@ extension [ReactionGroup] {
 }
 
 extension KeyedDecodingContainer {
-    /// Decodes a `reactionGroups` field. GitHub lists all eight kinds, and this keeps the ones
-    /// that somebody used. GitHub's schema allows null for the field, which decodes to no groups.
+    /// Decodes a `reactionGroups` field. GitHub returns a group for each of the eight kinds, and
+    /// this drops the groups with a count of 0. GitHub's schema allows null for the field, and
+    /// this decodes null as an empty array.
     func decodeReactions(forKey key: Key) throws -> [ReactionGroup] {
         (try decode([ReactionGroup]?.self, forKey: key) ?? []).filter { $0.count > 0 }
     }
@@ -103,7 +104,7 @@ extension GitHubClient {
     /// Adds the viewer's reaction to a pull request, an issue, a comment, or a review. If the
     /// viewer already has that reaction, nothing changes.
     ///
-    /// - Parameter subjectID: The node ID of what the viewer reacts to.
+    /// - Parameter subjectID: The node ID of the pull request, issue, comment, or review.
     /// - Returns: The subject's reactions as GitHub stored them.
     /// - Throws: `GitHubError.graphQL` when GitHub refuses the reaction. Other `GitHubError`
     ///   cases as for any request.
@@ -113,10 +114,10 @@ extension GitHubClient {
 
     /// Removes the viewer's reaction from a pull request, an issue, a comment, or a review.
     ///
-    /// - Parameter subjectID: The node ID of what the viewer reacted to.
+    /// - Parameter subjectID: The node ID of the pull request, issue, comment, or review.
     /// - Returns: The subject's reactions as GitHub stored them.
-    /// - Throws: `GitHubError.graphQL` when GitHub refuses, which it does when the viewer doesn't
-    ///   have that reaction. Other `GitHubError` cases as for any request.
+    /// - Throws: `GitHubError.graphQL` when GitHub refuses the removal, for example because the
+    ///   viewer doesn't have that reaction. Other `GitHubError` cases as for any request.
     public func removeReaction(_ kind: ReactionKind, from subjectID: String) async throws -> [ReactionGroup] {
         try await changeReaction("removeReaction", input: "RemoveReactionInput", kind, on: subjectID)
     }

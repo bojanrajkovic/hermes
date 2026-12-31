@@ -588,7 +588,8 @@ struct CommentCard: View {
             }
             ReactionBar(subject)
                 .padding([.horizontal, .bottom], Theme.cardPadding)
-                // A review without a summary has no text above the reactions, only the header.
+                // A review without a summary has only the header above the reactions, so the
+                // reactions need their own top padding.
                 .padding(.top, isEmpty && badge != nil ? Theme.cardPadding : 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -259,7 +259,7 @@ final class ReviewModel {
     /// Waits until every change so far is on disk.
     func flush() async { await saving?.value }
 
-    /// What a reaction to a thread's comment changes.
+    /// Returns the subject that `ReactionButton` and `ReactionBar` need for a thread's comment.
     func reactionSubject(_ comment: Comment) -> ReactionSubject {
         ReactionSubject(id: comment.id, key: pullRequest.key, store: store)
     }

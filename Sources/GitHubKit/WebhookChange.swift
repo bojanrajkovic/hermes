@@ -215,8 +215,8 @@ extension PullRequestDetail {
     /// This detail with a change applied. Nil for a change that is not about the
     /// description, the requested reviewers, the conversation, or the reviews.
     ///
-    /// An edited comment or review keeps the reactions it has here, because a payload can't say
-    /// whether the viewer reacted.
+    /// For an edited comment or review, this copies the reactions from the current detail,
+    /// because a payload doesn't include whether the viewer reacted.
     public func applying(_ change: WebhookChange) -> PullRequestDetail? {
         var (body, comments, reviews, requestedReviewers) = (body, comments, reviews, requestedReviewers)
         switch change {
