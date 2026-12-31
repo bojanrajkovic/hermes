@@ -540,8 +540,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     }
 
     /// Returns the line whose badge is just below `point`. A line is shorter than `Theme.tapSize`, so a
-    /// tap on the end of the line above a badge also counts as a tap on the badge. The row below the badge is
-    /// usually a card.
+    /// tap on the end of the line above a badge also counts as a tap on the badge. The tap area extends
+    /// up only, because the row below the badge is usually a card.
     private func badgedLine(below point: CGPoint) -> (file: FileDiff.ID, line: DiffLine)? {
         guard let (_, row, indexPath) = row(at: point), case .unified = row.kind,
               let bottom = collectionView.layoutAttributesForItem(at: indexPath)?.frame.maxY,

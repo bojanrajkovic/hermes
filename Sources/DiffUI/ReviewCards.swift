@@ -16,8 +16,9 @@ enum ReviewCard: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Returns false when a thread was opened or collapsed, because that changes the card's height. Returns
-    /// true for any other change, because the old height is a good estimate until the card is measured again.
+    /// Returns whether this card is about as tall as `other`. Expanding or collapsing a thread changes the
+    /// card's height, so it returns false. After any other change it returns true, because the old height is a
+    /// good estimate until the card is measured again.
     func hasHeight(of other: ReviewCard) -> Bool {
         if case .thread(_, let isCollapsed) = self, case .thread(_, let wasCollapsed) = other { return isCollapsed == wasCollapsed }
         return true
@@ -26,14 +27,14 @@ enum ReviewCard: Identifiable, Hashable, Sendable {
 
 extension ReviewLayout {
     /// Returns whether a thread's card shows only its header. A resolved thread is collapsed until the user
-    /// opens it or it has a pending reply.
+    /// expands it or it has a pending reply.
     func isCollapsed(_ thread: ReviewThread, expanded: Set<ReviewThread.ID>) -> Bool {
         thread.isResolved && !expanded.contains(thread.id) && replies[thread.id] == nil
     }
 
     /// Returns the cards of each commented line of a file: the line's threads, then its pending comments.
     ///
-    /// - Parameter expanded: The resolved threads that the user has opened.
+    /// - Parameter expanded: The resolved threads that the user has expanded.
     func cards(in file: FileDiff.ID, expanded: Set<ReviewThread.ID>) -> [DiffLine.Numbers: [ReviewCard]] {
         (lines[file] ?? [:]).mapValues { items in
             items.threads.map { .thread($0, isCollapsed: isCollapsed($0, expanded: expanded)) } + items.drafts.map(ReviewCard.draft)
@@ -79,7 +80,8 @@ final class CardHeights {
         set { heights[Key(item: item, space: space)] = newValue }
     }
 
-    /// Returns the height of a comment's text: the measured height, or an estimate from the text's length.
+    /// Returns the measured height of a comment's text. If the text hasn't been measured, estimates the height
+    /// from the text's length.
     func height(ofText markdown: String, in space: Space) -> CGFloat {
         if let height = self[.text(markdown), space] { return height }
         // The page's font has a fixed size of 14 points, and a line height of 21.
@@ -87,7 +89,7 @@ final class CardHeights {
         return markdown.split(whereSeparator: \.isNewline).reduce(0) { $0 + max((CGFloat($1.count) / columns).rounded(.up), 1) * 21 }
     }
 
-    /// Returns the height of a card: the measured height, or an estimate.
+    /// Returns the measured height of a card, or an estimate if the card hasn't been measured.
     ///
     /// - Parameter replies: The pending replies to the card's thread.
     func height(of card: ReviewCard, replies: [DraftComment], in space: Space) -> CGFloat {

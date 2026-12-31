@@ -246,8 +246,8 @@ file, and a lockfile whose diff GitHub didn't send. The demo has the whole text 
 show hidden lines, the whole file, and the rendered diff. One repository has invented issues, and four of the pull
 requests form a stack whose bottom pull request is merged. The invented review
 has two pending comments, saved in a temporary directory that each launch
-creates. Its threads include a resolved thread, a thread on a range of lines,
-and a thread on a deleted line. Reactions appear on a pull request's description, first comment,
+creates. The invented threads include a resolved thread, a thread on a range of
+lines, and a thread on a deleted line. Reactions appear on a pull request's description, first comment,
 review, and one thread comment, and on the first comment of each issue.
 
 `DemoChecks` responds to requests for a check's log, steps, and summary with
@@ -885,14 +885,14 @@ bundled page in a `WKWebView`, as on the Mac. The web view is as tall as the
 Markdown, so the screen scrolls and the web view doesn't. A link opens
 through SwiftUI's `openURL` action, which `MainView` sets. See [Links](#links).
 
-A `MarkdownView` creates a web view when it appears and discards it when it
-goes away. Creating a web view during a scroll drops frames, so the comment
-cards on the diff and on the whole-file page reuse web views from a
-`MarkdownWebViewPool`. Those two screens set the pool in the environment, and
-every `MarkdownView` in a card takes its web view from the pool and returns it.
-No other screen sets a pool.
+By default, a `MarkdownView` creates a web view when it appears and discards the
+web view when it goes away. Creating a web view during a scroll drops frames, so
+the comment cards on the diff and on the whole-file page reuse web views from a
+`MarkdownWebViewPool`. Only those two screens set the pool in the environment.
+Every `MarkdownView` in a card takes its web view from the pool and returns the
+web view when it goes away.
 
-When a web view goes back, `MarkdownWebController.reset()` empties the page,
+When a web view goes back to the pool, `MarkdownWebController.reset()` empties the page,
 scrolls it to the top, and removes the handlers for heights, links, and
 images. The next view sets its own handlers. It stays invisible until its
 Markdown has rendered, so the previous comment never shows.
@@ -1109,15 +1109,16 @@ graph TD
   aren't 0. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
 - **Cards.** Each review thread and each pending comment is a row under its
-  line. See [Comments](#comments). A comment renders in a web view, so
-  its height is unknown until the render finishes. `CardHeights` stores the
-  measured heights of cards and comments by card width and text size. Until a
-  card has a measured height, `CardHeights` estimates one from the length of
-  the text. When the measured height arrives, the rows under the card move. If
-  the card is above what the user is reading, the scroll offset changes
-  instead. A scroll in progress continues. `DiffCards` keeps a card's view until its row is more than one
-  screen height away. In a fast scroll, a new card shows its Markdown source
-  until the scroll slows down.
+  line. See [Comments](#comments). A comment renders in a web view, so its
+  height is unknown until the render finishes. `CardHeights` stores the measured
+  heights of cards and comments by card width and text size, and until a card
+  has a measured height, it estimates the height from the length of the card's
+  text. When the measured height arrives, the rows under the card move. If the
+  card is above the text that the user is reading, the app also changes the
+  scroll offset, so that text stays in place. A scroll in progress continues.
+  `DiffCards` keeps a card's view until the card's row is more than one screen
+  height away. In a fast scroll, a new card shows its Markdown source until the
+  scroll slows down.
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
   the screen or less than one screen height away. It waits until the user
   scrolls slower than one screen height a second, because the app may
@@ -1187,16 +1188,17 @@ closes the definition sheet first.
 
 The [whole-file page](#the-whole-file-page) shows the same badges and cards and
 opens the same editor, because it reads the same `ReviewModel`. The page of a
-rendered Markdown file has no lines of code to put cards under. A tap on a
-badge there opens a sheet with the line's cards and an Add Comment button.
+rendered Markdown file shows formatted text in place of lines of code, so its
+cards go in a sheet. A tap on a badge there opens the sheet, which has the
+line's cards and an Add Comment button.
 
 `UserModel` saves each signed-in user's pending reviews in a separate
 directory, `users/<login>` in the app's Application Support directory, so two
 users on one device don't share a review.
 
 A comment is new when somebody else added it after the user's last visit to
-the pull request's files. A new comment has a "New" badge in its card. If
-the thread is collapsed, its one line has the badge. The badge of the comment's
+the pull request's files. A new comment has a "New" badge in its card. When
+the thread is collapsed, the badge is on the thread's line. The badge of the comment's
 line and the comment count of its file each have a red dot. Once the diff has loaded, `UserModel` saves the time of the visit in
 `UserDefaults`, in one dictionary for each signed-in user. On a first visit,
 no comment is new. When the store loads a merged or closed pull request,
@@ -1335,9 +1337,10 @@ graph TD
 ### The whole-file page
 
 `FileContentView` shows the file at the head commit. Deleted lines and the
-comments on them appear only in the diff. If deleted lines have comments, a
-note at the top shows how many, such as "2 threads on deleted lines · Show in Diff". A
-tap on the note shows the first one in the diff. The page can also show a file that
+comments on them appear only in the diff. If any thread or pending
+comment is on a deleted line, a note at the top of the page shows the count,
+such as "2 threads on deleted lines · Show in Diff". A tap on the note shows the
+first of those threads in the diff. The page can also show a file that
 the pull request doesn't change, without bars or badges.
 
 `FileDiff.line(at:)` finds the diff's line for each line of the page. The
@@ -1577,7 +1580,7 @@ user taps in a comment, because it sets the `openURL` action.
 | Link | What the app does |
 |------|-------------------|
 | A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. When the link points to a comment on the conversation, the app doesn't scroll to the comment. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
-| A pull request's `/files` or `/changes` page, a file or a line on it, or a review comment | Opens the pull request's changed files and scrolls to the file or the line. When the diff doesn't have the line, the app scrolls to the file. For a review comment, it scrolls to the thread's card, and opens the thread if it's collapsed. The files open in the tab that would show the pull request's page. |
+| A pull request's `/files` or `/changes` page, a file or a line on it, or a review comment | Opens the pull request's changed files and scrolls to the file or the line. When the diff doesn't have the line, the app scrolls to the file. For a review comment, it scrolls to the thread's card, and expands the thread if it's collapsed. The files open in the tab that would show the pull request's page. |
 | Any other github.com link to the pull request or issue on screen | Opens in the browser, because it points to something that the app can't scroll to, such as a comment on the conversation or a commit. |
 | A stack | Shows [the stack page](#the-stack-page). Back returns to the page of the stack's bottom pull request. |
 | `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. If the repository isn't in the lists yet, the app follows the link after the lists finish loading. |

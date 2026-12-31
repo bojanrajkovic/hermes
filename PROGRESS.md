@@ -291,8 +291,8 @@ What is built and works, and what is known not to work or is unverified.
   request's file list. A file whose diff GitHub didn't send shows a notice. See
   [plans/github.md](plans/github.md#a-diff-built-from-the-file-list).
 - Review threads and the user's pending comments show as cards under their
-  lines, in the diff and on the page of a whole file. A resolved thread is
-  collapsed to one line until a tap opens it. A tap on a line's comment badge,
+  lines, in the diff and on the whole-file page. A resolved thread is
+  collapsed to one line until a tap expands it. A tap on a line's comment badge,
   or a long press on a line, starts a comment. A drag after the long press
   extends the comment over a range of lines. The user can reply to a thread, and edit or delete a
   pending comment. Pending comments and unfinished text are saved on the

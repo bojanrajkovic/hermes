@@ -45,7 +45,7 @@ struct MarkdownPayload: Equatable {
 /// A message the page posts to Swift.
 enum PageMessage: Equatable {
     case ready
-    /// The content's height, with the page width and the render number that it was measured at.
+    /// The content's height, with the page width and the payload number that it was measured at.
     case height(CGFloat, width: CGFloat, render: Int)
     case link(URL)
     case comment(ClosedRange<Int>)
@@ -241,7 +241,7 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     let webView: MarkdownWKWebView
     private(set) var isReady = false
     private var payload: MarkdownPayload?
-    /// The number of the current payload. The page returns it in each height message.
+    /// The current payload number. The page returns it in each height message.
     private var renders = 0
     let schemeHandler = BundleSchemeHandler()
 
@@ -287,12 +287,14 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     /// The pool that the web view returns to. `nil` if the web view isn't from a pool.
     fileprivate weak var pool: MarkdownWebViewPool?
 
-    /// Called when the view that showed the page goes away.
+    /// Returns the web view to its pool, or tears it down when it isn't from a pool. `MarkdownWebView` calls
+    /// this when SwiftUI removes the view.
     func dismantle() {
         if let pool { pool.add(self) } else { tearDown() }
     }
 
-    /// Empties the page and removes the last view's Markdown, scroll position, and actions. The next view sets its own actions with its Markdown.
+    /// Empties the page, scrolls it to the top, and removes the last view's actions. The next view sets its
+    /// own actions and Markdown.
     fileprivate func reset() {
         // `update` ignores a payload that equals the current one, and the next view can have the same Markdown.
         payload = nil
@@ -467,7 +469,7 @@ struct SizedMarkdownWebView: View {
     var onStartComment: @MainActor (ClosedRange<Int>) -> Void = { _ in }
     var onSelectMarker: @MainActor (Int) -> Void = { _ in }
 
-    /// Nil until the first render.
+    /// The content's height. Nil until the first render.
     @State private var contentHeight: CGFloat?
     @Environment(\.markdownWebViewPool) private var pool
 

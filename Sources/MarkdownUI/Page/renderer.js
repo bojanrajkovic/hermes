@@ -11,7 +11,7 @@
 //   markers,             // diff mode: {line: comment count}
 //   comments,            // diff mode: false hides the "+" button that starts a comment
 //   fit,                 // true when the host sizes the view to its content
-//   render               // the payload's number, which each height message includes
+//   render               // the payload number, which each height message includes
 // }
 //
 // messages: {type: 'ready'} | {type: 'link', url}

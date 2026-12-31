@@ -21,7 +21,8 @@ extension View {
     }
 
     /// Shows the comments of the line that the review has focused, in a sheet. The rendered Markdown page
-    /// uses this sheet, because it has no lines of code to put cards under.
+    /// uses this sheet in place of cards, because a card goes under a line of code and that page shows
+    /// formatted text.
     func lineComments(in files: ChangedFiles) -> some View {
         modifier(ShowsLineSheet(files: files, isActive: true, showsComments: true))
     }
@@ -105,9 +106,9 @@ private struct ShowsNotice: ViewModifier {
     }
 }
 
-/// The editor of the comment being written on a line. On a rendered Markdown page, it also lists the line's
-/// threads and pending comments while the user isn't writing. It never shows both, so the keyboard doesn't
-/// cover the text.
+/// The sheet for one line. While the user writes a comment on the line, it shows only the editor, so the
+/// keyboard doesn't cover the text. On a rendered Markdown page, it lists the line's threads and pending
+/// comments when the user isn't writing.
 private struct LineCommentsSheet: View {
     let files: ChangedFiles
     let review: ReviewModel

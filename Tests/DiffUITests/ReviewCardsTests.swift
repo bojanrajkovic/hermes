@@ -108,8 +108,8 @@ struct ReviewCardsTests {
 
     private let card = ReviewCard.thread(thread("t", line: 4, resolved: true), isCollapsed: false)
 
-    /// The two files with 50-point headers, 20-point lines, and `card` under the first file's fourth row.
-    /// The card is from 130 to `130 + height`.
+    /// Returns the layout of the two files with 50-point headers and 20-point lines, and with `card` under the
+    /// first file's fourth row. The card's top is at 130 and its bottom is at `130 + height`.
     private func scroll(cardHeight height: CGFloat, isCollapsed: Bool = false) -> DiffScrollLayout {
         let files = diff.files.map { FileModel(diff: $0, layout: .unified) }
         let sections = diffSections(files: files, review: layout([thread("t", line: 4, resolved: true)]), expanded: isCollapsed ? [] : ["t"], writing: nil) { _ in false }

@@ -75,7 +75,7 @@ func matchingRows<Key: Hashable>(from old: [Key], to new: [Key]) -> [Int: Int] {
 /// Builds the iOS diff's sections, one for each file in the diff's order. The cards of a line's threads and
 /// pending comments follow the line's row.
 ///
-/// - Parameter expanded: The resolved threads that the user has opened.
+/// - Parameter expanded: The resolved threads that the user has expanded.
 @MainActor
 func diffSections(
     files: [FileModel], review: ReviewLayout?, expanded: Set<ReviewThread.ID> = [], writing: ReviewModel.LineRef?, isNew: (Comment) -> Bool
@@ -274,7 +274,7 @@ struct DiffScrollLayout {
                 let moved = new.top(of: newPlace) - top(of: place)
                 // When the user scrolls up, a card enters at the top of the screen, and its height is measured
                 // then. The text that the user is reading is below the card, so keep the card's bottom in place.
-                // When the user opens or collapses a card, keep its header in place instead.
+                // When the user expands or collapses a card, keep its header in place instead.
                 if case .card = rows[row].kind, after.rows[newRow].hasHeight(of: rows[row]), top(of: place) < visibleTop + headerHeight {
                     return visibleTop + moved + new.height(of: newPlace) - height(of: place)
                 }

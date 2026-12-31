@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 /// Stores the views of the review cards near the screen. A card has a web view for each comment, and a new
-/// web view has to load its page. To avoid loading pages again, a card keeps its view until its row is more
-/// than one screen height away.
+/// web view has to load its page. To avoid loading pages again, `DiffCards` keeps a card's view until the
+/// card's row is more than one screen height away.
 @MainActor
 final class DiffCards {
     /// The values that the cards read from the SwiftUI environment, such as the action that opens a link. A

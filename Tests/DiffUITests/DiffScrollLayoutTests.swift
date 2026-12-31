@@ -276,7 +276,7 @@ struct ListThatKeepsItsPlaceTests {
         #expect(model.scroll.request?.row == RowID(file: "b.md", item: .thread("t")))
         #expect(!model.files[1].isCollapsed)
         #expect(review.expandedThreads == ["t"])
-        // A focused line can open a sheet, and a link only scrolls.
+        // A link only scrolls. A focused line could open a sheet.
         #expect(review.focusedLine == nil)
     }
 

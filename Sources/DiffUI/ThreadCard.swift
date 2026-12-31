@@ -45,7 +45,7 @@ struct ReviewCardView: View {
     }
 }
 
-/// The card itself, which is as wide as the space it is offered.
+/// A card's content, with the card's background and border. It fills the width that it is offered.
 struct ReviewCardContent: View {
     let card: ReviewCard
     let files: ChangedFiles
@@ -144,7 +144,7 @@ private struct CardHeader<Content: View>: View {
 }
 
 /// One review thread: its comments, the user's pending replies, and the Reply button. A resolved thread has a
-/// header that opens and collapses it.
+/// header that expands and collapses it.
 private struct ThreadComments: View {
     let thread: ReviewThread
     let isCollapsed: Bool

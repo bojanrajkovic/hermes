@@ -838,7 +838,7 @@ final class DiffModel {
         pendingTarget = nil
     }
 
-    /// Scrolls the iOS list to a thread's card, and opens the card when the thread is resolved.
+    /// Scrolls the iOS list to a thread's card, and expands the card when the thread is resolved.
     func revealCard(ofThread id: ReviewThread.ID, in file: FileDiff.ID) {
         review?.expandedThreads.insert(id)
         reveal(RowID(file: file, item: .thread(id)))

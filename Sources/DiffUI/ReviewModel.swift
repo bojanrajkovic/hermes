@@ -357,17 +357,17 @@ final class ReviewModel {
         focusWritingLine()
     }
 
-    /// Focuses the line of the comment being written. A reply to a thread that has no line in the diff leaves
-    /// the focus as it is.
+    /// Focuses the line of the comment being written. Keeps the current focus when the comment is a reply to
+    /// a thread that has no line in the diff.
     private func focusWritingLine() {
         if let writingLine { focusedLine = writingLine }
     }
 
-    /// Whether the comment being written belongs to the focused line.
+    /// Whether the comment being written is on the focused line.
     var isWritingOnFocusedLine: Bool { writingLine != nil && writingLine == focusedLine }
 
     /// Starts a comment on a line after a tap on its badge. If the line already has an unfinished comment,
-    /// reply, or edit, reopens the unfinished text.
+    /// reply, or edit, reopens the editor with that text.
     func write(on line: DiffLine, in file: FileDiff.ID) {
         if reanchoring == nil, writingLine == LineRef(file: file, line: line.numbers) {
             focusWritingLine()
