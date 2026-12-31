@@ -196,8 +196,11 @@ private struct ThreadComments: View {
                         .font(Theme.Fonts.pageMeta)
                         .foregroundStyle(.secondary)
                         if isNew(comment) { Badge("New", tint: .red) }
+                        Spacer(minLength: 0)
+                        ReactionButton(review.reactionSubject(comment))
                     }
                     MarkdownView(markdown: comment.body, baseURL: baseURL, sizing: .fitContent)
+                    ReactionBar(review.reactionSubject(comment))
                 }
                 .padding(Theme.cardPadding)
                 Divider()

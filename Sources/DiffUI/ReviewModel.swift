@@ -1,6 +1,7 @@
 import DiffKit
 import Foundation
 import GitHubKit
+import HermesUI
 import Observation
 import StateKit
 
@@ -257,6 +258,11 @@ final class ReviewModel {
 
     /// Waits until every change so far is on disk.
     func flush() async { await saving?.value }
+
+    /// Returns the subject that `ReactionButton` and `ReactionBar` need for a thread's comment.
+    func reactionSubject(_ comment: Comment) -> ReactionSubject {
+        ReactionSubject(id: comment.id, key: pullRequest.key, store: store)
+    }
 
     // MARK: Starting a comment
 

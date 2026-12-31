@@ -84,7 +84,7 @@ public enum WebhookChange: Sendable, Hashable {
                   let state = Review.State(rawValue: event.review.state.uppercased()) else { return nil }
             self = .review(Review(
                 id: event.review.node_id, author: event.review.user?.user, state: state,
-                body: event.review.body ?? "", submittedAt: event.review.submitted_at
+                body: event.review.body ?? "", submittedAt: event.review.submitted_at, reactions: []
             ))
         case (true, false, true, false, false):
             guard let event = try? decoder.decode(ReviewCommentEvent.self, from: payload) else { return nil }
@@ -214,22 +214,28 @@ extension PullRequest {
 extension PullRequestDetail {
     /// This detail with a change applied. Nil for a change that is not about the
     /// description, the requested reviewers, the conversation, or the reviews.
+    ///
+    /// For an edited comment or review, this copies the reactions from the current detail,
+    /// because a payload doesn't include whether the viewer reacted.
     public func applying(_ change: WebhookChange) -> PullRequestDetail? {
         var (body, comments, reviews, requestedReviewers) = (body, comments, reviews, requestedReviewers)
         switch change {
         case .pullRequest(let fields, _):
             body = fields.body
             requestedReviewers = fields.requestedReviewers
-        case .comment(let comment, let deleted):
+        case .comment(var comment, let deleted):
             let index = comments.firstIndex { $0.id == comment.id }
             switch (index, deleted) {
             case (let index?, true): comments.remove(at: index)
-            case (let index?, false): comments[index] = comment
+            case (let index?, false):
+                comment.reactions = comments[index].reactions
+                comments[index] = comment
             case (nil, true): break
             case (nil, false): comments.append(comment)
             }
-        case .review(let review):
+        case .review(var review):
             if let index = reviews.firstIndex(where: { $0.id == review.id }) {
+                review.reactions = reviews[index].reactions
                 reviews[index] = review
             } else {
                 reviews.append(review)
@@ -238,8 +244,8 @@ extension PullRequestDetail {
             return nil
         }
         return PullRequestDetail(
-            id: id, body: body, comments: comments, reviews: reviews, requestedReviewers: requestedReviewers,
-            commits: commits, reviewThreads: reviewThreads
+            id: id, body: body, reactions: reactions, comments: comments, reviews: reviews,
+            requestedReviewers: requestedReviewers, commits: commits, reviewThreads: reviewThreads
         )
     }
 }
@@ -390,7 +396,7 @@ extension Comment {
     init(_ comment: RESTComment) {
         self.init(
             id: comment.node_id, databaseID: comment.id, author: comment.user?.user, body: comment.body,
-            createdAt: comment.created_at
+            createdAt: comment.created_at, reactions: []
         )
     }
 }

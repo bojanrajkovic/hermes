@@ -79,6 +79,10 @@ What is built and works, and what is known not to work or is unverified.
   each of those drafts ready for review.
 - An issue pane shows the description, comments, assignees, labels, and the
   pull requests that close it, including ones in other repositories.
+- Descriptions, comments, review summaries, and the comments in review threads
+  show their reactions in these panes, in the diff, and in the iOS app. Clicking
+  a reaction adds or removes the user's own reaction. A smiley button in the
+  card's header lists GitHub's eight reactions. See [plans/store.md](plans/store.md#which-answer-wins).
 
 **Diff viewer**
 
@@ -414,6 +418,13 @@ What is built and works, and what is known not to work or is unverified.
     requirements
   - seen GitHub refuse a viewed mark or a review, outside the tests' stub
   - written to GitHub from an iPad or from a physical device
+- **Adding a reaction from either app.** With the token from `gh`,
+  `GitHubStore.toggleReaction` added and removed reactions in the playground
+  repository. The Mac app showed real reactions, and the iOS app showed invented
+  reactions in the simulator. Nobody has:
+  - clicked or tapped a reaction in either app and seen GitHub store it
+  - opened the smiley button's menu
+  - added a reaction with a token from the iOS app's sign-in
 - **A whole sign-in on iOS, and a token refresh.** In the simulator, the app
   gets a code from GitHub and polls for approval. Nobody has approved a code,
   so the app has never saved a real token to the Keychain or run a refresh
@@ -497,6 +508,8 @@ What is built and works, and what is known not to work or is unverified.
   1,000 open pull requests and 1,000 review requests per account. A pull
   request shows at most 250 commits, 50 requested reviewers, and 100 comments
   in each review thread. An issue shows its first 100 comments.
+- Another person's new reaction shows only after something else reloads the pull
+  request or issue. See [plans/webhooks.md](plans/webhooks.md).
 - A definition lookup reads at most 40 files that contain the name. A
   references search reads at most 100 files and 500 matching lines.
 - The iOS app can't show the files of a pull request that changes 3,000 files

@@ -123,17 +123,29 @@ public struct Comment: Sendable, Hashable, Identifiable, Codable {
     /// Markdown.
     public let body: String
     public let createdAt: Date
+    public var reactions: [ReactionGroup]
 
     private enum CodingKeys: String, CodingKey {
-        case id, databaseID = "databaseId", author, body, createdAt
+        case id, databaseID = "databaseId", author, body, createdAt, reactions = "reactionGroups"
     }
 
-    public init(id: String, databaseID: Int, author: User?, body: String, createdAt: Date) {
+    public init(id: String, databaseID: Int, author: User?, body: String, createdAt: Date, reactions: [ReactionGroup]) {
         self.id = id
         self.databaseID = databaseID
         self.author = author
         self.body = body
         self.createdAt = createdAt
+        self.reactions = reactions
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        databaseID = try container.decode(Int.self, forKey: .databaseID)
+        author = try container.decodeIfPresent(User.self, forKey: .author)
+        body = try container.decode(String.self, forKey: .body)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        reactions = try container.decodeReactions(forKey: .reactions)
     }
 }
 
@@ -141,21 +153,25 @@ public struct Comment: Sendable, Hashable, Identifiable, Codable {
 public struct IssueDetail: Sendable, Hashable {
     /// Markdown.
     public let body: String
+    /// The reactions to the description.
+    public var reactions: [ReactionGroup]
     /// Oldest first.
-    public let comments: [Comment]
+    public var comments: [Comment]
 
-    public init(body: String, comments: [Comment]) {
+    public init(body: String, reactions: [ReactionGroup], comments: [Comment]) {
         self.body = body
+        self.reactions = reactions
         self.comments = comments
     }
 }
 
 extension IssueDetail: Decodable {
-    private enum CodingKeys: String, CodingKey { case body, comments }
+    private enum CodingKeys: String, CodingKey { case body, reactionGroups, comments }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         body = try container.decode(String.self, forKey: .body)
+        reactions = try container.decodeReactions(forKey: .reactionGroups)
         comments = try container.decode(Connection<Comment>.self, forKey: .comments).nodes
     }
 }

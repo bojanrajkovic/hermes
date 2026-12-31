@@ -7,7 +7,11 @@ import Testing
     private func date(_ offset: TimeInterval) -> Date { Date(timeIntervalSince1970: offset) }
 
     private func comment(_ id: String, at offset: TimeInterval) -> GitHubKit.Comment {
-        GitHubKit.Comment(id: id, databaseID: 1, author: user("alice"), body: "A comment", createdAt: date(offset))
+        GitHubKit.Comment(id: id, databaseID: 1, author: user("alice"), body: "A comment", createdAt: date(offset), reactions: [])
+    }
+
+    private func review(_ id: String, by login: String = "bob", _ state: Review.State, _ body: String = "", at offset: TimeInterval?) -> Review {
+        Review(id: id, author: user(login), state: state, body: body, submittedAt: offset.map(date), reactions: [])
     }
 
     private func thread(_ id: String, comments: [GitHubKit.Comment]) -> ReviewThread {
@@ -19,13 +23,13 @@ import Testing
 
     @Test func mergesCommentsAndReviewsByDateAndDropsEmptyOnes() {
         let detail = PullRequestDetail(
-            id: "PR", body: "",
+            id: "PR", body: "", reactions: [],
             comments: [comment("c1", at: 10)],
             reviews: [
-                Review(id: "r1", author: user("bob"), state: .approved, body: "", submittedAt: date(30)),
-                Review(id: "r2", author: user("bob"), state: .commented, body: "", submittedAt: date(5)),
-                Review(id: "r3", author: user("bob"), state: .commented, body: "A summary", submittedAt: date(20)),
-                Review(id: "r4", author: user("bojan"), state: .pending, body: "Draft", submittedAt: nil),
+                review("r1", .approved, at: 30),
+                review("r2", .commented, at: 5),
+                review("r3", .commented, "A summary", at: 20),
+                review("r4", by: "bojan", .pending, "Draft", at: nil),
             ],
             requestedReviewers: [], commits: [], reviewThreads: []
         )
@@ -34,9 +38,9 @@ import Testing
 
     @Test func aReviewThreadSortsByItsFirstComment() {
         let detail = PullRequestDetail(
-            id: "PR", body: "",
+            id: "PR", body: "", reactions: [],
             comments: [comment("c1", at: 10), comment("c2", at: 40)],
-            reviews: [Review(id: "r1", author: user("bob"), state: .changesRequested, body: "", submittedAt: date(30))],
+            reviews: [review("r1", .changesRequested, at: 30)],
             requestedReviewers: [], commits: [],
             reviewThreads: [
                 thread("t2", comments: [comment("t2a", at: 35), comment("t2b", at: 50)]),

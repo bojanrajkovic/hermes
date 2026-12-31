@@ -12,10 +12,18 @@ extension GitHubStore {
 
     /// Loads an issue's description and first 100 comments. The comment count goes into the
     /// issue's record, which every view reads it from.
+    ///
+    /// If the viewer changes a reaction while the request runs, GitHub's answer may be older than
+    /// the change, so this loads the detail again.
     public func loadIssueDetail(_ key: ItemKey) async {
         let updatedAt = issues[key]?.updatedAt
         do {
-            let loaded = try await client.issueDetail(repository: key.repository, number: key.number)
+            var before: Int
+            var loaded: (detail: IssueDetail, commentCount: Int)
+            repeat {
+                before = detailWrites[key, default: 0]
+                loaded = try await client.issueDetail(repository: key.repository, number: key.number)
+            } while detailWrites[key, default: 0] != before
             issueDetails[key] = loaded.detail
             issues[key]?.commentCount = loaded.commentCount
             issueDetailErrors[key] = nil

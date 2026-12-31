@@ -9,7 +9,7 @@ struct CommentDraftTests {
     private let stub = StubHTTP()
     private let root = FileManager.default.temporaryDirectory.appending(path: "drafts-\(UUID().uuidString)")
     private let key = ItemKey(repository: airway, number: 1)
-    private let added = #"{"addComment":{"commentEdge":{"node":{"id":"IC_9","databaseId":9,"author":null,"body":"Looks good","createdAt":"2026-11-23T12:00:00Z"}}}}"#
+    private let added = #"{"addComment":{"commentEdge":{"node":{"id":"IC_9","databaseId":9,"author":null,"body":"Looks good","createdAt":"2026-11-23T12:00:00Z","reactionGroups":[]}}}}"#
 
     private func draft(_ text: String) -> CommentDraft {
         let draft = CommentDraft(key: key, subjectID: "PR_1", store: GitHubStore(client: stub.client), root: root)

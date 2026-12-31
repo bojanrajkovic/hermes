@@ -250,6 +250,10 @@ and the one comment being written.
   badge sets it, and so do starting a comment and a notice. The table watches
   it and shows or closes the popover. Closing the popover keeps the comment
   being written, which is saved with the drafts.
+- A comment in a thread shows its reactions and a smiley button that adds or
+  removes the user's reaction. `ReactionBar` and `ReactionButton` read and
+  change the reactions in the store, not in `ReviewModel`. A draft's card omits
+  both views, because the draft isn't on GitHub yet.
 - Dragging in the gutter selects a range. GitHub accepts a range only when
   both ends are lines of the same hunk. Other selections show the reason in
   the popover.

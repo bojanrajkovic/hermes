@@ -16,7 +16,7 @@ struct IssueDetailTests {
     }
 
     private func detail(comments: Int) -> String {
-        #"{"repository":{"issue":{"body":"Body","comments":{"totalCount":\#(comments),"nodes":[]}}}}"#
+        #"{"repository":{"issue":{"body":"Body","reactionGroups":[],"comments":{"totalCount":\#(comments),"nodes":[]}}}}"#
     }
 
     @Test func theDetailUpdatesTheRecordsCommentCount() async {

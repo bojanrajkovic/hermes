@@ -340,7 +340,7 @@ actor TokenCounter {
 
     @Test func pullRequestDetailLoadsEveryPageOfCommentsReviewsAndThreads() async throws {
         @Sendable func comment(_ id: String) -> String {
-            #"{"id": "\#(id)", "databaseId": 1, "author": null, "body": "", "createdAt": "2026-01-01T00:00:00Z"}"#
+            #"{"id": "\#(id)", "databaseId": 1, "author": null, "body": "", "createdAt": "2026-01-01T00:00:00Z", "reactionGroups": []}"#
         }
         @Sendable func thread(_ id: String) -> String {
             """
@@ -359,7 +359,7 @@ actor TokenCounter {
         }
         let firstPage = """
             {"data": {"repository": {"pullRequest": {
-              "id": "PR_1", "body": "",
+              "id": "PR_1", "body": "", "reactionGroups": [],
               "comments": \(connection([comment("c1")], endCursor: "comments-1")),
               "reviews": \(connection([])),
               "reviewRequests": {"nodes": []}, "commits": {"nodes": []},

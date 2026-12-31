@@ -18,7 +18,8 @@ struct PullRequestTimeline: View {
         if let detail = store.details[key] {
             CommentCard(
                 author: pullRequest.author, verb: "opened this pull request", date: pullRequest.createdAt,
-                markdown: detail.body, baseURL: pullRequest.url, emptyText: "No description provided."
+                markdown: detail.body, baseURL: pullRequest.url,
+                subject: ReactionSubject(id: detail.id, key: key, store: store), emptyText: "No description provided."
             )
             if !detail.requestedReviewers.isEmpty { reviewers(detail.requestedReviewers) }
 
@@ -27,10 +28,11 @@ struct PullRequestTimeline: View {
                 case .entry(let entry):
                     CommentCard(
                         author: entry.author, verb: entry.kind.verb, date: entry.date, markdown: entry.body,
-                        baseURL: pullRequest.url, badge: entry.kind.badge
+                        baseURL: pullRequest.url, subject: ReactionSubject(id: entry.id, key: key, store: store),
+                        badge: entry.kind.badge
                     )
                 case .thread(let thread):
-                    ThreadCard(thread: thread, baseURL: pullRequest.url)
+                    ThreadCard(thread: thread, baseURL: pullRequest.url) { ReactionSubject(id: $0.id, key: key, store: store) }
                 }
             }
 
@@ -99,29 +101,38 @@ struct CommentCard: View {
     let date: Date?
     let markdown: String
     let baseURL: URL
+    let subject: ReactionSubject
     var badge: (symbol: String, tint: Color)?
     /// The text that the card shows in place of an empty body. When it is nil, as for a review
     /// without a summary, the card shows only its header.
     var emptyText: String?
 
     var body: some View {
+        let isEmpty = markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.rowMetaSpacing) {
                 if let badge { Image(systemName: badge.symbol).foregroundStyle(badge.tint).accessibilityHidden(true) }
                 Byline(author: author, verb: verb, date: date)
+                Spacer(minLength: 0)
+                ReactionButton(subject)
             }
             .padding(.horizontal, Theme.cardPadding)
             .padding(.vertical, Theme.rowGlyphSpacing)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.cardHeaderFill)
 
-            if !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !isEmpty {
                 Divider()
                 MarkdownView(markdown: markdown, baseURL: baseURL, sizing: .fitContent).padding(Theme.cardPadding)
             } else if let emptyText {
                 Divider()
                 Text(emptyText).foregroundStyle(.secondary).padding(Theme.cardPadding)
             }
+            ReactionBar(subject)
+                .padding([.horizontal, .bottom], Theme.cardPadding)
+                // A review without a summary has only the header above the reactions, so the
+                // reactions need their own top padding.
+                .padding(.top, isEmpty && emptyText == nil ? Theme.cardPadding : 0)
         }
         .card()
     }
@@ -133,16 +144,21 @@ struct ThreadCard: View {
     let baseURL: URL
     /// Returns true for a comment that shows a "New" badge.
     let isNew: (Comment) -> Bool
+    let subject: (Comment) -> ReactionSubject
     @State private var isExpanded: Bool
 
-    /// - Parameter startsExpanded: Whether the card shows its comments at first. By default, a
-    ///   resolved thread starts collapsed.
+    /// - Parameters:
+    ///   - startsExpanded: Whether the card shows its comments at first. By default, a
+    ///     resolved thread starts collapsed.
+    ///   - subject: Returns the `ReactionSubject` for a comment.
     init(
-        thread: ReviewThread, baseURL: URL, startsExpanded: Bool? = nil, isNew: @escaping (Comment) -> Bool = { _ in false }
+        thread: ReviewThread, baseURL: URL, startsExpanded: Bool? = nil, isNew: @escaping (Comment) -> Bool = { _ in false },
+        subject: @escaping (Comment) -> ReactionSubject
     ) {
         self.thread = thread
         self.baseURL = baseURL
         self.isNew = isNew
+        self.subject = subject
         _isExpanded = State(initialValue: startsExpanded ?? !thread.isResolved)
     }
 
@@ -180,8 +196,11 @@ struct ThreadCard: View {
                         HStack(spacing: Theme.rowMetaSpacing) {
                             Byline(author: comment.author, verb: "commented", date: comment.createdAt)
                             if isNew(comment) { Badge("New", tint: .red) }
+                            Spacer(minLength: 0)
+                            ReactionButton(subject(comment))
                         }
                         MarkdownView(markdown: comment.body, baseURL: baseURL, sizing: .fitContent)
+                        ReactionBar(subject(comment))
                     }
                     .padding(Theme.cardPadding)
                 }

@@ -102,7 +102,7 @@ sequenceDiagram
 | `viewerTeams()` | REST `/user/teams` | The teams the viewer is on, to match against a pull request's requested reviewers. |
 | `repositories(owner:)` | GraphQL | Non-archived repositories the account owns that the viewer can push to (write, maintain, or admin), with open issue counts. Pages every repository with only its permission, then counts issues for the ones kept. |
 | `issues(repository:pageSize:after:)` | GraphQL | One page of a repository's open issues. Loaded when the list is shown. |
-| `pullRequestDetail` | GraphQL | Description, comments, reviews, requested reviewers, commits, review threads. |
+| `pullRequestDetail` | GraphQL | Description, comments, reviews, requested reviewers, commits, review threads, and the reactions to the description, comments, and reviews. |
 | `pullRequestRevision` | GraphQL | Head commit, update time, and which changed files the viewer marked viewed, 100 files a page. The cheap call for polling. |
 | `pullRequestDiff` | REST | Unified diff text. Throws `diffTooLarge` when GitHub refuses to render it. |
 | `pullRequestFiles` | REST `/pulls/{number}/files` | Every changed file with its patch, for a diff that GitHub refuses to render. See [A diff built from the file list](#a-diff-built-from-the-file-list). |
@@ -112,6 +112,7 @@ sequenceDiagram
 | `rerunJob(repository:jobID:)` | REST | Runs a failed GitHub Actions job again, with the jobs that depend on it. |
 | `rerunFailedJobs(repository:runID:)` | REST | Runs the failed and cancelled jobs of a workflow run again. |
 | `submitReview` | GraphQL mutations | See [diff-viewer.md](diff-viewer.md). |
+| `addReaction(_:to:)`, `removeReaction(_:from:)` | GraphQL mutations | Adds or removes the viewer's reaction and returns the subject's reactions. The subject is a pull request, issue, comment, or review, passed as its node ID. Adding a reaction that the viewer already has changes nothing. Removing a reaction that the viewer doesn't have fails. |
 | `mergeReadiness(repository:number:rulesBranch:)` | GraphQL | GitHub's merge state for a pull request, the methods its repository allows, the viewer's default method, whether the viewer can push, and the names of the required checks. See [Required checks that never report](#required-checks-that-never-report). |
 | `mergePullRequest(pullRequestID:method:expectedHeadOID:)` | GraphQL mutation | Merges one pull request that is not in a stack. GitHub refuses it when the head has moved. |
 | `enableAutoMerge(pullRequestID:method:expectedHeadOID:)` | GraphQL mutation | GitHub merges with the method once every requirement passes. |

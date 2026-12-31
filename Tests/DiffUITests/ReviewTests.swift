@@ -314,7 +314,7 @@ private final class GitHubStub: URLProtocol {
                 let thread = """
                     {"nodes":[{"id":"T1","path":"guide.md","line":5,"startLine":null,"diffSide":"RIGHT","startDiffSide":null,\
                     "isResolved":false,"isOutdated":false,"comments":{"nodes":[{"id":"C10","databaseId":10,"author":null,\
-                    "body":"First","createdAt":"2026-01-01T00:00:00Z"}]}}]}
+                    "body":"First","createdAt":"2026-01-01T00:00:00Z","reactionGroups":[]}]}}]}
                     """
                 if let gate = Self.held[token] {
                     Self.heldLoads.withLock { $0[token, default: 0] += 1 }
@@ -322,8 +322,8 @@ private final class GitHubStub: URLProtocol {
                 }
                 let threads = token == "Bearer threads" || Self.held[token] != nil ? thread : empty
                 answer = """
-                    {"data":{"repository":{"pullRequest":{"id":"PR_1","body":"","comments":\(empty),"reviews":\(empty),\
-                    "reviewRequests":\(empty),"commits":\(empty),"reviewThreads":\(threads)}}}}
+                    {"data":{"repository":{"pullRequest":{"id":"PR_1","body":"","reactionGroups":[],"comments":\(empty),\
+                    "reviews":\(empty),"reviewRequests":\(empty),"commits":\(empty),"reviewThreads":\(threads)}}}}
                     """
             } else if body.contains("addPullRequestReview("), token != "Bearer rejecting" {
                 answer = #"{"data":{"result":{"pullRequestReview":{"id":"R_1","url":"https://github.com/acme/app/pull/7"}}}}"#
@@ -377,7 +377,7 @@ struct ReviewModelTests {
     @Test func aDeliverysChangeIsAppliedToTheLoadedThreads() async {
         let store = GitHubStore(client: GitHubStub.client(token: "threads"))
         let model = makeModel(store: store)
-        let reply = GitHubKit.Comment(id: "C11", databaseID: 11, author: nil, body: "A reply", createdAt: .now)
+        let reply = GitHubKit.Comment(id: "C11", databaseID: 11, author: nil, body: "A reply", createdAt: .now, reactions: [])
         // Nothing is loaded yet, so the reply has no thread to join and the caller loads.
         #expect(!store.applyToThreads(.reply(reply, to: 10), for: key))
 
