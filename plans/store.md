@@ -140,7 +140,8 @@ neither reads nor writes the cache.
 `IgnoreList` in `StateKit` stores the repositories that the user ignores, for
 both apps. It isn't GitHub state, so it's separate from `GitHubStore`. `GitHubStore`
 still loads ignored repositories, and each app filters them out of what
-it shows.
+it shows. A repository matches an entry when their owners and names are the
+same without regard to case, which is how `RepositoryRef` compares.
 
 The list is saved in the app's `UserDefaults` and copied to iCloud's key-value
 store, both under the key `ignoredRepositories`. The Mac app and the iOS app

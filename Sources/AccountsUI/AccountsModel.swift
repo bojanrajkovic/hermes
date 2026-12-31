@@ -126,9 +126,21 @@ public final class AccountsModel {
     /// Refreshes the current user's tokens when they are about to expire. The app calls
     /// this when it comes to the front, so a user whose refresh token stopped working
     /// sees the signed-out screen before a request fails.
+    ///
+    /// It reads the sign-ins again first. The notification extension can sign a user out, and the read
+    /// at launch fails when iOS starts the app in the background before the user first unlocks the device.
     public func refreshCurrent() async {
+        reload()
         guard let currentLogin else { return }
         _ = try? await tokens.accessToken(for: currentLogin)
+    }
+
+    /// Loads the missing user IDs of sign-ins that an earlier version of the app stored. A push identifies its
+    /// user by a hash of the ID.
+    public func loadMissingUserIDs() async {
+        guard signIns.contains(where: { $0.userID == nil }) else { return }
+        await tokens.addMissingUserIDs()
+        reload()
     }
 
     /// Reads the sign-ins again. Shows `preferred` when that user is signed in, and the
@@ -147,7 +159,7 @@ public final class AccountsModel {
         if shown != currentLogin { currentLogin = shown }
     }
 
-    private func reload() { reload(showing: currentLogin) }
+    private func reload() { reload(showing: currentLogin ?? defaults.string(forKey: Self.currentLoginKey)) }
 
     /// Returns the sentence that the sign-in sheet shows for a failed sign-in.
     static func message(for error: any Error) -> String {

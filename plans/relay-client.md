@@ -72,8 +72,8 @@ of those events GitHub sends for a personal account's App has not been tried.
 
 ## Setting up a tenant
 
-An owner sets a tenant up once, from "Set Up a Relay…" in Settings or on the
-last page of first-run setup. The sheet asks for an account (the user's own, or
+An owner sets a tenant up once, from "Set Up a Relay…" in Settings or in
+first-run setup. The sheet asks for an account (the user's own, or
 an organization they own), the relay server, and an invite code from the
 relay's operator.
 
@@ -192,7 +192,7 @@ the ID.
 An owner can publish a tenant, so members need no join link. Publish commits a
 file to the account's `.github-private` repository: `<org>/.github-private` for
 an organization, `<login>/.github-private` for a personal account. It's on the
-last page of setup and on the tenant's row in Settings.
+last page of the relay setup sheet and on the tenant's row in Settings.
 
 For a tenant set up on this Mac, Publish commits to the App's account. For a
 connected tenant joined by a link, Publish lists each account the viewer owns,
@@ -320,6 +320,9 @@ including a tenant that was waiting to retry. The app also reloads the selected
 owner's lists, because it missed any events sent while it was disconnected. Like
 the Mac app, it drops events for owners whose lists aren't showing.
 
+While the app is closed, a relay can still reach it with
+[notifications](notifications.md).
+
 ## Relay servers
 
 Every tenant names its server, and Hermes has no setting for one relay to use
@@ -399,6 +402,12 @@ closed with `4003`. [relay.md](relay.md) has the relay's side.
 | Found in an organization's `.github-private` | That organization. |
 | A join link | None at first, because a link names no account. It is filled in when Hermes finds the tenant published by an organization, which it checks after the join and at each launch. |
 
+On iPhone and iPad, the hello can also have a `push` part, which asks the relay
+for notifications. See
+[notifications.md](notifications.md#registering-with-a-relay). On the Mac, the
+hello can have a `notify` part, which asks the relay to send a reason with each
+event that should notify the user. See [notifications.md](notifications.md#asking-a-relay-for-reasons).
+
 ```mermaid
 sequenceDiagram
     participant H as Hermes
@@ -415,9 +424,11 @@ sequenceDiagram
 
 The relay answers the hello with a `RelaySession`. Its refresh token replaces
 the one in the hello, which no longer works. Its repositories are the ones
-the member can see through the tenant's App. Each later message is a
-`RelayEvent`: GitHub's name for the event, the delivery's ID, and the payload
-as GitHub sent it. A frame of any other shape is skipped.
+the member can see through the tenant's App. Its `push` flag says whether the
+relay can send notifications, and its `notify` flag says whether the relay can
+send reasons with its events. Each later message is a
+`RelayEvent`: GitHub's name for the event, the delivery's ID, the payload
+as GitHub sent it, and the reason to notify the user, if there is one. A frame of any other shape is skipped.
 
 A connection reports through one stream, `RelayConnection.events`: its
 messages, then its ending, in the order they happened. `Relays` reads the

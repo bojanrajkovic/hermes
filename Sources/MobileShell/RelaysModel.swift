@@ -24,7 +24,8 @@ final class RelaysModel {
 
     /// Why the last sign-in to each tenant failed, by the tenant's ID.
     private var signInErrors: [String: String] = [:]
-    private var isSigningIn = false
+    /// Whether the browser sheet of a sign-in is open. It covers the app's questions.
+    private(set) var isSigningIn = false
     /// The tenants that each signed-in user's accounts publish, by the user's login.
     /// `discover(for:)` adds a user's entry when the lookup succeeds.
     @ObservationIgnored private var published: [String: [PublishedRelay]] = [:]
@@ -37,9 +38,8 @@ final class RelaysModel {
         self.defaults = defaults
     }
 
-    /// The tenant to ask about now. Nil during a sign-in, because the browser sheet covers the question.
+    /// The tenant to ask about now.
     var offer: RelayOffer? {
-        guard !isSigningIn else { return nil }
         if let linkedTenant {
             return RelayOffer(tenant: linkedTenant, published: relays.published.first { $0.tenant == linkedTenant })
         }

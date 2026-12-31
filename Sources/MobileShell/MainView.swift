@@ -22,6 +22,7 @@ struct MainView: View {
     private let accounts: AccountsModel
     @Bindable private var user: UserModel
     private let relays: RelaysModel
+    private let push: PushModel
     /// A link that the view hasn't followed yet. It comes from another app, or from a tap in
     /// Hermes before the lists loaded.
     @Binding private var link: URL?
@@ -35,6 +36,8 @@ struct MainView: View {
     @State private var isIgnoreListShown = false
     /// Whether the sheet that lists the relays is on screen.
     @State private var isRelaysShown = Demo.screen == "relays"
+    /// Whether the sheet with the notification switches is on screen.
+    @State private var isNotificationsShown = Demo.showsNotifications
     /// Whether the window is taller than it is wide.
     @State private var isPortrait = false
     /// The `userHidIt` value for `ListPane.isHidden`. Selecting a tab sets it to false.
@@ -43,12 +46,13 @@ struct MainView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var store: GitHubStore { user.github }
-    private var push: Animation { .interpolatingSpring(Theme.pushSpring) }
+    private var slide: Animation { .interpolatingSpring(Theme.pushSpring) }
 
-    init(accounts: AccountsModel, user: UserModel, relays: RelaysModel, link: Binding<URL?>) {
+    init(accounts: AccountsModel, user: UserModel, relays: RelaysModel, push: PushModel, link: Binding<URL?>) {
         self.accounts = accounts
         self.user = user
         self.relays = relays
+        self.push = push
         _link = link
         var tab = AppTab.inbox
         #if DEBUG
@@ -73,7 +77,7 @@ struct MainView: View {
                 // view hierarchy, so the tabs keep their navigation stacks and scroll positions.
                 .frame(width: isPaneHidden ? 0 : nil, alignment: .trailing)
                 .opacity(isPaneHidden ? 0 : 1)
-                .animation(reduceMotion ? nil : push, value: isPaneHidden)
+                .animation(reduceMotion ? nil : slide, value: isPaneHidden)
                 .accessibilityHidden(isPaneHidden)
                 // The pane is narrow on any screen, and a compact tab view puts its tab bar at the bottom.
                 .environment(\.horizontalSizeClass, .compact)
@@ -113,6 +117,7 @@ struct MainView: View {
         .onChange(of: isPortrait) { userHidListPane = nil }
         // The user selects a tab in the pane, so the pane stays visible, even if the selected tab has an item open.
         .onChange(of: tab) { if isWide { userHidListPane = false } }
+        .onChange(of: tab, initial: true) { user.shownTab = tab }
         // In portrait, opening an item or its files hides the pane again.
         .onChange(of: user.open) { old, new in
             if isPortrait, new[tab] != nil, new[tab] != old[tab] { userHidListPane = nil }
@@ -138,7 +143,10 @@ struct MainView: View {
         })
         .onChange(of: link, initial: true) { followIncomingLink() }
         // Observes `lastRefresh` because `hasLoaded` becomes true before the repositories load.
-        .onChange(of: store.lists(of: user.owner).lastRefresh) { followIncomingLink() }
+        .onChange(of: store.lists(of: user.owner).lastRefresh) {
+            followIncomingLink()
+            if UIApplication.shared.applicationState != .background { push.saveShownStates() }
+        }
         // A change of owner rebuilds the tabs. The Repositories tab's path is stored outside the
         // tabs, so `onChange` empties it.
         .onChange(of: user.owner) { repositoryPath = [] }
@@ -146,7 +154,10 @@ struct MainView: View {
             IgnoredRepositoriesView(ignoreList: user.ignoreList, known: store.knownRepositories)
         }
         .sheet(isPresented: $isRelaysShown) { RelaysView(model: relays) }
-        .modifier(RelayOfferAlert(model: relays, isCovered: isIgnoreListShown || isRelaysShown))
+        .sheet(isPresented: $isNotificationsShown, onDismiss: relays.relays.updateNotifications) { NotificationsView(model: push) }
+        .modifier(RelayQuestionAlert(
+            relays: relays, push: push, isCovered: isIgnoreListShown || isRelaysShown || isNotificationsShown
+        ))
         .alert("Couldn't Open the Link", isPresented: Binding { linkError != nil } set: { if !$0 { linkError = nil } }) {
             Button("OK") {}
         } message: {
@@ -210,7 +221,8 @@ struct MainView: View {
                     InboxView(user: user, open: $user.open[.inbox]) {
                         AccountMenu(
                             model: accounts, owners: user.owners, owner: $user.owner, relayNeedsAttention: relays.needsAttention,
-                            showIgnoredRepositories: { isIgnoreListShown = true }, showRelays: { isRelaysShown = true }
+                            showIgnoredRepositories: { isIgnoreListShown = true }, showRelays: { isRelaysShown = true },
+                            showNotifications: { isNotificationsShown = true }
                         )
                     }
                 }
@@ -275,10 +287,14 @@ struct MainView: View {
 
     // MARK: Links
 
-    /// Follows the link that another app opened, then clears it.
+    /// Follows the link that another app or a notification opened, then clears it.
     private func followIncomingLink() {
         guard let url = link else { return }
         link = nil
+        // A sheet would cover the link's page, and an alert can't open over a sheet.
+        isIgnoreListShown = false
+        isRelaysShown = false
+        isNotificationsShown = false
         follow(url)
     }
 
@@ -303,9 +319,6 @@ struct MainView: View {
         case .stack(let repository, let number):
             Task { await showStack(number, in: repository) }
         case .relay(.join(let tenant)):
-            // An alert can't open over a sheet.
-            isIgnoreListShown = false
-            isRelaysShown = false
             linkError = relays.relays.refusal(of: tenant)
             if linkError == nil { relays.linkedTenant = tenant }
         case .relay(.session), .relay(.setup):
