@@ -467,8 +467,12 @@ What is built and works, and what is known not to work or is unverified.
 - **Comment cards on a device.** The cards in the diff and on the whole-file
   page were checked in the simulator with invented threads, on an iPhone, a
   folded iPhone Duo, and an iPad. The scroll's frame rate was measured
-  there too, with about 60 threads. Nobody has tested the cards on a physical
-  phone, on an unfolded iPhone Duo, or with VoiceOver.
+  there too, with about 60 threads. The user has scrolled the diff's cards on a
+  phone. Nobody has tested the whole-file page's cards on a physical phone, or
+  any of the cards on an unfolded iPhone Duo or with VoiceOver.
+- **A long timeline on a device.** The pull request page was scrolled in the
+  simulator with about 60 invented threads. Nobody has scrolled a long pull
+  request or issue page on a phone or an iPad.
 - **Links on a device.** In the simulator, the app opened a pull request link,
   a link in a comment, and a Search row that loads an item from GitHub by
   number. With an empty cache, it also opened a repository link and a stack

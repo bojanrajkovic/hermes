@@ -1,6 +1,7 @@
 import DiffKit
 import Foundation
 import GitHubKit
+import MarkdownUI
 
 /// A review thread or a pending comment that the iOS app shows as a card under its line.
 enum ReviewCard: Identifiable, Hashable, Sendable {
@@ -49,15 +50,12 @@ extension ReviewLayout {
     }
 }
 
-/// Stores the measured heights of review cards and their comments, and estimates the heights that haven't
-/// been measured. A comment renders in a web view, so its height is unknown until the render finishes.
+/// Stores the measured heights of review cards, and estimates the heights that haven't been measured.
 @MainActor
 final class CardHeights {
     enum Item: Hashable {
         case thread(ReviewThread.ID, isCollapsed: Bool)
         case draft(DraftComment.ID)
-        /// A comment's Markdown.
-        case text(String)
     }
 
     /// The card width and text size that a height was measured at.
@@ -66,6 +64,9 @@ final class CardHeights {
         let width: CGFloat
         /// The system's text size, as the point size of the body font.
         let textSize: CGFloat
+
+        /// The width of a comment's text.
+        @MainActor var textWidth: CGFloat { width - 2 * CardHeights.padding }
     }
 
     private struct Key: Hashable {
@@ -73,20 +74,13 @@ final class CardHeights {
         let space: Space
     }
 
+    /// The heights of the comments' text.
+    let texts = MarkdownHeights()
     private var heights: [Key: CGFloat] = [:]
 
     subscript(item: Item, space: Space) -> CGFloat? {
         get { heights[Key(item: item, space: space)] }
         set { heights[Key(item: item, space: space)] = newValue }
-    }
-
-    /// Returns the measured height of a comment's text. If the text hasn't been measured, estimates the height
-    /// from the text's length.
-    func height(ofText markdown: String, in space: Space) -> CGFloat {
-        if let height = self[.text(markdown), space] { return height }
-        // The page's font has a fixed size of 14 points, and a line height of 21.
-        let columns = max((space.width - 2 * Self.padding) / 7, 1)
-        return markdown.split(whereSeparator: \.isNewline).reduce(0) { $0 + max((CGFloat($1.count) / columns).rounded(.up), 1) * 21 }
     }
 
     /// Returns the measured height of a card, or an estimate if the card hasn't been measured.
@@ -101,9 +95,9 @@ final class CardHeights {
         case .thread(_, isCollapsed: true):
             return line
         case .thread(let thread, _):
-            return (thread.comments.map(\.body) + replies.map(\.body)).reduce(line) { $0 + line + height(ofText: $1, in: space) }
+            return (thread.comments.map(\.body) + replies.map(\.body)).reduce(line) { $0 + line + texts.height(of: $1, width: space.textWidth) }
         case .draft(let draft):
-            return line + height(ofText: draft.body, in: space)
+            return line + texts.height(of: draft.body, width: space.textWidth)
         }
     }
 

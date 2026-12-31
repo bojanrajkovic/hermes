@@ -8,10 +8,13 @@ import SwiftUI
 /// A pull request's timeline. It shows the description, the requested reviewers, the
 /// activity (comments, reviews, and review threads, sorted by date), and then the commits.
 ///
-/// `body` returns its views as siblings, and the page's `VStack` lays them out.
+/// `body` returns its views as siblings, and the page's `LazyVStack` lays them out.
 struct PullRequestTimeline: View {
     let pullRequest: PullRequest
     let store: GitHubStore
+    /// Whether a thread is expanded, for each thread that the user has expanded or collapsed. The page can
+    /// discard a card that scrolls off the screen, so the timeline stores this state for its cards.
+    @State private var expanded: [ReviewThread.ID: Bool] = [:]
 
     var body: some View {
         let key = pullRequest.key
@@ -32,7 +35,10 @@ struct PullRequestTimeline: View {
                         badge: entry.kind.badge
                     )
                 case .thread(let thread):
-                    ThreadCard(thread: thread, baseURL: pullRequest.url) { ReactionSubject(id: $0.id, key: key, store: store) }
+                    ThreadCard(
+                        thread: thread, baseURL: pullRequest.url,
+                        isExpanded: Binding { expanded[thread.id] ?? !thread.isResolved } set: { expanded[thread.id] = $0 }
+                    ) { ReactionSubject(id: $0.id, key: key, store: store) }
                 }
             }
 
@@ -59,6 +65,12 @@ struct PullRequestTimeline: View {
                 Text("Loading the conversation…").foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Returns how many comments the timeline shows at first, including the description.
+    static func commentCount(of detail: PullRequestDetail) -> Int {
+        let threads = detail.reviewThreads.filter { !$0.isResolved }
+        return 1 + detail.comments.count + detail.reviews.count + threads.reduce(0) { $0 + $1.comments.count }
     }
 
     private func reviewers(_ reviewers: [RequestedReviewer]) -> some View {
@@ -123,7 +135,7 @@ struct CommentCard: View {
 
             if !isEmpty {
                 Divider()
-                MarkdownView(markdown: markdown, baseURL: baseURL, sizing: .fitContent).padding(Theme.cardPadding)
+                ConversationText(markdown: markdown, baseURL: baseURL).padding(Theme.cardPadding)
             } else if let emptyText {
                 Divider()
                 Text(emptyText).foregroundStyle(.secondary).padding(Theme.cardPadding)
@@ -142,25 +154,12 @@ struct CommentCard: View {
 struct ThreadCard: View {
     let thread: ReviewThread
     let baseURL: URL
+    /// Whether the card shows its comments.
+    @Binding var isExpanded: Bool
     /// Returns true for a comment that shows a "New" badge.
-    let isNew: (Comment) -> Bool
+    var isNew: (Comment) -> Bool = { _ in false }
+    /// Returns the `ReactionSubject` for a comment.
     let subject: (Comment) -> ReactionSubject
-    @State private var isExpanded: Bool
-
-    /// - Parameters:
-    ///   - startsExpanded: Whether the card shows its comments at first. By default, a
-    ///     resolved thread starts collapsed.
-    ///   - subject: Returns the `ReactionSubject` for a comment.
-    init(
-        thread: ReviewThread, baseURL: URL, startsExpanded: Bool? = nil, isNew: @escaping (Comment) -> Bool = { _ in false },
-        subject: @escaping (Comment) -> ReactionSubject
-    ) {
-        self.thread = thread
-        self.baseURL = baseURL
-        self.isNew = isNew
-        self.subject = subject
-        _isExpanded = State(initialValue: startsExpanded ?? !thread.isResolved)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -199,7 +198,7 @@ struct ThreadCard: View {
                             Spacer(minLength: 0)
                             ReactionButton(subject(comment))
                         }
-                        MarkdownView(markdown: comment.body, baseURL: baseURL, sizing: .fitContent)
+                        ConversationText(markdown: comment.body, baseURL: baseURL)
                         ReactionBar(subject(comment))
                     }
                     .padding(Theme.cardPadding)

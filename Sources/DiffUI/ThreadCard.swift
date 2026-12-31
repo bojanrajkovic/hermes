@@ -90,37 +90,19 @@ extension EnvironmentValues {
     @Entry var commentSpace: CommentSpace?
 }
 
-/// Shows a comment's Markdown. In a card, the view uses the height from its last render, or an estimate, so
-/// the rows under it move at most once. It shows the Markdown source until the page renders.
+/// Shows a comment's Markdown. In a card, the view has an estimated height until the Markdown renders.
 private struct CommentText: View {
     let markdown: String
     let baseURL: URL?
     @Environment(\.commentSpace) private var space
-    /// Whether the web view exists. Creating one during a fast scroll drops frames.
-    @State private var isLoaded = false
-    @State private var isRendered = false
 
     var body: some View {
         if let space {
-            let height = space.heights.height(ofText: markdown, in: space.space)
-            ZStack(alignment: .topLeading) {
-                if isLoaded {
-                    MarkdownView(markdown: markdown, baseURL: baseURL, sizing: .fitContent, initialHeight: height) {
-                        space.heights[.text(markdown), space.space] = $0
-                        isRendered = true
-                    }
-                }
-                if !isRendered {
-                    Text(verbatim: markdown)
-                        .font(Theme.Fonts.rowSummary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: height, alignment: .top)
-                        .clipped()
-                }
-            }
-            .onChange(of: space.scroll?.isFast ?? false, initial: true) { _, isFast in
-                if !isFast { isLoaded = true }
-            }
+            EstimatedMarkdownView(
+                markdown: markdown, baseURL: baseURL, heights: space.heights.texts, width: space.space.textWidth,
+                isScrollFast: space.scroll?.isFast ?? false
+            )
+            .font(Theme.Fonts.rowSummary)
         } else {
             MarkdownView(markdown: markdown, baseURL: baseURL, sizing: .fitContent)
         }

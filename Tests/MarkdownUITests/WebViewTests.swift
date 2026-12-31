@@ -376,6 +376,28 @@ struct Page {
         #expect(try #require(heights.last) < tall)
     }
 
+    @Test func theHeightDoesNotShrinkWhileAnImageLoads() async throws {
+        let page = Page()
+        var heights: [CGFloat] = []
+        page.controller.onHeight = { heights.append($0) }
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        page.controller.schemeHandler.signImageURL = { _ in
+            for await _ in gate {}
+            return URL(filePath: "/missing.png")
+        }
+
+        try await page.render(
+            .document(markdown: "![](https://github.com/user-attachments/assets/1a-2b)"),
+            baseURL: URL(string: "https://github.com/octo/demo/pull/1"), sizing: .fitContent)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(heights.last == page.controller.webView.bounds.height)
+
+        // After the image fails to load, the view can shrink to the content's height.
+        open.finish()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try #require(heights.last) < 100)
+    }
+
     @Test func returningAWebViewToThePoolResetsIt() async throws {
         let pool = MarkdownWebViewPool()
         let page = Page(width: 300, controller: pool.take())
@@ -404,6 +426,34 @@ struct Page {
         _ = try await page.evaluate("document.querySelector('#content a').click()")
         try await Task.sleep(for: .milliseconds(100))
         #expect(page.openedURLs.value.isEmpty)
+    }
+
+    @Test func warmingAPoolLoadsOnePageForEachCommentUpToTheLimit() async throws {
+        let pool = MarkdownWebViewPool()
+        let inUse = pool.take()
+        await pool.warm(for: 3)
+        #expect(pool.created == 3)
+        let first = pool.take()
+        #expect(first !== inUse)
+        // The page loads although the web view isn't in a window.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !first.isReady, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(first.isReady)
+
+        await pool.warm(for: 2)
+        #expect(pool.created == 3)
+        await pool.warm(for: 100)
+        #expect(pool.created == MarkdownWebViewPool.warmLimit)
+    }
+
+    @Test func aMeasuredHeightReplacesTheEstimateOnlyAtTheMeasuredWidth() {
+        let heights = MarkdownHeights()
+        let markdown = String(repeating: "word ", count: 100)
+        let (narrow, wide) = (heights.height(of: markdown, width: 200), heights.height(of: markdown, width: 400))
+        #expect(narrow > wide)
+        heights[markdown, width: 200] = 999
+        #expect(heights.height(of: markdown, width: 200) == 999)
+        #expect(heights.height(of: markdown, width: 400) == wide)
     }
 
     /// The view must settle on its content height instead of resizing forever.
