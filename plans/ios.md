@@ -246,7 +246,8 @@ file, and a lockfile whose diff GitHub didn't send. The demo has the whole text 
 show hidden lines, the whole file, and the rendered diff. One repository has invented issues, and four of the pull
 requests form a stack whose bottom pull request is merged. The invented review
 has two pending comments, saved in a temporary directory that each launch
-creates.
+creates. A pull request's description, first comment, review, and one thread
+comment have reactions, and so does the first comment of an issue.
 
 `DemoChecks` responds to requests for a check's log, steps, and summary with
 invented data. It returns a 403 error for every request to run a job again, so
@@ -801,6 +802,13 @@ graph TD
   by date. A thread is sorted by the date of its first comment, and a resolved
   thread starts collapsed. The user replies to a thread from its line in the
   diff, not from the timeline.
+- **Reactions** show as a row of chips under the text of a description, a
+  comment, or a review. Tapping a chip adds or removes the user's reaction,
+  and the smiley button in the card's header lists GitHub's eight reactions.
+  The issue page and the diff's comment sheet show the same two views,
+  `ReactionBar` and `ReactionButton` in `HermesUI`.
+  [store.md](store.md#which-answer-wins) describes how the store sends a
+  reaction.
 - **The comment box** is at the bottom of the page. See
   [The comment box](#the-comment-box).
 - **At an accessibility text size**, the Merge menu is under the Review button,

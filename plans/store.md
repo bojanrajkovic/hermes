@@ -34,11 +34,11 @@ graph TD
 | `repositories` | Each repository's URL, visibility, and open issue count. | The account's repository load and every issue page. |
 | `accounts[login]` | The account's open pull requests and repositories, as keys, plus its review signals and load state. | The account's refresh. |
 | `issueLists[repo]` | The loaded part of a repository's open issues, as keys, and its cursor. | Issue pages. |
-| `details[key]` | A pull request's description, conversation, reviews, commits, and review threads. The conversation tab and the diff's review threads read it. | The pull request's poll, webhook changes, a submitted review, and a sent comment. |
+| `details[key]` | A pull request's commits, and its description, conversation, reviews, and review threads with their reactions. The conversation tab and the diff's review threads read it. | The pull request's poll, webhook changes, a submitted review, a sent comment, and the user's reactions. |
 | `readiness[key]` | Whether a pull request can merge, how, and which checks merging requires. | The pull request's poll, when its head, update time, or checks change, and after Hermes merges it, turns its auto-merge on or off, or marks it ready for review. |
 | `revisions[key]` | A pull request's head commit, update time, and viewed files. | The pull request's poll, the diff's own load, and viewed marks. |
 | `checks[commit]` | A commit's checks, keyed by repository and commit SHA, so a pull request's checks are its head commit's. The checks tab and the conversation's summary read the same list. | The commit's poll, webhook changes, retries, and reruns. |
-| `issueDetails[key]` | An issue's description and first 100 comments. The comment count is in the issue's record, which the detail load also writes, so the row and the detail show the same number. | The issue view, when it opens and when the issue's update time moves, and a sent comment, which also raises the count. |
+| `issueDetails[key]` | An issue's description and first 100 comments, with their reactions. The comment count is in the issue's record, which the detail load also writes, so the row and the detail show the same number. | The issue view, when it opens and when the issue's update time moves. A sent comment, which also raises the count. The user's reactions. |
 | `stacks[stackID]` | The members of a stack as GitHub lists them, bottom first, merged and closed ones included. The merge confirmation and the iOS stack page read it. | The Merge menu, before it asks for confirmation. The stack page, when it opens and when the user pulls it down. |
 | `viewer` | The signed-in user's login. | Sign-in. |
 
@@ -192,6 +192,34 @@ drops its answer.
 A comment sent from Hermes joins the loaded conversation when GitHub answers.
 A webhook or a reload may have brought it already, so it is added only when
 no comment with its ID is there.
+
+`toggleReaction(_:on:in:)` adds or removes the user's reaction to a
+description, comment, or review. The change shows at once, before GitHub
+answers:
+
+```mermaid
+sequenceDiagram
+    participant V as Chip or menu
+    participant S as GitHubStore
+    participant G as GitHub
+    V->>S: toggleReaction
+    S->>S: show the change in the loaded detail
+    S->>G: addReaction or removeReaction, after the subject's earlier changes
+    alt GitHub accepts
+        G-->>S: the subject's reactions
+    else GitHub refuses
+        G-->>S: error
+        S-->>V: throws
+    end
+    S->>S: when no change is waiting, show the reactions that GitHub last confirmed
+```
+
+The store sends the changes to one description, comment, or review one at a
+time. If the user taps a chip twice quickly, the store sends the add, waits for
+GitHub's answer, and then sends the remove. It shows an answer only when no
+later change is waiting, so the first answer can't undo the second tap. Each
+reaction also raises the detail's counter, `detailWrites`, so a detail load
+that was already running runs again.
 
 Webhook payloads use `AppliedPayloads`. A payload older than the last one a
 pull request took is dropped, and a load that ran while a payload arrived

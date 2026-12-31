@@ -77,6 +77,12 @@ carry.
 
 A row's fields go into the pull request's record through `GitHubStore.apply`.
 
+A payload doesn't include whether the viewer reacted to a comment or review.
+When a webhook reports an edited comment or review, Hermes keeps the reactions
+it already loaded. A reaction doesn't trigger a webhook or change the update
+time of its pull request or issue, so another person's reaction shows only
+after something else reloads the detail.
+
 Deliveries can arrive out of order. A `pull_request` payload carries the time
 GitHub last changed the pull request, and `GitHubStore.apply` drops a payload
 that is older than the last one its row took. A dropped payload whose event
