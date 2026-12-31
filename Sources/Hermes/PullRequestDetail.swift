@@ -403,7 +403,8 @@ struct ConversationView: View {
                 if let value = detail {
                     CommentCard(
                         author: pullRequest.author, verb: "opened this pull request", date: pullRequest.createdAt,
-                        markdown: value.body, baseURL: pullRequest.url
+                        markdown: value.body, baseURL: pullRequest.url,
+                        subject: ReactionSubject(id: value.id, key: pullRequest.key, store: model.github)
                     )
                     if !value.requestedReviewers.isEmpty { reviewers(value.requestedReviewers) }
                 } else if let error = model.github.detailErrors[pullRequest.key] {
@@ -460,7 +461,9 @@ struct ConversationView: View {
                         ForEach(entries) { entry in
                             CommentCard(
                                 author: entry.author, verb: entry.kind.verb, date: entry.date, markdown: entry.body,
-                                baseURL: pullRequest.url, badge: entry.kind.badge
+                                baseURL: pullRequest.url,
+                                subject: ReactionSubject(id: entry.id, key: pullRequest.key, store: model.github),
+                                badge: entry.kind.badge
                             )
                             .id(entry.id)
                         }
@@ -552,9 +555,11 @@ struct CommentCard: View {
     let date: Date?
     let markdown: String
     let baseURL: URL
+    let subject: ReactionSubject
     var badge: (symbol: String, tint: Color)?
 
     var body: some View {
+        let isEmpty = markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.rowMetaSpacing) {
                 AvatarView(url: author?.avatarURL, size: 20)
@@ -563,13 +568,14 @@ struct CommentCard: View {
                 Text(verb).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 if let date { RelativeTime(date).foregroundStyle(.secondary) }
+                ReactionButton(subject)
             }
             .font(.callout)
             .padding(.horizontal, Theme.cardPadding)
             .padding(.vertical, 8)
             .background(Theme.cardHeaderFill)
 
-            if markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if isEmpty {
                 if badge == nil {
                     Text("No description provided.")
                         .foregroundStyle(.secondary)
@@ -580,6 +586,10 @@ struct CommentCard: View {
                 MarkdownView(markdown: markdown, baseURL: baseURL, sizing: .fitContent)
                     .padding(Theme.cardPadding)
             }
+            ReactionBar(subject)
+                .padding([.horizontal, .bottom], Theme.cardPadding)
+                // A review without a summary has no text above the reactions, only the header.
+                .padding(.top, isEmpty && badge != nil ? Theme.cardPadding : 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .textBackgroundColor))

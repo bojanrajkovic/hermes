@@ -22,7 +22,8 @@ struct IssueDetailView: View {
                     if let value = detail {
                         CommentCard(
                             author: issue.author, verb: "opened this issue", date: issue.createdAt,
-                            markdown: value.body, baseURL: issue.url
+                            markdown: value.body, baseURL: issue.url,
+                            subject: ReactionSubject(id: issue.id, key: key, store: model.github)
                         )
                     } else if let error = model.github.issueDetailErrors[key] {
                         ContentUnavailableView {
@@ -61,7 +62,8 @@ struct IssueDetailView: View {
                             ForEach(comments) { comment in
                                 CommentCard(
                                     author: comment.author, verb: "commented", date: comment.createdAt,
-                                    markdown: comment.body, baseURL: issue.url
+                                    markdown: comment.body, baseURL: issue.url,
+                                    subject: ReactionSubject(id: comment.id, key: key, store: model.github)
                                 )
                                 .id(comment.id)
                             }

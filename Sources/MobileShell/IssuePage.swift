@@ -70,7 +70,8 @@ struct IssuePage: View {
         if let detail = store.issueDetails[key] {
             CommentCard(
                 author: issue.author, verb: "opened this issue", date: issue.createdAt, markdown: detail.body,
-                baseURL: issue.url, emptyText: "No description provided."
+                baseURL: issue.url, subject: ReactionSubject(id: issue.id, key: key, store: store),
+                emptyText: "No description provided."
             )
 
             if !issue.linkedPullRequests.isEmpty {
@@ -85,7 +86,7 @@ struct IssuePage: View {
             ForEach(detail.comments) { comment in
                 CommentCard(
                     author: comment.author, verb: "commented", date: comment.createdAt, markdown: comment.body,
-                    baseURL: issue.url
+                    baseURL: issue.url, subject: ReactionSubject(id: comment.id, key: key, store: store)
                 )
             }
         } else if let error = store.issueDetailErrors[key] {

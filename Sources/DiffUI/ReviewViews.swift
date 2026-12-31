@@ -105,8 +105,16 @@ struct ThreadView: View {
             if !isCollapsed {
                 ForEach(thread.comments) { comment in
                     Divider()
-                    CommentView(author: comment.author, date: comment.createdAt, markdown: comment.body, baseURL: review.pullRequest.url)
-                        .padding(ReviewMetrics.cardPadding)
+                    let subject = review.reactionSubject(comment)
+                    VStack(alignment: .leading, spacing: 6) {
+                        CommentView(
+                            author: comment.author, date: comment.createdAt, markdown: comment.body, baseURL: review.pullRequest.url
+                        ) {
+                            ReactionButton(subject)
+                        }
+                        ReactionBar(subject)
+                    }
+                    .padding(ReviewMetrics.cardPadding)
                 }
                 ForEach(review.layout.replies[thread.id] ?? []) { draft in
                     Divider()
@@ -249,12 +257,6 @@ private struct CommentView<Accessory: View>: View {
         .frame(width: ReviewMetrics.avatarSize, height: ReviewMetrics.avatarSize)
         .clipShape(Circle())
         .accessibilityHidden(true)
-    }
-}
-
-extension CommentView where Accessory == EmptyView {
-    init(author: User?, date: Date?, markdown: String, baseURL: URL) {
-        self.init(author: author, date: date, markdown: markdown, baseURL: baseURL) { EmptyView() }
     }
 }
 
