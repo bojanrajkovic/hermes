@@ -26,7 +26,8 @@ private let lastVisit = Date(timeIntervalSince1970: 1_000)
 private func comment(_ id: String, by login: String?, secondsAfterVisit: TimeInterval) -> GitHubKit.Comment {
     let author = login.map { User(login: $0, avatarURL: URL(string: "https://example.com/\($0).png")!, isBot: false) }
     return Comment(
-        id: id, databaseID: 1, author: author, body: "A comment", createdAt: lastVisit.addingTimeInterval(secondsAfterVisit)
+        id: id, databaseID: 1, author: author, body: "A comment", createdAt: lastVisit.addingTimeInterval(secondsAfterVisit),
+        reactions: []
     )
 }
 

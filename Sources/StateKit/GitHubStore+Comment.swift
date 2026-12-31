@@ -18,7 +18,7 @@ extension GitHubStore {
 
         if applyToDetail(.comment(comment, deleted: false), for: key) { return }
         guard let detail = issueDetails[key], !detail.comments.contains(where: { $0.id == comment.id }) else { return }
-        issueDetails[key] = IssueDetail(body: detail.body, comments: detail.comments + [comment])
+        issueDetails[key]?.comments.append(comment)
         issues[key]?.commentCount += 1
     }
 }

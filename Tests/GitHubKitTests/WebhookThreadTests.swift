@@ -6,7 +6,7 @@ import Testing
 private typealias Comment = GitHubKit.Comment
 
 private func comment(_ databaseID: Int, _ body: String = "A comment") -> Comment {
-    Comment(id: "PRRC_\(databaseID)", databaseID: databaseID, author: nil, body: body, createdAt: .distantPast)
+    Comment(id: "PRRC_\(databaseID)", databaseID: databaseID, author: nil, body: body, createdAt: .distantPast, reactions: [])
 }
 
 private func thread(_ id: String, resolved: Bool = false, _ comments: [Comment]) -> ReviewThread {

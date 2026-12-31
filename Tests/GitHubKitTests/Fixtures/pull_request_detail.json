@@ -4,6 +4,16 @@
       "pullRequest": {
         "id": "PR_kwDOVkPx6c8AAAABOQYNoQ",
         "body": "A builder query is a JSON spec with Honeycomb's field names. `parseSpec` checks one and fills in its defaults, or returns issues that name the wrong field and list what's allowed there.\n\nThe zod schema is generated from the registry: one variant per dataset, and within it one filter variant per column. So a spec can only name that dataset's columns, with the operations and values each column's kind allows. Three checks span fields: a calculation, breakdown, or order appears once, an order names a calculation or breakdown of the same spec, and a having names a calculation and compares with a value of the kind it gives.\n\n- `COUNT` takes no column, `COUNT_DISTINCT` takes any, `SUM`, `AVG`, and the percentiles take a metric, and `MIN` and `MAX` take any number, integer, timestamp, or date column.\n- Dates and times are ISO text. A time must carry its offset.\n- Each dataset now declares its grain, and a spec can't bucket finer than it: `nights` allows `night`, `week`, and `month`.\n- A spec without a granularity asks for totals only.\n- A query covers at most 3,660 nights, and a finer granularity fewer: `2s` one night, `30s` a week, `1m` a fortnight, `5m` a month, `15m` a quarter, and `1h` a year. A spec over the limit is refused with the steps its range allows.\n- `granularity: \"auto\"` picks the finest allowed step that gives one group at most 300 buckets. The pick depends only on the spec, and `granularityOf` returns it.\n\nThe schema is as exact as the registry allows, which makes it large as JSON Schema (about 68,000 characters). What an agent tool publishes is that tool's choice; it validates with this schema either way.\n\n`@airway/contract/query/arbitrary` has fast-check arbitraries of valid specs, built from the registry, for tests of anything that takes a spec. fast-check stays a dev dependency: only tests import them.\n\nPart of #6.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+        "reactionGroups": [
+          { "content": "THUMBS_UP", "viewerHasReacted": true, "reactors": { "totalCount": 3 } },
+          { "content": "THUMBS_DOWN", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+          { "content": "LAUGH", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+          { "content": "HOORAY", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+          { "content": "CONFUSED", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+          { "content": "HEART", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+          { "content": "ROCKET", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+          { "content": "EYES", "viewerHasReacted": false, "reactors": { "totalCount": 1 } }
+        ],
         "comments": {
           "nodes": []
         },
@@ -18,7 +28,10 @@
               },
               "state": "COMMENTED",
               "body": "",
-              "submittedAt": "2026-11-11T02:14:53Z"
+              "submittedAt": "2026-11-11T02:14:53Z",
+              "reactionGroups": [
+                { "content": "HEART", "viewerHasReacted": false, "reactors": { "totalCount": 2 } }
+              ]
             }
           ]
         },
@@ -105,7 +118,10 @@
                       "avatarUrl": "https://avatars.githubusercontent.com/u/110747?v=4"
                     },
                     "body": "Is this doc comment still correct?",
-                    "createdAt": "2026-11-11T02:14:53Z"
+                    "createdAt": "2026-11-11T02:14:53Z",
+                    "reactionGroups": [
+                      { "content": "ROCKET", "viewerHasReacted": true, "reactors": { "totalCount": 1 } }
+                    ]
                   }
                 ]
               }

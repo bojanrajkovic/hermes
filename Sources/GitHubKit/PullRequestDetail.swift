@@ -28,13 +28,30 @@ public struct Review: Sendable, Hashable, Identifiable, Codable {
     public let body: String
     /// Nil while the review is pending.
     public let submittedAt: Date?
+    /// The reactions to the summary.
+    public var reactions: [ReactionGroup]
 
-    public init(id: String, author: User?, state: State, body: String, submittedAt: Date?) {
+    private enum CodingKeys: String, CodingKey {
+        case id, author, state, body, submittedAt, reactions = "reactionGroups"
+    }
+
+    public init(id: String, author: User?, state: State, body: String, submittedAt: Date?, reactions: [ReactionGroup]) {
         self.id = id
         self.author = author
         self.state = state
         self.body = body
         self.submittedAt = submittedAt
+        self.reactions = reactions
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        author = try container.decodeIfPresent(User.self, forKey: .author)
+        state = try container.decode(State.self, forKey: .state)
+        body = try container.decode(String.self, forKey: .body)
+        submittedAt = try container.decodeIfPresent(Date.self, forKey: .submittedAt)
+        reactions = try container.decodeReactions(forKey: .reactions)
     }
 }
 
@@ -116,7 +133,7 @@ public struct ReviewThread: Sendable, Hashable, Identifiable {
     /// True when a later commit changed the lines the thread is on.
     public let isOutdated: Bool
     /// Oldest first.
-    public let comments: [Comment]
+    public var comments: [Comment]
 
     public init(
         id: String, path: String, line: Int?, startLine: Int?, diffSide: DiffSide, startDiffSide: DiffSide?,
@@ -172,21 +189,24 @@ public struct PullRequestDetail: Sendable, Hashable, Identifiable {
     public let id: String
     /// Markdown.
     public let body: String
+    /// The reactions to the description.
+    public var reactions: [ReactionGroup]
     /// Conversation comments, oldest first. Review comments are in `reviewThreads`.
-    public let comments: [Comment]
+    public var comments: [Comment]
     /// Oldest first.
-    public let reviews: [Review]
+    public var reviews: [Review]
     public let requestedReviewers: [RequestedReviewer]
     /// Oldest first.
     public let commits: [Commit]
     public var reviewThreads: [ReviewThread]
 
     public init(
-        id: String, body: String, comments: [Comment], reviews: [Review],
+        id: String, body: String, reactions: [ReactionGroup], comments: [Comment], reviews: [Review],
         requestedReviewers: [RequestedReviewer], commits: [Commit], reviewThreads: [ReviewThread]
     ) {
         self.id = id
         self.body = body
+        self.reactions = reactions
         self.comments = comments
         self.reviews = reviews
         self.requestedReviewers = requestedReviewers
@@ -197,7 +217,7 @@ public struct PullRequestDetail: Sendable, Hashable, Identifiable {
 
 extension PullRequestDetail: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, body, comments, reviews, reviewRequests, commits, reviewThreads
+        case id, body, reactionGroups, comments, reviews, reviewRequests, commits, reviewThreads
     }
 
     // Null when the requested reviewer is a team the viewer cannot see.
@@ -208,6 +228,7 @@ extension PullRequestDetail: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         body = try container.decode(String.self, forKey: .body)
+        reactions = try container.decodeReactions(forKey: .reactionGroups)
         comments = try container.decode(Connection<Comment>.self, forKey: .comments).nodes
         reviews = try container.decode(Connection<Review>.self, forKey: .reviews).nodes
         requestedReviewers = try container.decode(Connection<Request>.self, forKey: .reviewRequests)
@@ -221,6 +242,7 @@ extension PullRequestDetail: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(body, forKey: .body)
+        try container.encode(reactions, forKey: .reactionGroups)
         try container.encode(Connection(comments), forKey: .comments)
         try container.encode(Connection(reviews), forKey: .reviews)
         try container.encode(Connection(requestedReviewers.map(Request.init)), forKey: .reviewRequests)

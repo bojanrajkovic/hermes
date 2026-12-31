@@ -18,16 +18,18 @@ private func author(_ login: String, type: String = "User") -> [String: Any] {
     ["login": login, "avatar_url": "https://example.com/\(login).png", "type": type]
 }
 
-private func comment(_ id: String, _ body: String = "A comment") -> Comment {
+private let thumbsUp = [ReactionGroup(kind: .thumbsUp, count: 2, viewerHasReacted: true)]
+
+private func comment(_ id: String, _ body: String = "A comment", reactions: [ReactionGroup] = []) -> Comment {
     Comment(
         id: id, databaseID: 1, author: User(login: "octocat", avatarURL: URL(string: "https://example.com/a.png")!, isBot: false),
-        body: body, createdAt: .distantPast
+        body: body, createdAt: .distantPast, reactions: reactions
     )
 }
 
 private func detail(comments: [Comment] = [], reviews: [Review] = []) -> PullRequestDetail {
     PullRequestDetail(
-        id: "PR_7", body: "The description", comments: comments, reviews: reviews, requestedReviewers: [],
+        id: "PR_7", body: "The description", reactions: thumbsUp, comments: comments, reviews: reviews, requestedReviewers: [],
         commits: [Commit(oid: "abc", headline: "A commit")], reviewThreads: []
     )
 }
@@ -46,7 +48,7 @@ struct WebhookDetailTests {
                     login: "bojanrajkovic", avatarURL: URL(string: "https://avatars.githubusercontent.com/u/110747?v=4")!,
                     isBot: false
                 ),
-                body: "Capture test: PR comment.", createdAt: date("2026-11-15T22:12:59Z")
+                body: "Capture test: PR comment.", createdAt: date("2026-11-15T22:12:59Z"), reactions: []
             ),
             deleted: false
         ))
@@ -77,7 +79,7 @@ struct WebhookDetailTests {
 
         #expect(change == .review(Review(
             id: "PRR_1", author: User(login: "hubot", avatarURL: URL(string: "https://example.com/hubot.png")!, isBot: false),
-            state: expected, body: "Looks right.", submittedAt: date("2026-11-15T22:13:00Z")
+            state: expected, body: "Looks right.", submittedAt: date("2026-11-15T22:13:00Z"), reactions: []
         )))
     }
 
@@ -136,6 +138,16 @@ struct WebhookDetailTests {
         #expect(new?.comments.map(\.body) == ["A comment", "Edited", "A comment"])
     }
 
+    @Test func anEditedCommentOrReviewKeepsItsReactions() {
+        func review(_ body: String, reactions: [ReactionGroup]) -> Review {
+            Review(id: "PRR_1", author: nil, state: .commented, body: body, submittedAt: .distantPast, reactions: reactions)
+        }
+        let old = detail(comments: [comment("IC_1", reactions: thumbsUp)], reviews: [review("Good", reactions: thumbsUp)])
+
+        #expect(old.applying(.comment(comment("IC_1", "Edited"), deleted: false))?.comments == [comment("IC_1", "Edited", reactions: thumbsUp)])
+        #expect(old.applying(.review(review("Edited", reactions: [])))?.reviews == [review("Edited", reactions: thumbsUp)])
+    }
+
     @Test func aDeletedCommentLeavesAndOneNotHeldChangesNothing() {
         let old = detail(comments: [comment("IC_1"), comment("IC_2")])
 
@@ -144,8 +156,8 @@ struct WebhookDetailTests {
     }
 
     @Test func aReviewJoinsTheReviewsAndADismissalReplacesItsCopy() {
-        let approved = Review(id: "PRR_1", author: nil, state: .approved, body: "Good", submittedAt: .distantPast)
-        let dismissed = Review(id: "PRR_1", author: nil, state: .dismissed, body: "Good", submittedAt: .distantPast)
+        let approved = Review(id: "PRR_1", author: nil, state: .approved, body: "Good", submittedAt: .distantPast, reactions: [])
+        let dismissed = Review(id: "PRR_1", author: nil, state: .dismissed, body: "Good", submittedAt: .distantPast, reactions: [])
 
         let submitted = detail().applying(.review(approved))
         #expect(submitted?.reviews == [approved])
@@ -165,7 +177,7 @@ struct WebhookDetailTests {
         let new = try #require(old.applying(.pullRequest(fields(body: "A new description"), reloads: false)))
 
         #expect(new.body == "A new description")
-        #expect((new.id, new.comments, new.commits) == (old.id, old.comments, old.commits))
+        #expect((new.id, new.reactions, new.comments, new.commits) == (old.id, old.reactions, old.comments, old.commits))
     }
 
     @Test func aReviewRequestReplacesTheRequestedReviewers() throws {

@@ -20,7 +20,8 @@ extension PullRequest {
         """
 }
 
-let commentFields = "id databaseId author { \(userFields) } body createdAt"
+let reactionFields = "reactionGroups { content viewerHasReacted reactors { totalCount } }"
+let commentFields = "id databaseId author { \(userFields) } body createdAt \(reactionFields)"
 
 // MARK: Profile
 
@@ -230,7 +231,7 @@ extension GitHubClient {
     /// - Throws: `GitHubError.graphQL` with type `NOT_FOUND` when the
     ///   repository or pull request does not exist or is not visible.
     public func pullRequestDetail(repository: RepositoryRef, number: Int) async throws -> PullRequestDetail {
-        let reviewFields = "id author { \(userFields) } state body submittedAt"
+        let reviewFields = "id author { \(userFields) } state body submittedAt \(reactionFields)"
         // shortcut: the first 100 comments of a thread; page them when a real
         // thread has more.
         let threadFields = """
@@ -241,7 +242,7 @@ extension GitHubClient {
             query($owner: String!, $name: String!, $number: Int!) {
               repository(owner: $owner, name: $name) {
                 pullRequest(number: $number) {
-                  id body
+                  id body \(reactionFields)
                   comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { \(commentFields) } }
                   reviews(first: 100) { pageInfo { hasNextPage endCursor } nodes { \(reviewFields) } }
                   reviewRequests(first: 50) {
@@ -262,6 +263,7 @@ extension GitHubClient {
         return PullRequestDetail(
             id: first.detail.id,
             body: first.detail.body,
+            reactions: first.detail.reactions,
             comments: first.detail.comments + (try await rest(of: "comments", commentFields, after: first.commentsCursor)),
             reviews: first.detail.reviews + (try await rest(of: "reviews", reviewFields, after: first.reviewsCursor)),
             requestedReviewers: first.detail.requestedReviewers,
@@ -486,7 +488,10 @@ extension GitHubClient {
         let query = """
             query($owner: String!, $name: String!, $number: Int!) {
               repository(owner: $owner, name: $name) {
-                issue(number: $number) { body comments(first: 100) { totalCount nodes { \(commentFields) } } }
+                issue(number: $number) {
+                  body \(reactionFields)
+                  comments(first: 100) { totalCount nodes { \(commentFields) } }
+                }
               }
             }
             """

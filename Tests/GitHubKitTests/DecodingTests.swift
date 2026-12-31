@@ -139,6 +139,7 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         let detail = try graphQLFixture("issue_detail", as: RepositoryData<IssueField>.self).repository.issue
 
         #expect(detail.body.count == 3276)
+        #expect(detail.reactions == [ReactionGroup(kind: .hooray, count: 4, viewerHasReacted: false)])
         #expect(detail.comments.isEmpty)
     }
 
@@ -178,6 +179,21 @@ func graphQLFixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
         #expect(!thread.isOutdated)
         #expect(thread.comments.count == 1)
         #expect(thread.comments[0].author?.login == "bojanrajkovic")
+    }
+
+    @Test func reactionsDecodeWithoutTheKindsNobodyUsed() throws {
+        let detail = try graphQLFixture(
+            "pull_request_detail", as: RepositoryData<PullRequestField<PullRequestDetail>>.self
+        ).repository.pullRequest
+
+        #expect(detail.reactions == [
+            ReactionGroup(kind: .thumbsUp, count: 3, viewerHasReacted: true),
+            ReactionGroup(kind: .eyes, count: 1, viewerHasReacted: false),
+        ])
+        #expect(detail.reviews.first?.reactions == [ReactionGroup(kind: .heart, count: 2, viewerHasReacted: false)])
+        #expect(detail.reviewThreads.first?.comments.first?.reactions == [
+            ReactionGroup(kind: .rocket, count: 1, viewerHasReacted: true),
+        ])
     }
 
     @Test func outdatedThreadsHaveNoLine() throws {

@@ -163,13 +163,14 @@ extension Demo {
     }
 
     /// Returns an invented conversation for `pullRequest`'s page: a description, two comments,
-    /// a review that requests changes, one open review thread, and one resolved thread.
+    /// a review that requests changes, one open review thread, and one resolved thread. The
+    /// description, a comment, the review, and a comment in the open thread have reactions.
     private static func detail(of pullRequest: PullRequest, viewer: User, reviewer: User) -> PullRequestDetail {
         let opened = pullRequest.createdAt
-        func comment(_ id: String, by author: User?, hours: Double, _ body: String) -> Comment {
+        func comment(_ id: String, by author: User?, hours: Double, _ body: String, reactions: [ReactionGroup] = []) -> Comment {
             Comment(
                 id: "\(pullRequest.id)_\(id)", databaseID: abs(id.hashValue), author: author, body: body,
-                createdAt: opened.addingTimeInterval(hours * 3600)
+                createdAt: opened.addingTimeInterval(hours * 3600), reactions: reactions
             )
         }
         func thread(
@@ -195,14 +196,23 @@ extension Demo {
 
                 <img src="https://raw.githubusercontent.com/github/explore/main/topics/swift/swift.png" alt="The Swift logo" width="120">
                 """,
+            reactions: [
+                ReactionGroup(kind: .thumbsUp, count: 3, viewerHasReacted: true),
+                ReactionGroup(kind: .hooray, count: 1, viewerHasReacted: false),
+                ReactionGroup(kind: .rocket, count: 12, viewerHasReacted: false),
+            ],
             comments: [
-                comment("c1", by: reviewer, hours: 3, "Does this also cover a thread that someone resolved on github.com?"),
+                comment(
+                    "c1", by: reviewer, hours: 3, "Does this also cover a thread that someone resolved on github.com?",
+                    reactions: [ReactionGroup(kind: .eyes, count: 1, viewerHasReacted: true)]
+                ),
                 comment("c2", by: pullRequest.author, hours: 21, "Yes. The delivery names the thread either way, and the [webhook docs](https://docs.github.com/webhooks) list both events. [#226](https://github.com/\(pullRequest.repository.owner)/hermes/pull/226) covers a reconnect."),
             ],
             reviews: [
                 Review(
                     id: "\(pullRequest.id)_r1", author: reviewer, state: .changesRequested,
-                    body: "One question about when the reload runs.", submittedAt: opened.addingTimeInterval(6 * 3600)
+                    body: "One question about when the reload runs.", submittedAt: opened.addingTimeInterval(6 * 3600),
+                    reactions: [ReactionGroup(kind: .heart, count: 1, viewerHasReacted: false)]
                 ),
             ],
             requestedReviewers: pullRequest.requestedReviewers.isEmpty ? [] : [.user(viewer)],
@@ -214,7 +224,14 @@ extension Demo {
             reviewThreads: [
                 thread("t1", line: 485, resolved: false, [
                     comment("t1a", by: reviewer, hours: 5, "Should this also run on the tenant's first session?"),
-                    comment("t1b", by: pullRequest.author, hours: 20, "No. The first session has no earlier list to compare with, and a test covers it."),
+                    comment(
+                        "t1b", by: pullRequest.author, hours: 20,
+                        "No. The first session has no earlier list to compare with, and a test covers it.",
+                        reactions: [
+                            ReactionGroup(kind: .thumbsUp, count: 1, viewerHasReacted: true),
+                            ReactionGroup(kind: .laugh, count: 2, viewerHasReacted: false),
+                        ]
+                    ),
                 ]),
                 thread("t2", line: 106, resolved: true, [
                     comment("t2a", by: reviewer, hours: 5.5, "This comment is out of date."),
@@ -227,8 +244,8 @@ extension Demo {
     }
 
     /// Returns five invented open issues of `repository`, most recently updated first, each with
-    /// its description and comments. The first issue has labels, an assignee, and a linked
-    /// pull request.
+    /// its description and comments. The first comment of each issue has a reaction. The first
+    /// issue has labels, an assignee, and a linked pull request.
     private static func demoIssues(
         in repository: RepositoryRef, now: Date, author: User, assignee: User
     ) -> [(issue: Issue, detail: IssueDetail)] {
@@ -247,10 +264,11 @@ extension Demo {
                 state: .open, author: author, labels: labels.map(label), commentCount: comments.count, createdAt: opened,
                 updatedAt: updated, assignees: assignees, linkedPullRequests: linked
             )
-            let detail = IssueDetail(body: body, comments: comments.enumerated().map { index, text in
+            let detail = IssueDetail(body: body, reactions: [], comments: comments.enumerated().map { index, text in
                 Comment(
                     id: "I_\(number)_c\(index)", databaseID: number * 100 + index, author: index.isMultiple(of: 2) ? assignee : author,
-                    body: text, createdAt: opened.addingTimeInterval(Double(index + 1) * 7200)
+                    body: text, createdAt: opened.addingTimeInterval(Double(index + 1) * 7200),
+                    reactions: index == 0 ? [ReactionGroup(kind: .thumbsUp, count: 2, viewerHasReacted: false)] : []
                 )
             })
             return (issue, detail)
