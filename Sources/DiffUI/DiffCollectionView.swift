@@ -33,8 +33,8 @@ struct DiffCollectionContent: Equatable {
 ///
 /// `DiffScrollLayout` contains every row's height, which the coordinator computes without building
 /// the row's cell. So the scroll indicator's size stays the same during a scroll, and the view
-/// builds about a screenful of cells. A card is the exception: its row has an estimated height
-/// until the card has rendered.
+/// builds about a screenful of cells. The row of a card has an estimated height until
+/// the card renders.
 struct DiffCollectionView: UIViewRepresentable {
     let content: DiffCollectionContent
     let files: ChangedFiles
@@ -301,7 +301,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     // MARK: Cards
 
-    /// Where the code of the lines above a card starts.
+    /// Returns the x position where the code starts in the lines above a card.
     private func codeX(digits: Int) -> CGFloat {
         content.metrics.gutterWidth(digits: digits, columns: 2) + content.metrics.markerWidth
     }
@@ -312,7 +312,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return files.cardHeights.height(of: card, replies: replies, in: space).rounded(.up)
     }
 
-    /// Saves a card's height, and updates the layout after every card that changed in this turn of the run loop has reported.
+    /// Saves a card's height. Updates the layout once, after all the cards that changed in this turn of the
+    /// run loop have reported.
     private func measured(_ card: ReviewCard, in space: CardHeights.Space, height: CGFloat) {
         files.cardHeights[CardHeights.Item(card), space] = height
         guard !needsCardHeights else { return }
@@ -320,13 +321,14 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         Task { [weak self] in self?.updateCardHeights() }
     }
 
-    /// Gives the cards their measured heights. What the user is reading stays where it is, and a scroll in progress continues.
+    /// Sets the cards' rows to their measured heights. Adjusts the scroll offset so the text that the user is
+    /// reading stays in place. A scroll in progress continues.
     private func updateCardHeights() {
         needsCardHeights = false
         guard let new = rows.resizingCards({ height(of: $0, digits: $1.digits) }) else { return }
         let old = rows, offset = collectionView.contentOffset.y
-        // The context has no `contentSizeAdjustment`. After a batch update, UIKit can add it to a size of zero, and
-        // the list then jumps to the top. UIKit reads the new size from the layout.
+        // Leave `contentSizeAdjustment` unset. After a batch update, UIKit can add the adjustment to a size of
+        // zero, and the list then jumps to the top. UIKit reads the new size from the layout instead.
         let context = UICollectionViewLayoutInvalidationContext()
         context.contentOffsetAdjustment = CGPoint(x: 0, y: old.visibleTop(keeping: offset, in: new) - offset)
         layout.rows = new
@@ -531,16 +533,17 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     /// Returns the line whose comment badge is at `point`. A line has a badge when it has threads,
     /// pending comments, or the comment being written. The badge is at the end of its line.
     private func badgedLine(at point: CGPoint) -> (file: FileDiff.ID, line: DiffLine)? {
-        guard point.x > laidOutSize.width - Theme.tapSize, let (file, line) = line(at: point),
-              rows.sections.first(where: { $0.file == file })?.badges[line.numbers] != nil
+        guard point.x > laidOutSize.width - Theme.tapSize, let (section, row, _) = row(at: point),
+              case .unified(let cell) = row.kind, section.badges[cell.line.numbers] != nil
         else { return nil }
-        return (file, line)
+        return (section.file, cell.line)
     }
 
-    /// Returns the line whose badge is just below `point`. A line is less tall than a finger needs, so a
-    /// badge also responds on the end of the line above it. The line below it is usually a card.
+    /// Returns the line whose badge is just below `point`. A line is shorter than `Theme.tapSize`, so a
+    /// tap on the end of the line above a badge also counts as a tap on the badge. The row below the badge is
+    /// usually a card.
     private func badgedLine(below point: CGPoint) -> (file: FileDiff.ID, line: DiffLine)? {
-        guard line(at: point) != nil, let (_, _, indexPath) = row(at: point),
+        guard let (_, row, indexPath) = row(at: point), case .unified = row.kind,
               let bottom = collectionView.layoutAttributesForItem(at: indexPath)?.frame.maxY,
               bottom - point.y < Theme.tapSize - content.metrics.lineHeight
         else { return nil }

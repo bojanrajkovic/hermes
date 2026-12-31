@@ -10,8 +10,8 @@ import SyntaxKit
 ///
 /// A bar in the gutter marks each line that the pull request added or changed. The rest
 /// works as in the diff:
-/// - A line's review threads and pending comments are cards under the line. A note at the top of the
-///   page counts the ones on deleted lines, which the page doesn't have.
+/// - A line's review threads and pending comments are cards under the line. A note at the top
+///   shows how many are on deleted lines, because the page shows only the new version of the file.
 /// - A tap on an identifier looks up its definition.
 /// - A tap on a line's comment badge, or a long press on a line of the diff, starts a comment.
 struct FileContentView: View {
@@ -233,7 +233,7 @@ private struct FileLines: View {
 
 /// The review threads and pending comments of one line, as cards under it.
 private struct LineCards: View {
-    /// Zero-based.
+    /// The zero-based line.
     let line: Int
     /// The width of the widest line number, in digits.
     let digits: Int
@@ -254,8 +254,8 @@ private struct LineCards: View {
     }
 }
 
-/// Counts the review threads and pending comments on the lines that the pull request deletes from a file.
-/// A tap shows the first one in the diff. Shows nothing when there are none.
+/// Shows how many review threads and pending comments are on the lines that the pull request deletes from a
+/// file. A tap shows the first one in the diff. The note is hidden when the count is zero.
 private struct DeletedLinesNote: View {
     let files: ChangedFiles
     let diff: FileDiff
@@ -290,8 +290,9 @@ struct CodeLineRow: View {
     /// Runs when the user taps an identifier. The second argument is whether the definition sheet would
     /// cover the row.
     var onTapIdentifier: ((Identifier, _ isLow: Bool) -> Void)?
-    /// Runs when the user taps a comment badge. The argument is the badge's zero-based line: this line, or
-    /// the next one when the tap is just above that line's badge. A line is less tall than a finger needs.
+    /// Runs when the user taps a comment badge. The argument is the badge's zero-based line. A tap at
+    /// the end of this row can also count as a tap on the next line's badge, because a line is shorter than
+    /// `Theme.tapSize`.
     var onTapBadge: (_ line: Int) -> Void = { _ in }
     @Environment(\.diffMetrics) private var metrics
     @Environment(\.fileMarks) private var marks
@@ -364,12 +365,12 @@ struct CodeLineRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint(badge == nil ? "" : "Starts a comment")
-        // VoiceOver's double tap taps the badge, or the line number of a line without one, where a tap does
-        // nothing. A tap in the middle of the row could look up an identifier instead.
+        // On a line with a badge, VoiceOver's double tap taps the badge. On any other line, it taps the line
+        // number, where a tap does nothing. A tap in the middle of the row could look up an identifier instead.
         .accessibilityActivationPoint(badge == nil ? .leading : UnitPoint(x: 0.98, y: 0.5))
     }
 
-    /// Where the code of each line starts.
+    /// Returns the x position where each line's code starts.
     static func codeX(digits: Int, metrics: DiffMetrics) -> CGFloat {
         // The line number has three characters after it.
         DiffMetrics.gutterPadding + CGFloat(digits + 3) * metrics.characterWidth

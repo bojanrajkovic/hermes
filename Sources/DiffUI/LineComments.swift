@@ -10,8 +10,9 @@ extension ReviewModel.LineRef: Identifiable {
 }
 
 extension View {
-    /// Shows the editor of the comment being written, in a sheet. The view shows the threads and the pending
-    /// comments itself, as cards. When GitHub wouldn't accept a comment, a note at the bottom says why.
+    /// Shows the editor of the comment being written, in a sheet. The modified view has its own cards for
+    /// the threads and the pending comments. If GitHub wouldn't accept a comment on the chosen lines, a note at
+    /// the bottom explains why.
     ///
     /// - Parameter isActive: False while a page covers this view, because the page shows the sheet instead.
     func commentEditor(in files: ChangedFiles, isActive: Bool = true) -> some View {
@@ -19,8 +20,8 @@ extension View {
             .modifier(ShowsNotice(review: isActive ? files.review : nil))
     }
 
-    /// Shows the comments of the line that the review has focused, in a sheet. A page that has no lines of
-    /// code to show the comments under uses it.
+    /// Shows the comments of the line that the review has focused, in a sheet. The rendered Markdown page
+    /// uses this sheet, because it has no lines of code to put cards under.
     func lineComments(in files: ChangedFiles) -> some View {
         modifier(ShowsLineSheet(files: files, isActive: true, showsComments: true))
     }
@@ -59,7 +60,8 @@ extension View {
 private struct ShowsLineSheet: ViewModifier {
     let files: ChangedFiles
     let isActive: Bool
-    /// Whether the sheet also lists the line's comments. If not, it shows only while the user writes a comment.
+    /// Whether the sheet also lists the line's comments. If false, the sheet is open only while the user writes
+    /// a comment.
     let showsComments: Bool
 
     func body(content: Content) -> some View {
@@ -86,7 +88,8 @@ private struct ShowsLineSheet: ViewModifier {
     }
 }
 
-/// Says for a few seconds why GitHub wouldn't accept a comment on the lines that the user chose.
+/// Shows a note that explains why GitHub wouldn't accept a comment on the chosen lines, and hides it after
+/// five seconds.
 private struct ShowsNotice: ViewModifier {
     let review: ReviewModel?
 
@@ -109,7 +112,8 @@ private struct LineCommentsSheet: View {
     let files: ChangedFiles
     let review: ReviewModel
     let line: ReviewModel.LineRef
-    /// If false, the sheet is blank while it closes after the user adds or cancels a comment.
+    /// Whether the sheet lists the line's comments when the user isn't writing. If false, the sheet is blank
+    /// while it closes.
     let showsComments: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var detent = PresentationDetent.medium

@@ -3,9 +3,9 @@ import MarkdownUI
 import SwiftUI
 import UIKit
 
-/// The review cards of the iOS diff that have a view. A card has a web view for each comment, and a web view
-/// loads its page each time it is created. So a card keeps its view after its row scrolls off the
-/// screen, until the row is more than one screen height away.
+/// Stores the views of the review cards near the screen. A card has a web view for each comment, and a new
+/// web view has to load its page. To avoid loading pages again, a card keeps its view until its row is more
+/// than one screen height away.
 @MainActor
 final class DiffCards {
     /// The values that the cards read from the SwiftUI environment, such as the action that opens a link. A
@@ -18,7 +18,7 @@ final class DiffCards {
     /// Shows a card in a cell. Reuses the card's view when it has one.
     func show(_ card: ReviewCardView, of row: RowID, in cell: CardCell, under parent: UIViewController?) {
         // Until the layout has the card's measured height, the row can be taller or shorter than the card. With
-        // the zero minimum, a card that is too tall extends past the bottom of its row only.
+        // the zero minimum, a card that is too tall extends past only the bottom of its row.
         let root = AnyView(card.frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
             .environment(\.markdownWebViewPool, webViews)
             .environment(\.openURL, environment.openURL).environment(\.signImageURL, environment.signImageURL))

@@ -827,7 +827,8 @@ final class DiffModel {
                 return
             }
             if let line = review.layout.line(of: thread.id) {
-                // The Mac's table scrolls to the focused line and shows its popover. The iOS list has a card.
+                // On the Mac, the table scrolls to the focused line and shows its popover. On iOS, the list scrolls to
+                // the thread's card.
                 if listKeepsPlace { revealCard(ofThread: thread.id, in: line.file) } else { review.focusedLine = line }
             } else if let file = files.first(where: { $0.diff.path == thread.path }) {
                 // An outdated thread has no line in the diff. Its file is the nearest place.

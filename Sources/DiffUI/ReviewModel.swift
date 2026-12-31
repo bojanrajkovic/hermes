@@ -51,8 +51,8 @@ final class ReviewModel {
     /// The lines that have threads, drafts, a notice, or the composer. Set only when it changes,
     /// so typing in the composer does not wake what watches it.
     private(set) var attachedLines: [FileDiff.ID: Set<DiffLine.Numbers>] = [:]
-    /// The line whose comments the Mac's popover shows, or whose comment the iOS app's sheet edits. `nil` while
-    /// the popover or the sheet is closed.
+    /// The line that the Mac's popover or the iOS app's sheet is open for. `nil` while the popover or the sheet
+    /// is closed.
     var focusedLine: LineRef?
     /// Why the threads could not be loaded. Drafts still work without them.
     var threadsError: String? { store.detailErrors[pullRequest.key] }
@@ -366,8 +366,8 @@ final class ReviewModel {
     /// Whether the comment being written belongs to the focused line.
     var isWritingOnFocusedLine: Bool { writingLine != nil && writingLine == focusedLine }
 
-    /// Starts a comment on a line, as a tap on the line's badge does. When the line already has an unfinished
-    /// comment, reply, or edit, reopens that one.
+    /// Starts a comment on a line after a tap on its badge. If the line already has an unfinished comment,
+    /// reply, or edit, reopens the unfinished text.
     func write(on line: DiffLine, in file: FileDiff.ID) {
         if reanchoring == nil, writingLine == LineRef(file: file, line: line.numbers) {
             focusWritingLine()
@@ -376,7 +376,7 @@ final class ReviewModel {
         }
     }
 
-    /// Closes the composer when it has no text to lose.
+    /// Closes the composer if the user hasn't changed its text.
     func closeUnchangedComposer() {
         if let composer, !isDirty(composer) { show(nil) }
     }

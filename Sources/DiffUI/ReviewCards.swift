@@ -16,8 +16,8 @@ enum ReviewCard: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Returns whether the card changed only in ways that leave its measured height the best guess
-    /// for its new height. A thread that opens or collapses has a new height.
+    /// Returns false when a thread was opened or collapsed, because that changes the card's height. Returns
+    /// true for any other change, because the old height is a good estimate until the card is measured again.
     func hasHeight(of other: ReviewCard) -> Bool {
         if case .thread(_, let isCollapsed) = self, case .thread(_, let wasCollapsed) = other { return isCollapsed == wasCollapsed }
         return true
@@ -25,8 +25,8 @@ enum ReviewCard: Identifiable, Hashable, Sendable {
 }
 
 extension ReviewLayout {
-    /// Whether a thread's card shows only its header. A resolved thread collapses until the user opens it. It
-    /// stays open while it has a pending reply, so the reply shows.
+    /// Returns whether a thread's card shows only its header. A resolved thread is collapsed until the user
+    /// opens it or it has a pending reply.
     func isCollapsed(_ thread: ReviewThread, expanded: Set<ReviewThread.ID>) -> Bool {
         thread.isResolved && !expanded.contains(thread.id) && replies[thread.id] == nil
     }
@@ -48,8 +48,8 @@ extension ReviewLayout {
     }
 }
 
-/// The measured heights of review cards and of the comments in them, and estimates for the ones
-/// that haven't been on screen. A comment is a web page, which has a height only after it renders.
+/// Stores the measured heights of review cards and their comments, and estimates the heights that haven't
+/// been measured. A comment renders in a web view, so its height is unknown until the render finishes.
 @MainActor
 final class CardHeights {
     enum Item: Hashable {
@@ -59,7 +59,7 @@ final class CardHeights {
         case text(String)
     }
 
-    /// What a height depends on, in addition to the item.
+    /// The card width and text size that a height was measured at.
     struct Space: Hashable {
         /// The width of the card.
         let width: CGFloat
@@ -92,7 +92,8 @@ final class CardHeights {
     /// - Parameter replies: The pending replies to the card's thread.
     func height(of card: ReviewCard, replies: [DraftComment], in space: Space) -> CGFloat {
         if let height = self[Item(card), space] { return height }
-        // A line of text and the padding around it, as tall as an author line, a header, or the Reply button.
+        // The height of a line of text with its padding. An author line, a header, and the Reply button are
+        // each about this tall.
         let line = space.textSize * 1.3 + 2 * Self.padding
         switch card {
         case .thread(_, isCollapsed: true):

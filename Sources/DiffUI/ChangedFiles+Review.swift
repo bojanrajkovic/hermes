@@ -64,7 +64,7 @@ extension ChangedFiles {
             review.composer?.text = draft.body
             review.addComposerToReview()
         }
-        // Starting a comment focuses its line, and the rendered page shows the focused line's comments in a sheet.
+        // Starting a comment focuses its line. Clear the focus, so the rendered page doesn't open that line's sheet.
         review.focusedLine = nil
     }
     #endif

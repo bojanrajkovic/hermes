@@ -236,8 +236,8 @@ public final class ChangedFiles {
 
     /// Scrolls the diff to the file, line, or review comment that a link points to. If the diff
     /// hasn't loaded, it scrolls after the load.
-    /// For a review comment on a line of the diff, it scrolls to the comment's thread, and opens the thread
-    /// when it is resolved.
+    /// For a review comment on a line of the diff, it scrolls to the comment's thread, and opens a
+    /// resolved thread.
     public func show(_ target: DeepLink.PullRequestTarget) {
         model.pendingTarget = target
     }
@@ -252,7 +252,7 @@ public final class ChangedFiles {
         get { model.files.first { $0.showsRendered } }
         set {
             if let renderedFile, renderedFile !== newValue { model.setRendered(false, for: renderedFile) }
-            // The rendered page shows the focused line's comments in a sheet, and it opens without the sheet.
+            // The rendered page shows the focused line's comments in a sheet. Clear the focus, so the page opens without it.
             review?.focusedLine = nil
             if let newValue { model.setRendered(true, for: newValue) }
         }

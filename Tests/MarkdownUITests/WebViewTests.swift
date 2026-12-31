@@ -376,7 +376,7 @@ struct Page {
         #expect(try #require(heights.last) < tall)
     }
 
-    @Test func aWebViewFromThePoolKeepsNothingOfTheViewThatHadItBefore() async throws {
+    @Test func returningAWebViewToThePoolResetsIt() async throws {
         let pool = MarkdownWebViewPool()
         let page = Page(width: 300, controller: pool.take())
         let markdown = String(repeating: "a [link](https://example.com)\n\n", count: 60)

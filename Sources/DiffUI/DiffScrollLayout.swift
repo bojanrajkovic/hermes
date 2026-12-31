@@ -230,8 +230,8 @@ struct DiffScrollLayout {
         return Place(section: section, row: id.item == .header ? nil : sections[section].rows.firstIndex { $0.id == id })
     }
 
-    /// Returns whether a row is, whole or in part, between two positions in the scroll. Returns false for a
-    /// row that the diff no longer has.
+    /// Returns whether any part of a row is between two positions in the scroll. Returns false for a row that
+    /// is no longer in the diff.
     func shows(_ id: RowID, from minY: CGFloat, to maxY: CGFloat) -> Bool {
         guard let place = place(of: id), place.row != nil else { return false }
         return top(of: place) < maxY && top(of: place) + height(of: place) > minY
@@ -272,9 +272,9 @@ struct DiffScrollLayout {
                 guard let newRow = newRows[row] else { continue }
                 let (place, newPlace) = (Place(section: section, row: row), Place(section: newSection, row: newRow))
                 let moved = new.top(of: newPlace) - top(of: place)
-                // A card whose top is off the screen comes in from above as the user scrolls up, and it gets its
-                // real height then. What the user is reading is below it, so the card's bottom stays in place.
-                // When the user opens or collapses a card, its header stays in place instead.
+                // When the user scrolls up, a card enters at the top of the screen, and its height is measured
+                // then. The text that the user is reading is below the card, so keep the card's bottom in place.
+                // When the user opens or collapses a card, keep its header in place instead.
                 if case .card = rows[row].kind, after.rows[newRow].hasHeight(of: rows[row]), top(of: place) < visibleTop + headerHeight {
                     return visibleTop + moved + new.height(of: newPlace) - height(of: place)
                 }

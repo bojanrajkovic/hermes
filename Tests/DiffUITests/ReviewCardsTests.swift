@@ -45,7 +45,7 @@ struct ReviewCardsTests {
         ReviewLayout(diff: diff, threads: threads, drafts: drafts)
     }
 
-    @Test func aLinesCardsFollowTheLineWithThreadsBeforePendingComments() {
+    @Test func threadCardsThenPendingCommentCardsFollowTheirLine() {
         let files = diff.files.map { FileModel(diff: $0, layout: .unified) }
         let pending = draft(4)
         let review = layout([thread("t1", line: 4), thread("t2", line: 4), thread("t3", line: 4, side: .left)], [pending])
@@ -127,12 +127,12 @@ struct ReviewCardsTests {
 
     @Test func aCardThatGrowsAboveTheTopRowMovesTheScroll() {
         let (before, after) = (scroll(cardHeight: 100), scroll(cardHeight: 160))
-        // The line after the card is under the stuck header, and later the second file's first line is.
+        // At 185, the line after the card is under the stuck header. At 260, the second file's first line is under it.
         #expect(before.visibleTop(keeping: 185, in: after) == 245)
         #expect(before.visibleTop(keeping: 260, in: after) == 320)
     }
 
-    @Test func aCardThatGrowsBelowTheTopRowLeavesTheScroll() {
+    @Test func aCardThatGrowsBelowTheTopRowDoesNotMoveTheScroll() {
         #expect(scroll(cardHeight: 100).visibleTop(keeping: 40, in: scroll(cardHeight: 160)) == 40)
     }
 

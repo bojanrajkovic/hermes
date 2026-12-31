@@ -77,7 +77,7 @@ public enum Theme {
     public static var cardHeaderFill: some ShapeStyle { .quaternary.opacity(0.5) }
     /// The maximum width of a review thread's card under a line of code on iOS.
     public static let commentCardMaxWidth: CGFloat = 780
-    /// The narrowest iOS diff whose cards start where the code starts. In a narrower one, a card fills the width.
+    /// The minimum width of an iOS diff in which a card starts where the code starts. In a narrower diff, a card fills the width.
     public static let cardColumnMinWidth: CGFloat = 600
     /// Width cap for a conversation: wider than prose, for code blocks and tables.
     public static let conversationMaxWidth: CGFloat = 860

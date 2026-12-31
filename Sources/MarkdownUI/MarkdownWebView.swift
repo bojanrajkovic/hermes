@@ -45,7 +45,7 @@ struct MarkdownPayload: Equatable {
 /// A message the page posts to Swift.
 enum PageMessage: Equatable {
     case ready
-    /// The content's height in the page's `render`th render, while the page was `width` points wide.
+    /// The content's height, with the page width and the render number that it was measured at.
     case height(CGFloat, width: CGFloat, render: Int)
     case link(URL)
     case comment(ClosedRange<Int>)
@@ -241,7 +241,7 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     let webView: MarkdownWKWebView
     private(set) var isReady = false
     private var payload: MarkdownPayload?
-    /// The number of payloads so far.
+    /// The number of the current payload. The page returns it in each height message.
     private var renders = 0
     let schemeHandler = BundleSchemeHandler()
 
@@ -284,7 +284,7 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
         webView.load(URLRequest(url: BundleSchemeHandler.shellURL))
     }
 
-    /// The pool that gets the web view back.
+    /// The pool that the web view returns to. `nil` if the web view isn't from a pool.
     fileprivate weak var pool: MarkdownWebViewPool?
 
     /// Called when the view that showed the page goes away.
@@ -292,10 +292,9 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
         if let pool { pool.add(self) } else { tearDown() }
     }
 
-    /// Clears the page and forgets the view that showed it: its Markdown, its scroll position, and its actions.
-    /// The next view sets its own actions with its Markdown.
+    /// Empties the page and removes the last view's Markdown, scroll position, and actions. The next view sets its own actions with its Markdown.
     fileprivate func reset() {
-        // Without this, the next view would render nothing when it has the same Markdown.
+        // `update` ignores a payload that equals the current one, and the next view can have the same Markdown.
         payload = nil
         onHeight = { _ in }
         onStartComment = { _ in }
@@ -343,8 +342,8 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
             isReady = true
             Task { await push() }
         case .height(let height, let width, let render):
-            // A web view from the pool can still report the last view's Markdown, or a layout from before it
-            // had its new width. The page reports again when either changes.
+            // A web view from the pool can still report a height for the last view's Markdown or for its old
+            // width. Ignore that height. The page reports again after it renders the new Markdown at the new width.
             if pool == nil || (render == renders && width > 0 && abs(width - webView.bounds.width) < 1) { onHeight(height) }
         case .link(let url):
             openURL(url)
@@ -390,8 +389,8 @@ typealias PlatformViewRepresentable = NSViewRepresentable
 typealias PlatformViewRepresentable = UIViewRepresentable
 #endif
 
-/// Web views for `MarkdownView`s that come and go while the user scrolls. A new web view starts a process and
-/// loads the page, which takes long enough to make a scroll stutter. A web view from the pool only renders
+/// Stores web views so that `MarkdownView`s can reuse them while the user scrolls. A new web view starts a
+/// process and loads the page, and that drops frames in a scroll. A web view from the pool only has to render
 /// the new Markdown.
 @MainActor
 public final class MarkdownWebViewPool {
@@ -414,8 +413,8 @@ public final class MarkdownWebViewPool {
 }
 
 extension EnvironmentValues {
-    /// Where a `MarkdownView` gets its web view, and where it returns the web view when it goes away. With
-    /// `nil`, each view has a new one.
+    /// The pool that a `MarkdownView` takes its web view from and returns it to. If `nil`, each view creates its
+    /// own web view.
     @Entry public var markdownWebViewPool: MarkdownWebViewPool?
 }
 
@@ -496,7 +495,7 @@ struct SizedMarkdownWebView: View {
                 onStartComment: onStartComment,
                 onSelectMarker: onSelectMarker
             )
-            // A web view from the pool shows the last view's page until it renders this one.
+            // Hide a web view from the pool until it has rendered this view's Markdown.
             .opacity(pool != nil && contentHeight == nil ? 0 : 1)
             .frame(height: contentHeight ?? max(initialHeight, 1))
         }

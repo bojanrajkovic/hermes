@@ -80,7 +80,7 @@ All values are points, from `Theme`.
 | Comment editors | `composerMinHeight`, `composerMaxHeight` | 90, 260 |
 | Comment editors | `editorInset`, `editorCornerRadius` | 6, 6 |
 | iOS comment cards | `commentCardMaxWidth` | 780 |
-| iOS comment cards | `cardColumnMinWidth` (the row width from which a card starts where the code starts) | 600 |
+| iOS comment cards | `cardColumnMinWidth` (the minimum row width for a card to line up with the code) | 600 |
 | Detail panes | `readingSectionSpacing` (between sections) | 28 |
 | Detail panes | `readingHeadingSpacing` (heading to body) | 8 |
 | Badges | corner radius, horizontal and vertical padding | 4, 7, 2 |

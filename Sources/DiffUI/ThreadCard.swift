@@ -16,7 +16,7 @@ struct ReviewCardView: View {
     let codeX: CGFloat
     /// Tells the card when the diff scrolls too fast to render comments. Nil on a whole-file page.
     var scroll: CardScroll?
-    /// Called with the height of the card and the space around it when that height changes.
+    /// Called when the size of the card, with the padding above and below it, changes. The argument is the height.
     var onHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
@@ -28,7 +28,7 @@ struct ReviewCardView: View {
             .padding(.vertical, Theme.rowDetailSpacing)
             .frame(width: width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            // The size includes the row's width, so a new width reports the height again even when the height stays the same.
+            // Observe the whole size, so `onHeight` also runs when only the width changes.
             .onGeometryChange(for: CGSize.self) { $0.size } action: { onHeight($0.height.rounded(.up)) }
     }
 
@@ -78,7 +78,8 @@ final class CardScroll {
     var isFast = false
 }
 
-/// What a comment's text needs to keep its height when its card is built again.
+/// The values that `CommentText` uses to set its height before it renders, and to delay rendering during a
+/// fast scroll.
 struct CommentSpace {
     let heights: CardHeights
     let space: CardHeights.Space
@@ -89,13 +90,13 @@ extension EnvironmentValues {
     @Entry var commentSpace: CommentSpace?
 }
 
-/// A comment's Markdown. In a card, it has the height that it had the last time it rendered, or an
-/// estimate, and it shows the Markdown source until the page renders. So the rows under it move at most once.
+/// Shows a comment's Markdown. In a card, the view uses the height from its last render, or an estimate, so
+/// the rows under it move at most once. It shows the Markdown source until the page renders.
 private struct CommentText: View {
     let markdown: String
     let baseURL: URL?
     @Environment(\.commentSpace) private var space
-    /// Whether the web view exists. A web view takes long enough to create to drop frames in a fast scroll.
+    /// Whether the web view exists. Creating one during a fast scroll drops frames.
     @State private var isLoaded = false
     @State private var isRendered = false
 

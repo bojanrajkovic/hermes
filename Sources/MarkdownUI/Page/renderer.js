@@ -11,7 +11,7 @@
 //   markers,             // diff mode: {line: comment count}
 //   comments,            // diff mode: false hides the "+" button that starts a comment
 //   fit,                 // true when the host sizes the view to its content
-//   render               // the payload's number, which a height message repeats
+//   render               // the payload's number, which each height message includes
 // }
 //
 // messages: {type: 'ready'} | {type: 'link', url}
@@ -279,7 +279,7 @@ var Hermes = (function () {
   // The content element's height depends only on the view's width, so the
   // host can resize the view to it without causing another change.
   function postHeight() {
-    // The page is empty until the first render, and the host keeps its first height until then.
+    // Don't report the height of an empty page. The host uses its initial height until the first render.
     if (!lastPayload) return;
     // `window.innerWidth` can already be the view's new width while the layout still has the old one.
     var width = document.documentElement.clientWidth;
@@ -292,11 +292,11 @@ var Hermes = (function () {
   return {
     render: function (payload) {
       var drawn = render(payload);
-      // A page that is used again can have the same height as before, which the observer doesn't report.
+      // The observer reports only changes, and a reused page can have the same height as before.
       postHeight();
       return drawn;
     },
-    // Empties the page, so nothing of the last Markdown is left when a pooled web view shows it again.
+    // Empties the page, so a reused web view doesn't show the previous Markdown.
     reset: function () {
       lastPayload = null;
       lastKey = null;

@@ -39,7 +39,8 @@ struct FilesChangedPage: View {
             .archiveProgress(of: files)
             .showing(.pullRequest(files.pullRequest), in: store)
             #if DEBUG
-            // A thread has a line only after the diff loads, so the demo shows its thread or its sheets then.
+            // A thread has a line only after the diff loads, so the demo waits for the diff before it
+            // shows a thread or opens a sheet.
             .task(id: files.hasLoaded) {
                 guard files.hasLoaded else { return }
                 if Demo.screen == "jump" { files.showsFileList = true }

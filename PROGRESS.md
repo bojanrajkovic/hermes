@@ -314,8 +314,8 @@ What is built and works, and what is known not to work or is unverified.
   out. Open File, in the menu of a file's header and in the definition sheet,
   shows the whole file at the head commit. That page marks the lines that the
   pull request added or changed. It shows the same comments as the diff and
-  opens the same definition sheet. A note at the top counts the threads on
-  deleted lines, and a tap on it shows them in the diff. A long press on a line outside the diff shows
+  opens the same definition sheet. A note at the top shows how many
+  threads are on deleted lines, and a tap on the note shows the first one in the diff. A long press on a line outside the diff shows
   a note that GitHub accepts comments only on lines in the diff. A Markdown file's menu has
   Rendered, which shows the file as a page with its changes marked and its Mermaid diagrams
   drawn. The app reads a file from the downloaded repository, and from GitHub
@@ -466,9 +466,9 @@ What is built and works, and what is known not to work or is unverified.
   Nobody has loaded review threads from GitHub, or watched the page poll.
 - **Comment cards on a device.** The cards in the diff and on the whole-file
   page were checked in the simulator with invented threads, on an iPhone, a
-  folded iPhone Duo, and an iPad. Scrolling past about 60 threads was measured
-  there too. Nobody has scrolled the cards on a phone, or used them on an
-  unfolded one or with VoiceOver.
+  folded iPhone Duo, and an iPad. The scroll's frame rate was measured
+  there too, with about 60 threads. Nobody has tested the cards on a physical
+  phone, on an unfolded iPhone Duo, or with VoiceOver.
 - **Links on a device.** In the simulator, the app opened a pull request link,
   a link in a comment, and a Search row that loads an item from GitHub by
   number. With an empty cache, it also opened a repository link and a stack

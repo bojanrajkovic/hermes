@@ -886,14 +886,16 @@ Markdown, so the screen scrolls and the web view doesn't. A link opens
 through SwiftUI's `openURL` action, which `MainView` sets. See [Links](#links).
 
 A `MarkdownView` creates a web view when it appears and discards it when it
-goes away. The comment cards on the diff and on the whole-file page reuse web
-views instead, because creating one takes long enough to drop frames in a
-scroll. They set `MarkdownWebViewPool` in the environment, and a view under it
-takes its web view from the pool and gives it back. No other view sets a pool.
+goes away. Creating a web view during a scroll drops frames, so the comment
+cards on the diff and on the whole-file page reuse web views from a
+`MarkdownWebViewPool`. Those two screens set the pool in the environment, and
+every `MarkdownView` in a card takes its web view from the pool and returns it.
+No other screen sets a pool.
+
 When a web view goes back, `MarkdownWebController.reset()` empties the page,
 scrolls it to the top, and removes the handlers for heights, links, and
-images. The next view sets its own handlers and stays invisible until its
-Markdown has rendered, so it can't show or measure the previous comment.
+images. The next view sets its own handlers. It stays invisible until its
+Markdown has rendered, so the previous comment never shows.
 
 Tapping an image opens it in a sheet with `SFSafariViewController`, the system's
 in-app browser, where the user can pinch to zoom. An image inside a link opens
@@ -1107,13 +1109,13 @@ graph TD
   aren't 0. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
 - **Cards.** Each review thread and each pending comment is a row under its
-  line. See [Comments](#comments). A comment is a web view, which has a height
-  only after it renders, so `CardHeights` stores the measured heights of cards
-  and comments by card width and text size. Until a card has a measured
-  height, the store estimates one from the length of the text. When the
-  measured height arrives, the rows under the card move, or the scroll offset
-  changes if the card is above what the user is reading. A scroll in progress
-  continues. `DiffCards` keeps a card's view until its row is more than one
+  line. See [Comments](#comments). A comment renders in a web view, so
+  its height is unknown until the render finishes. `CardHeights` stores the
+  measured heights of cards and comments by card width and text size. Until a
+  card has a measured height, `CardHeights` estimates one from the length of
+  the text. When the measured height arrives, the rows under the card move. If
+  the card is above what the user is reading, the scroll offset changes
+  instead. A scroll in progress continues. `DiffCards` keeps a card's view until its row is more than one
   screen height away. In a fast scroll, a new card shows its Markdown source
   until the scroll slows down.
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
@@ -1153,18 +1155,18 @@ graph TD
 ```
 
 - **Cards.** Each thread is a card under its line, and a thread on a range of
-  lines is under the last one. The card shows every comment, the user's
+  lines is under the last line of the range. The card shows every comment, the user's
   pending replies, and a Reply button. The user's pending comments on the line
   follow, each in its own card. On a narrow screen, a card fills the width. On
   a wide one, it starts where the code starts and is at most
   `Theme.commentCardMaxWidth` wide. The cards read the threads from the store,
-  so a reply that arrives shows at once.
-- **A resolved thread** collapses to one line, and a tap on the line opens or
-  collapses it. It stays open while it has a pending reply. An open thread
-  doesn't collapse.
-- **A tap on a badge** starts a comment on its line. The badge also responds
-  on the end of the line above it, because a line is less tall than a finger
-  needs. A tap elsewhere on the line doesn't open the editor.
+  so a new reply shows as soon as it arrives.
+- **A resolved thread** collapses to one line, and a tap on that line expands
+  or collapses it. The thread stays expanded while it has a pending reply. An
+  unresolved thread is always expanded.
+- **A tap on a badge** starts a comment on the badge's line. A tap on the end
+  of the line above also counts, because a line of code is too short to tap
+  reliably.
 - **A long press** on a line starts a comment on it when the finger lifts. A
   drag before the lift extends the comment over the lines that the finger
   crosses, and the gutters of those lines are tinted. `DiffCollectionView`
@@ -1193,9 +1195,9 @@ directory, `users/<login>` in the app's Application Support directory, so two
 users on one device don't share a review.
 
 A comment is new when somebody else added it after the user's last visit to
-the pull request's files. A new comment has a "New" badge in its card, and so
-does the line of a collapsed thread that has one. The badge of the comment's line and the comment count of its file each have a red
-dot. Once the diff has loaded, `UserModel` saves the time of the visit in
+the pull request's files. A new comment has a "New" badge in its card. If
+the thread is collapsed, its one line has the badge. The badge of the comment's
+line and the comment count of its file each have a red dot. Once the diff has loaded, `UserModel` saves the time of the visit in
 `UserDefaults`, in one dictionary for each signed-in user. On a first visit,
 no comment is new. When the store loads a merged or closed pull request,
 `UserModel` deletes the saved time of the visit to that pull request.
@@ -1333,8 +1335,8 @@ graph TD
 ### The whole-file page
 
 `FileContentView` shows the file at the head commit. Deleted lines and the
-comments on them appear only in the diff. When there are such comments, a note
-at the top counts them, such as "2 threads on deleted lines · Show in Diff". A
+comments on them appear only in the diff. If deleted lines have comments, a
+note at the top shows how many, such as "2 threads on deleted lines · Show in Diff". A
 tap on the note shows the first one in the diff. The page can also show a file that
 the pull request doesn't change, without bars or badges.
 
