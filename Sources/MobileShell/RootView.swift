@@ -42,7 +42,8 @@ public struct RootView: View {
             updateRelays()
         }
         .onChange(of: model.accounts.signIns.map(\.login)) {
-            // After the last user signs out, tell each relay to stop its notifications before the connections close.
+            // When GitHub ends the last sign-in, the relays stay on the device. Tell each one to stop its notifications
+            // before the connections close.
             if model.accounts.signIns.isEmpty { model.relays.relays.updateNotifications() }
             updateRelays()
         }

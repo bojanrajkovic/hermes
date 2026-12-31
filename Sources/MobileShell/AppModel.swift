@@ -44,6 +44,11 @@ final class AppModel {
         relays.relays.onRepositoriesChanged = { [weak self] owners in
             for owner in owners { self?.user?.github.markRepositoriesStale(owner) }
         }
+        relays.relays.currentLogin = { [weak self] in self?.accounts.currentLogin }
+        accounts.onSignOut = { [weak self] login in
+            guard let self else { return }
+            relays.signedOut(login, stillSignedIn: accounts.signIns.map(\.login))
+        }
         push.user = { [weak self] in self?.user }
         push.saveSnapshot = { [weak self] in await self?.saveSnapshot() }
         userChanged()

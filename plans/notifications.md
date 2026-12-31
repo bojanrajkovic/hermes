@@ -109,12 +109,17 @@ runs when:
 - the user's teams change
 - the ignore list changes, on this device or through iCloud
 
-Besides the switch, three actions turn notifications off:
+Besides the switch, four events turn notifications off:
 
-- **The last user signs out.** The app reconnects with an empty `reasons` list
-  before it closes the connections.
 - **The user removes a relay.** The app opens one more connection to that relay
-  and sends an empty list.
+  and sends an empty `reasons` list. If the app goes to the background first, it
+  asks iOS for time to finish.
+- **A user signs out.** The app opens one more connection to each relay that
+  [it forgets](relay-client.md#on-iphone-and-ipad), and sends an empty list.
+  After the last user signs out, it opens these connections before it closes the
+  others.
+- **GitHub ends the last sign-in.** The relays stay on the device, so the app
+  reconnects to each one with an empty list before it closes the connections.
 - **The user turns notifications off in iOS's settings.** The app sends an empty
   list the next time it comes to the front.
 

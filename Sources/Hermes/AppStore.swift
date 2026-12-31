@@ -180,6 +180,7 @@ final class AppStore {
         github.backgroundInterval = refreshInterval
         github.isActive = { NSApp?.isActive ?? true }
         github.watched = { [weak self] login in self?.watched(in: login) ?? [] }
+        relays.currentLogin = { [weak self] in self?.viewer?.login }
         relays.onEvent = { [weak self] event in
             self?.updates.apply(event)
             self?.notifier.received(event)

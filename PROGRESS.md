@@ -330,8 +330,10 @@ What is built and works, and what is known not to work or is unverified.
   user opens a `hermes://relay.join` link. The sign-in opens in a browser sheet
   in the app. The Relays sheet, in the account menu, shows each tenant's state,
   and the avatar button gets a badge when a tenant needs the user's attention.
-  In the background, the app closes the connections. When it returns, it
-  connects again and reloads the lists. See
+  When a user signs out, the app forgets the tenants that the user joined. After
+  the last user signs out, it forgets every tenant. In the background, the app
+  closes the connections. When it returns, it connects again and reloads the
+  lists. See
   [plans/relay-client.md](plans/relay-client.md#on-iphone-and-ipad).
 - A relay can send notifications to the app. The app asks once whether the user
   wants them. The Notifications sheet, in the account menu, has a
@@ -434,8 +436,8 @@ What is built and works, and what is known not to work or is unverified.
 - **A real relay tenant on iOS.** The Relays sheet, the question whether to
   join, and the badge were checked in the simulator with invented tenants. That
   check stopped at the alert that iOS shows before the browser sheet. With a
-  real tenant, nobody has joined, signed in, received an event, or returned from
-  the background.
+  real tenant, nobody has joined, signed in, received an event, returned from
+  the background, or signed out of the app.
 - **Notifications on a device.** The question about notifications, the
   Notifications sheet, a tap on a notification, and the banner were checked in
   the simulator. A debug build also loaded a comment from GitHub and wrote its

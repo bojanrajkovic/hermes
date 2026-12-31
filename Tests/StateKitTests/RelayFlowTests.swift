@@ -527,8 +527,13 @@ struct RelayFlowTests {
         #expect(makeRelays().sendsNotifications == [tenant.id])
         relays.push = { push([.alert(.mention)]) }
         relays.forget(try #require(relays.memberships.first))
-        try await waitFor { relay.seen.withLock { $0.frames.count } == 5 }
-        #expect(try reasons(in: relay.seen.withLock { $0.frames }).last == [])
+        // The iOS app closes the connections after the last sign-out, but the connection that turns off notifications
+        // stays open until the relay responds. `isConnecting` is true until then, so the app knows to ask iOS for
+        // background time.
+        relays.suspend()
+        #expect(relays.isConnecting)
+        try await waitFor { !relays.isConnecting }
+        #expect(try reasons(in: relay.seen.withLock { $0.frames }).map { $0 ?? [] } == [[], ["mention"], ["mention"], [], []])
         #expect(relays.sendsNotifications.isEmpty)
     }
 

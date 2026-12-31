@@ -459,7 +459,8 @@ creates that user's `GitHubClient`.
   [the notification switches](notifications.md#turning-notifications-on). After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
-  expire, because revoking a token needs the client secret.
+  expire, because revoking a token needs the client secret. The app also
+  [forgets the relays](relay-client.md#on-iphone-and-ipad) that the user joined.
 
 The model listens to the store's `signOuts` stream, and removes a user from
 the list when GitHub rejects that user's refresh token. When the app comes to the front,
