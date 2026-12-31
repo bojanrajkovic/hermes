@@ -2,7 +2,7 @@ import DiffKit
 import Foundation
 import GitHubKit
 import RepoKit
-import StateKit
+@testable import StateKit
 import Testing
 import TestSupport
 @testable import DiffUI
@@ -191,9 +191,9 @@ struct ListThatKeepsItsPlaceTests {
         changedFileCount: 3, mergeable: .mergeable, labels: [], checkState: nil, stack: nil, closingIssues: []
     )
 
-    private func model(files: [String: String] = [:], sample: String = sample) async -> DiffModel {
+    private func model(files: [String: String] = [:], sample: String = sample, store: GitHubStore? = nil) async -> DiffModel {
         let model = DiffModel(
-            source: .pullRequest(pullRequest), client: GitHubClient(token: { "" }), repoCache: RepoCache(root: URL(filePath: "/nonexistent")),
+            source: .pullRequest(pullRequest), store: store, client: GitHubClient(token: { "" }), repoCache: RepoCache(root: URL(filePath: "/nonexistent")),
             draftsRoot: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         )
         model.headTree = { _ in MemoryTree(files: files) }
@@ -257,6 +257,27 @@ struct ListThatKeepsItsPlaceTests {
         #expect(unloaded.scroll.request == nil)
         await unloaded.showInvented(text: sample)
         #expect(unloaded.scroll.request?.row == file.rows[2].id)
+    }
+
+    @Test func aLinkToACommentScrollsToItsThreadsCardAndOpensIt() async throws {
+        let store = GitHubStore(client: GitHubClient(token: { "" }))
+        let thread = ReviewThread(
+            id: "t", path: "b.md", line: 3, startLine: nil, diffSide: .right, startDiffSide: nil, isResolved: true, isOutdated: false,
+            comments: [Comment(id: "c", databaseID: 42, author: nil, body: "note", createdAt: .now, reactions: [])]
+        )
+        store.details[pullRequest.key] = PullRequestDetail(
+            id: "PR", body: "", reactions: [], comments: [], reviews: [], requestedReviewers: [], commits: [], reviewThreads: [thread]
+        )
+        let model = await model(store: store)
+        let review = try #require(model.review)
+        model.files[1].isCollapsed = true
+
+        model.pendingTarget = .reviewComment(42)
+        #expect(model.scroll.request?.row == RowID(file: "b.md", item: .thread("t")))
+        #expect(!model.files[1].isCollapsed)
+        #expect(review.expandedThreads == ["t"])
+        // A link only scrolls. A focused line could open a sheet.
+        #expect(review.focusedLine == nil)
     }
 
     @Test func aLinkToALineOfALargeFileLoadsTheFile() async {

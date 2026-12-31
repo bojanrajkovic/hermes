@@ -728,6 +728,63 @@ struct ReviewModelTests {
         #expect(model.composer == nil)
     }
 
+    /// The iOS app shows the editor while the focused line is the line of the comment being written.
+    @Test func openingTheEditorFocusesTheCommentsLine() {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = makeModel()
+        model.startComment(file: file.id, from: lines[3], to: lines[3])
+        model.composer?.text = "note"
+        model.addComposerToReview()
+        #expect(!model.isWritingOnFocusedLine)
+
+        model.focusedLine = nil
+        let edit = ReviewModel.Composer.Target.edit(draft: model.pending.comments[0].id)
+        model.open(edit)
+        #expect(model.isWritingOnFocusedLine)
+        // The user closes the sheet and opens the same edit again.
+        model.focusedLine = nil
+        #expect(!model.isWritingOnFocusedLine)
+        model.open(edit)
+        #expect(model.isWritingOnFocusedLine)
+
+        // The thread isn't on a line of the diff.
+        model.focusedLine = nil
+        model.open(.reply(threadID: "gone"))
+        #expect(model.focusedLine == nil)
+        #expect(!model.isWritingOnFocusedLine)
+    }
+
+    @Test func aTapOnABadgeReopensTheLinesUnfinishedCommentOrStartsOne() {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = makeModel()
+        model.startComment(file: file.id, from: lines[3], to: lines[4])
+        model.composer?.text = "unfinished"
+        model.focusedLine = nil
+        // The range ends on this line, so its badge is here.
+        model.write(on: lines[4], in: file.id)
+        #expect(model.composer?.text == "unfinished")
+        #expect(model.isWritingOnFocusedLine)
+
+        model.write(on: lines[0], in: file.id)
+        #expect(model.discardRequest != nil)
+        model.confirmDiscard()
+        #expect(model.writingLine == ReviewModel.LineRef(file: file.id, line: lines[0].numbers))
+        #expect(model.composer?.text == "")
+    }
+
+    @Test func closingTheEditorKeepsOnlyChangedText() {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = makeModel()
+        model.startComment(file: file.id, from: lines[3], to: lines[3])
+        model.closeUnchangedComposer()
+        #expect(model.composer == nil)
+
+        model.startComment(file: file.id, from: lines[3], to: lines[3])
+        model.composer?.text = "note"
+        model.closeUnchangedComposer()
+        #expect(model.composer?.text == "note")
+    }
+
     @Test func anOutdatedDraftIsLeftOutUntilItIsMoved() {
         defer { try? FileManager.default.removeItem(at: root) }
         let model = makeModel()

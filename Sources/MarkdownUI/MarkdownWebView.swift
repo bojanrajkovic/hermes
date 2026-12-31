@@ -45,7 +45,8 @@ struct MarkdownPayload: Equatable {
 /// A message the page posts to Swift.
 enum PageMessage: Equatable {
     case ready
-    case height(CGFloat)
+    /// The content's height, with the page width and the payload number that it was measured at.
+    case height(CGFloat, width: CGFloat, render: Int)
     case link(URL)
     case comment(ClosedRange<Int>)
     case marker(line: Int)
@@ -62,8 +63,9 @@ enum PageMessage: Equatable {
         case "ready":
             self = .ready
         case "height":
-            guard let value = body["value"] as? Double, value >= 0 else { return nil }
-            self = .height(value)
+            guard let value = body["value"] as? Double, value >= 0, let width = body["width"] as? Double, let render = body["render"] as? Int
+            else { return nil }
+            self = .height(value, width: width, render: render)
         case "link":
             guard let string = body["url"] as? String, let url = URL(string: string),
                   let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme)
@@ -239,6 +241,8 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     let webView: MarkdownWKWebView
     private(set) var isReady = false
     private var payload: MarkdownPayload?
+    /// The current payload number. The page returns it in each height message.
+    private var renders = 0
     let schemeHandler = BundleSchemeHandler()
 
     var onHeight: @MainActor (CGFloat) -> Void = { _ in }
@@ -280,8 +284,31 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
         webView.load(URLRequest(url: BundleSchemeHandler.shellURL))
     }
 
+    /// The pool that the web view returns to. `nil` if the web view isn't from a pool.
+    fileprivate weak var pool: MarkdownWebViewPool?
+
+    /// Returns the web view to its pool, or tears it down when it isn't from a pool. `MarkdownWebView` calls
+    /// this when SwiftUI removes the view.
+    func dismantle() {
+        if let pool { pool.add(self) } else { tearDown() }
+    }
+
+    /// Empties the page, scrolls it to the top, and removes the last view's actions. The next view sets its
+    /// own actions and Markdown.
+    fileprivate func reset() {
+        // `update` ignores a payload that equals the current one, and the next view can have the same Markdown.
+        payload = nil
+        onHeight = { _ in }
+        onStartComment = { _ in }
+        onSelectMarker = { _ in }
+        openURL = { _ in }
+        openImage = { _ in }
+        schemeHandler.signImageURL = { $0 }
+        if isReady { webView.evaluateJavaScript("Hermes.reset()") }
+    }
+
     /// Breaks the retain cycle through the script message handler.
-    func tearDown() {
+    fileprivate func tearDown() {
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
     }
 
@@ -289,6 +316,7 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
     func update(_ payload: MarkdownPayload) {
         guard payload != self.payload else { return }
         self.payload = payload
+        renders += 1
         webView.forwardsScroll = payload.sizing == .fitContent
         schemeHandler.localRoot = payload.baseURL.flatMap { url in
             url.isFileURL ? (url.hasDirectoryPath ? url : url.deletingLastPathComponent()) : nil
@@ -298,10 +326,11 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
 
     /// Sends the current payload to the page and waits for it to finish drawing, diagrams included.
     func push() async {
-        guard isReady, let payload else { return }
+        guard isReady, var payload = payload?.json else { return }
+        payload["render"] = renders
         do {
             _ = try await webView.callAsyncJavaScript(
-                "return Hermes.render(payload)", arguments: ["payload": payload.json], in: nil, contentWorld: .page)
+                "return Hermes.render(payload)", arguments: ["payload": payload], in: nil, contentWorld: .page)
         } catch {
             log.error("Markdown render failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -314,8 +343,10 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
             // Also fires after a reload, so the page gets its content back.
             isReady = true
             Task { await push() }
-        case .height(let height):
-            onHeight(height)
+        case .height(let height, let width, let render):
+            // A web view from the pool can still report a height for the last view's Markdown or for its old
+            // width. Ignore that height. The page reports again after it renders the new Markdown at the new width.
+            if pool == nil || (render == renders && width > 0 && abs(width - webView.bounds.width) < 1) { onHeight(height) }
         case .link(let url):
             openURL(url)
         case .comment(let lines):
@@ -360,25 +391,55 @@ typealias PlatformViewRepresentable = NSViewRepresentable
 typealias PlatformViewRepresentable = UIViewRepresentable
 #endif
 
+/// Stores web views so that `MarkdownView`s can reuse them while the user scrolls. A new web view starts a
+/// process and loads the page, and that drops frames in a scroll. A web view from the pool only has to render
+/// the new Markdown.
+@MainActor
+public final class MarkdownWebViewPool {
+    private var idle: [MarkdownWebController] = []
+
+    public init() {}
+
+    func take() -> MarkdownWebController {
+        let controller = idle.popLast() ?? MarkdownWebController()
+        controller.pool = self
+        return controller
+    }
+
+    fileprivate func add(_ controller: MarkdownWebController) {
+        controller.reset()
+        idle.append(controller)
+    }
+
+    isolated deinit { idle.forEach { $0.tearDown() } }
+}
+
+extension EnvironmentValues {
+    /// The pool that a `MarkdownView` takes its web view from and returns it to. If `nil`, each view creates its
+    /// own web view.
+    @Entry public var markdownWebViewPool: MarkdownWebViewPool?
+}
+
 /// Hosts the web view in SwiftUI.
 struct MarkdownWebView: PlatformViewRepresentable {
     var payload: MarkdownPayload
+    var pool: MarkdownWebViewPool?
     var onHeight: @MainActor (CGFloat) -> Void = { _ in }
     var onStartComment: @MainActor (ClosedRange<Int>) -> Void = { _ in }
     var onSelectMarker: @MainActor (Int) -> Void = { _ in }
 
     func makeCoordinator() -> MarkdownWebController {
-        MarkdownWebController()
+        pool?.take() ?? MarkdownWebController()
     }
 
     #if os(macOS)
     func makeNSView(context: Context) -> MarkdownWKWebView { context.coordinator.webView }
     func updateNSView(_ webView: MarkdownWKWebView, context: Context) { update(context) }
-    static func dismantleNSView(_ webView: MarkdownWKWebView, coordinator: MarkdownWebController) { coordinator.tearDown() }
+    static func dismantleNSView(_ webView: MarkdownWKWebView, coordinator: MarkdownWebController) { coordinator.dismantle() }
     #else
     func makeUIView(context: Context) -> MarkdownWKWebView { context.coordinator.webView }
     func updateUIView(_ webView: MarkdownWKWebView, context: Context) { update(context) }
-    static func dismantleUIView(_ webView: MarkdownWKWebView, coordinator: MarkdownWebController) { coordinator.tearDown() }
+    static func dismantleUIView(_ webView: MarkdownWKWebView, coordinator: MarkdownWebController) { coordinator.dismantle() }
     #endif
 
     private func update(_ context: Context) {
@@ -401,11 +462,16 @@ struct MarkdownWebView: PlatformViewRepresentable {
 /// Wraps the web view with the frame its sizing mode needs.
 struct SizedMarkdownWebView: View {
     var payload: MarkdownPayload
+    /// The height until the first render. It is at least one point, so the page lays out at the real width
+    /// and can report its height.
+    var initialHeight: CGFloat = 1
+    var onHeight: @MainActor (CGFloat) -> Void = { _ in }
     var onStartComment: @MainActor (ClosedRange<Int>) -> Void = { _ in }
     var onSelectMarker: @MainActor (Int) -> Void = { _ in }
 
-    // Starts at one point so the page lays out at the real width and can report its height.
-    @State private var contentHeight: CGFloat = 1
+    /// The content's height. Nil until the first render.
+    @State private var contentHeight: CGFloat?
+    @Environment(\.markdownWebViewPool) private var pool
 
     var body: some View {
         #if os(iOS)
@@ -421,14 +487,19 @@ struct SizedMarkdownWebView: View {
             MarkdownWebView(payload: payload, onStartComment: onStartComment, onSelectMarker: onSelectMarker)
         case .fitContent:
             MarkdownWebView(
-                payload: payload,
+                payload: payload, pool: pool,
                 onHeight: { height in
-                    if abs(height - contentHeight) > 0.5 { contentHeight = max(height, 1) }
+                    let height = max(height, 1)
+                    guard abs(height - (contentHeight ?? 0)) > 0.5 else { return }
+                    contentHeight = height
+                    onHeight(height)
                 },
                 onStartComment: onStartComment,
                 onSelectMarker: onSelectMarker
             )
-            .frame(height: contentHeight)
+            // Hide a web view from the pool until it has rendered this view's Markdown.
+            .opacity(pool != nil && contentHeight == nil ? 0 : 1)
+            .frame(height: contentHeight ?? max(initialHeight, 1))
         }
     }
 }

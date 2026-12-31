@@ -41,6 +41,8 @@ extension DiffRow {
             case .context: " " + cell.line.text
             }
         case .hunk(let header): "@@" + header.heading
+        case .card(.thread(let thread, _)): "thread " + thread.id
+        case .card(.draft(let draft)): "draft \(draft.id)"
         case .notice, .split(nil, nil): ""
         }
     }
@@ -70,13 +72,25 @@ func matchingRows<Key: Hashable>(from old: [Key], to new: [Key]) -> [Int: Int] {
     return matches
 }
 
-/// Builds the iOS diff's sections, one for each file in the diff's order.
+/// Builds the iOS diff's sections, one for each file in the diff's order. The cards of a line's threads and
+/// pending comments follow the line's row.
+///
+/// - Parameter expanded: The resolved threads that the user has expanded.
 @MainActor
-func diffSections(files: [FileModel], review: ReviewLayout?, writing: ReviewModel.LineRef?, isNew: (Comment) -> Bool) -> [DiffSection] {
+func diffSections(
+    files: [FileModel], review: ReviewLayout?, expanded: Set<ReviewThread.ID> = [], writing: ReviewModel.LineRef?, isNew: (Comment) -> Bool
+) -> [DiffSection] {
     let badges = review?.badges(writing: writing) ?? [:]
     return files.map { file in
-        DiffSection(
-            diff: file.diff, rows: file.isCollapsed ? [] : file.rows, digits: file.gutterDigits,
+        var rows = file.isCollapsed ? [] : file.rows
+        if !rows.isEmpty, let cards = review?.cards(in: file.id, expanded: expanded), !cards.isEmpty {
+            rows = rows.flatMap { row -> [DiffRow] in
+                guard case .line(let line) = row.id.item, let cards = cards[line] else { return [row] }
+                return [row] + cards.map { DiffRow(id: RowID(file: file.id, item: $0.id), kind: .card($0)) }
+            }
+        }
+        return DiffSection(
+            diff: file.diff, rows: rows, digits: file.gutterDigits,
             badges: badges[file.id] ?? [:], newLines: review?.lines(in: file.id, withCommentWhere: isNew) ?? []
         )
     }
@@ -124,6 +138,21 @@ struct DiffScrollLayout {
         var layout = self
         layout.sections = sections
         return layout
+    }
+
+    /// Returns a copy of this layout in which the cards have the heights that `height` returns. Returns nil
+    /// when every card already has that height.
+    func resizingCards(_ height: (ReviewCard, DiffSection) -> CGFloat) -> DiffScrollLayout? {
+        var hasChanged = false
+        let heights = sections.indices.map { section in
+            zip(sections[section].rows, rowHeights(ofSection: section)).map { row, old in
+                guard case .card(let card) = row.kind else { return old }
+                let new = height(card, sections[section])
+                if new != old { hasChanged = true }
+                return new
+            }
+        }
+        return hasChanged ? DiffScrollLayout(sections: sections, headerHeight: headerHeight, rowHeights: heights) : nil
     }
 
     /// The height of the whole scroll.
@@ -189,6 +218,22 @@ struct DiffScrollLayout {
             .filter { !sections[$0].rows.isEmpty }.map { sections[$0].file }
     }
 
+    /// Returns the off-screen cards that are less than one screen height above the screen or less than two
+    /// screen heights below it, the nearest card first. The diff creates the views of these cards before the
+    /// cards scroll into view.
+    func cardsToPrepare(visibleTop: CGFloat, height: CGFloat) -> [Place] {
+        let (minY, maxY) = (visibleTop - height, visibleTop + 3 * height)
+        let cards = sections(from: minY, to: maxY).flatMap { section in
+            rows(ofSection: section, from: minY, to: maxY).compactMap { row -> (place: Place, distance: CGFloat)? in
+                guard case .card = sections[section].rows[row].kind else { return nil }
+                let place = Place(section: section, row: row)
+                let top = top(of: place)
+                return (place, max(top - (visibleTop + height), visibleTop - top - self.height(of: place)))
+            }
+        }
+        return cards.filter { $0.distance >= 0 }.sorted { $0.distance < $1.distance }.map(\.place)
+    }
+
     /// Returns the ID of a header or a row. The ID stays the same when the places around it change.
     func id(of place: Place) -> RowID {
         place.row.map { sections[place.section].rows[$0].id } ?? RowID(file: sections[place.section].file, item: .header)
@@ -199,6 +244,13 @@ struct DiffScrollLayout {
     func place(of id: RowID) -> Place? {
         guard let section = sections.firstIndex(where: { $0.file == id.file }) else { return nil }
         return Place(section: section, row: id.item == .header ? nil : sections[section].rows.firstIndex { $0.id == id })
+    }
+
+    /// Returns whether any part of a row is between two positions in the scroll. Returns false for a row that
+    /// is no longer in the diff.
+    func shows(_ id: RowID, from minY: CGFloat, to maxY: CGFloat) -> Bool {
+        guard let place = place(of: id), place.row != nil else { return false }
+        return top(of: place) < maxY && top(of: place) + height(of: place) > minY
     }
 
     // MARK: Scrolling
@@ -234,7 +286,15 @@ struct DiffScrollLayout {
             let last = section == start.section ? start.row ?? -1 : rows.count - 1
             for row in stride(from: last, through: 0, by: -1) {
                 guard let newRow = newRows[row] else { continue }
-                return visibleTop + new.top(of: Place(section: newSection, row: newRow)) - top(of: Place(section: section, row: row))
+                let (place, newPlace) = (Place(section: section, row: row), Place(section: newSection, row: newRow))
+                let moved = new.top(of: newPlace) - top(of: place)
+                // When the user scrolls up, a card enters at the top of the screen, and its height is measured
+                // then. The text that the user is reading is below the card, so keep the card's bottom in place.
+                // When the user expands or collapses a card, keep its header in place instead.
+                if case .card = rows[row].kind, after.rows[newRow].hasHeight(of: rows[row]), top(of: place) < visibleTop + headerHeight {
+                    return visibleTop + moved + new.height(of: newPlace) - height(of: place)
+                }
+                return visibleTop + moved
             }
             return visibleTop + new.sectionTops[newSection] - shownHeaderTop(ofSection: section, visibleTop: visibleTop)
         }

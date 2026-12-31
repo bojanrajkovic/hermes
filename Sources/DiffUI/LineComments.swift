@@ -10,12 +10,21 @@ extension ReviewModel.LineRef: Identifiable {
 }
 
 extension View {
-    /// Shows the comments of the line that the review has focused, in a sheet. A tap on a line's
-    /// badge and a new comment both focus a line.
+    /// Shows the editor of the comment being written, in a sheet. The modified view has its own cards for
+    /// the threads and the pending comments. If GitHub wouldn't accept a comment on the chosen lines, a note at
+    /// the bottom explains why.
     ///
     /// - Parameter isActive: False while a page covers this view, because the page shows the sheet instead.
-    func lineComments(in files: ChangedFiles, isActive: Bool = true) -> some View {
-        modifier(ShowsLineComments(files: files, isActive: isActive))
+    func commentEditor(in files: ChangedFiles, isActive: Bool = true) -> some View {
+        modifier(ShowsLineSheet(files: files, isActive: isActive, showsComments: false))
+            .modifier(ShowsNotice(review: isActive ? files.review : nil))
+    }
+
+    /// Shows the comments of the line that the review has focused, in a sheet. The rendered Markdown page
+    /// uses this sheet in place of cards, because a card goes under a line of code and that page shows
+    /// formatted text.
+    func lineComments(in files: ChangedFiles) -> some View {
+        modifier(ShowsLineSheet(files: files, isActive: true, showsComments: true))
     }
 
     /// Asks before the comment being written is discarded.
@@ -47,32 +56,29 @@ extension View {
             }
         }
     }
-
-    /// Draws the view as a card, with a text field's background color and a hairline border.
-    fileprivate func reviewCard() -> some View {
-        background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.cardCornerRadius))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardCornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardCornerRadius).strokeBorder(.separator))
-    }
 }
 
-private struct ShowsLineComments: ViewModifier {
+private struct ShowsLineSheet: ViewModifier {
     let files: ChangedFiles
     let isActive: Bool
+    /// Whether the sheet also lists the line's comments. If false, the sheet is open only while the user writes
+    /// a comment.
+    let showsComments: Bool
 
     func body(content: Content) -> some View {
         let review = files.review
         let shownLine = Binding {
-            // A page shows one sheet at a time, so the comments show after the definition sheet has closed.
-            files.showsDefinition || !isActive ? nil : review?.focusedLine
+            // A page shows one sheet at a time, so this sheet shows after the definition sheet has closed.
+            files.showsDefinition || !isActive || (!showsComments && review?.isWritingOnFocusedLine != true) ? nil : review?.focusedLine
         } set: { line in
             guard line == nil else { return }
             review?.focusedLine = nil
             review?.dismissNotice()
+            review?.closeUnchangedComposer()
         }
         content
             .sheet(item: shownLine) { line in
-                if let review { LineCommentsSheet(files: files, review: review, line: line) }
+                if let review { LineCommentsSheet(files: files, review: review, line: line, showsComments: showsComments) }
             }
             // The user can tap or press a line while the definition sheet is open.
             .onChange(of: review?.focusedLine) { _, line in
@@ -83,25 +89,44 @@ private struct ShowsLineComments: ViewModifier {
     }
 }
 
-/// The comments of one line of a diff: its threads, the user's pending comments, and the
-/// comment being written. While the user writes a comment on the line, the sheet shows only
-/// the editor, so the keyboard doesn't cover the text.
+/// Shows a note that explains why GitHub wouldn't accept a comment on the chosen lines, and hides it after
+/// five seconds.
+private struct ShowsNotice: ViewModifier {
+    let review: ReviewModel?
+
+    func body(content: Content) -> some View {
+        content
+            .bottomNote(review?.notice?.text)
+            .task(id: review?.notice) {
+                guard let notice = review?.notice else { return }
+                AccessibilityNotification.Announcement(notice.text).post()
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled { review?.dismissNotice() }
+            }
+    }
+}
+
+/// The sheet for one line. While the user writes a comment on the line, it shows only the editor, so the
+/// keyboard doesn't cover the text. On a rendered Markdown page, it lists the line's threads and pending
+/// comments when the user isn't writing.
 private struct LineCommentsSheet: View {
     let files: ChangedFiles
     let review: ReviewModel
     let line: ReviewModel.LineRef
+    /// Whether the sheet lists the line's comments when the user isn't writing. If false, the sheet is blank
+    /// while it closes.
+    let showsComments: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var detent = PresentationDetent.medium
 
-    private var items: LineItems? { review.layout.lines[line.file]?[line.line] }
-    private var notice: String? { review.notice.flatMap { $0.file == line.file && $0.line == line.line ? $0.text : nil } }
+    private var cards: [ReviewCard] { review.layout.cards(in: line.file, expanded: review.expandedThreads)[line.line] ?? [] }
     private var isWriting: Bool { review.composer != nil && review.writingLine == line }
-    private var isEmpty: Bool { items == nil && notice == nil && !isWriting }
+    private var isEmpty: Bool { cards.isEmpty && !isWriting }
 
     var body: some View {
         NavigationStack {
             Group {
-                if isWriting { CommentEditor(review: review, baseURL: files.baseURL) } else { comments }
+                if isWriting { CommentEditor(review: review, baseURL: files.baseURL) } else if showsComments { comments }
             }
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -115,26 +140,7 @@ private struct LineCommentsSheet: View {
     private var comments: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.cardPadding) {
-                if let notice {
-                    Label(notice, systemImage: "exclamationmark.triangle.fill")
-                        .symbolRenderingMode(.multicolor)
-                        .padding(Theme.cardPadding)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .reviewCard()
-                }
-                ForEach(items?.threads ?? []) { thread in
-                    ThreadComments(thread: thread, review: review, baseURL: files.baseURL, isNew: files.isNew)
-                }
-                ForEach(items?.drafts ?? []) { draft in
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let anchor = draft.anchor, anchor.start != nil {
-                            CardHeader { Text("Comment on \(lineRangeLabel(anchor))") }
-                            Divider()
-                        }
-                        PendingComment(draft: draft, review: review, baseURL: files.baseURL)
-                    }
-                    .reviewCard()
-                }
+                ForEach(cards) { ReviewCardContent(card: $0, files: files, review: review) }
                 // The button needs the line as the diff has it, because GitHub accepts a comment only on a line of the diff.
                 let file = files.model.files.first { $0.id == line.file }
                 if let diffLine = file?.diff.hunks.lazy.flatMap(\.lines).first(where: { $0.numbers == line.line }) {
@@ -150,108 +156,6 @@ private struct LineCommentsSheet: View {
         .navigationTitle(line.line.title)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-        }
-    }
-}
-
-/// The header line of a card, on the fill that the pull request page's cards use.
-private struct CardHeader<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        HStack(spacing: Theme.rowMetaSpacing) { content }
-            .font(Theme.Fonts.pageMeta)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, Theme.cardPadding)
-            .padding(.vertical, Theme.rowGlyphSpacing)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.cardHeaderFill)
-    }
-}
-
-/// One review thread: its comments, the user's pending replies, and the Reply button.
-private struct ThreadComments: View {
-    let thread: ReviewThread
-    let review: ReviewModel
-    let baseURL: URL?
-    let isNew: (Comment) -> Bool
-
-    var body: some View {
-        let range = thread.anchor.flatMap { $0.start == nil ? nil : lineRangeLabel($0) }
-        VStack(alignment: .leading, spacing: 0) {
-            if range != nil || thread.isResolved {
-                CardHeader {
-                    if let range { Text("Comment on \(range)") }
-                    if thread.isResolved { Badge("Resolved", systemImage: "checkmark", tint: .green) }
-                }
-                Divider()
-            }
-            ForEach(thread.comments) { comment in
-                VStack(alignment: .leading, spacing: Theme.rowMetaSpacing) {
-                    HStack(spacing: Theme.rowMetaSpacing) {
-                        TimelineView(.periodic(from: .now, by: 60)) { _ in
-                            let login = Text(comment.author?.login ?? "ghost").foregroundStyle(.primary).fontWeight(.semibold)
-                            Text("\(login) commented \(comment.createdAt.formatted(.relative(presentation: .named)))")
-                        }
-                        .font(Theme.Fonts.pageMeta)
-                        .foregroundStyle(.secondary)
-                        if isNew(comment) { Badge("New", tint: .red) }
-                        Spacer(minLength: 0)
-                        ReactionButton(review.reactionSubject(comment))
-                    }
-                    MarkdownView(markdown: comment.body, baseURL: baseURL, sizing: .fitContent)
-                    ReactionBar(review.reactionSubject(comment))
-                }
-                .padding(Theme.cardPadding)
-                Divider()
-            }
-            ForEach(review.layout.replies[thread.id] ?? []) { draft in
-                PendingComment(draft: draft, review: review, baseURL: baseURL)
-                Divider()
-            }
-            Button {
-                review.open(.reply(threadID: thread.id))
-            } label: {
-                Label("Reply", systemImage: "arrowshape.turn.up.left")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Theme.cardPadding)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("Reply to thread")
-        }
-        .reviewCard()
-    }
-}
-
-/// A comment in the pending review, with its Edit and Delete buttons.
-struct PendingComment: View {
-    let draft: DraftComment
-    let review: ReviewModel
-    let baseURL: URL?
-    /// False for an outdated draft, because the editor opens on the comment's line and that line is no longer in the diff.
-    var canEdit = true
-    @State private var isConfirmingDelete = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.rowMetaSpacing) {
-            HStack(spacing: Theme.rowGlyphSpacing) {
-                Text("You").font(Theme.Fonts.pageMeta.weight(.semibold))
-                Badge("Pending", systemImage: "clock", tint: .orange)
-                Spacer(minLength: 0)
-                if canEdit {
-                    Button("Edit Comment", systemImage: "pencil") { review.open(.edit(draft: draft.id)) }
-                }
-                Button("Delete Comment", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            MarkdownView(markdown: draft.body, baseURL: baseURL, sizing: .fitContent)
-        }
-        .padding(Theme.cardPadding)
-        .confirmationDialog("Delete this pending comment?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete Comment", role: .destructive) { review.delete(draft.id) }
-        } message: {
-            Text("The comment has not been sent. Deleting it can't be undone.")
         }
     }
 }

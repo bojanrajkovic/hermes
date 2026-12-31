@@ -72,7 +72,7 @@ public struct FilesDiffView: View {
         .sheet(isPresented: $files.showsFileList) { ChangedFilesList(files: files) }
         .sheet(isPresented: $isFinishingReview) { FinishReviewSheet(files: files) }
         .viewedError(of: model)
-        .lineComments(in: files, isActive: !isCovered)
+        .commentEditor(in: files, isActive: !isCovered)
         .definitionSheet(in: files, isActive: !isCovered)
         .navigationDestination(item: files.openedFile(at: 0)) { FileContentView(files: files, opened: $0, depth: 0) }
         .navigationDestination(isPresented: Binding { files.renderedFile != nil } set: { if !$0 { files.renderedFile = nil } }) {
@@ -90,7 +90,10 @@ public struct FilesDiffView: View {
         let review = model.review
         _ = typeSize
         let content = DiffCollectionContent(
-            sections: diffSections(files: model.files, review: review?.layout, writing: review?.writingLine, isNew: files.isNew),
+            sections: diffSections(
+                files: model.files, review: review?.layout, expanded: review?.expandedThreads ?? [], writing: review?.writingLine,
+                isNew: files.isNew
+            ),
             headerHeight: FileHeader.height, mark: files.mark, hasSheet: files.showsDefinition && !isCovered,
             selectionFile: review?.selection?.file, selection: review?.selection?.lines ?? [], request: model.scroll.request
         )

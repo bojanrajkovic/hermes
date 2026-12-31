@@ -1,5 +1,5 @@
-// The page side of MarkdownUI. Swift calls `Hermes.render(payload)`; the page
-// posts messages back through `window.webkit.messageHandlers.hermes`.
+// The page side of MarkdownUI. Swift calls `Hermes.render(payload)`, and `Hermes.reset()` before
+// another view uses the page. The page posts messages back through `window.webkit.messageHandlers.hermes`.
 //
 // payload: {
 //   mode: 'document' | 'diff',
@@ -10,10 +10,12 @@
 //                        // github.com load from the relative path github.com/; see BundleSchemeHandler)
 //   markers,             // diff mode: {line: comment count}
 //   comments,            // diff mode: false hides the "+" button that starts a comment
-//   fit                  // true when the host sizes the view to its content
+//   fit,                 // true when the host sizes the view to its content
+//   render               // the payload number, which each height message includes
 // }
 //
-// messages: {type: 'ready'} | {type: 'height', value} | {type: 'link', url}
+// messages: {type: 'ready'} | {type: 'link', url}
+//         | {type: 'height', value, width, render}   // width: the page's width when it had that height
 //         | {type: 'comment', start, end} | {type: 'marker', line}
 //         | {type: 'scroll', top}   // fit only: an in-page link's target, in points from the top
 var Hermes = (function () {
@@ -276,11 +278,30 @@ var Hermes = (function () {
 
   // The content element's height depends only on the view's width, so the
   // host can resize the view to it without causing another change.
-  new ResizeObserver(function () {
-    post({ type: 'height', value: Math.ceil(content.getBoundingClientRect().height) });
-  }).observe(content);
+  function postHeight() {
+    // Don't report the height of an empty page. The host uses its initial height until the first render.
+    if (!lastPayload) return;
+    // `window.innerWidth` can already be the view's new width while the layout still has the old one.
+    var width = document.documentElement.clientWidth;
+    post({ type: 'height', value: Math.ceil(content.getBoundingClientRect().height), width: width, render: lastPayload.render });
+  }
+  new ResizeObserver(postHeight).observe(content);
 
   post({ type: 'ready' });
 
-  return { render: render };
+  return {
+    render: function (payload) {
+      var drawn = render(payload);
+      // The observer reports only changes, and a reused page can have the same height as before.
+      postHeight();
+      return drawn;
+    },
+    // Empties the page, so a reused web view doesn't show the previous Markdown.
+    reset: function () {
+      lastPayload = null;
+      lastKey = null;
+      content.replaceChildren();
+      window.scrollTo(0, 0);
+    }
+  };
 })();

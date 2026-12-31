@@ -1,6 +1,7 @@
 #if os(iOS)
 import DiffKit
 import GitHubKit
+import HermesUI
 import SwiftUI
 import SyntaxKit
 import UIKit
@@ -26,12 +27,14 @@ struct DiffCollectionContent: Equatable {
 /// The diffs of every changed file in one `UICollectionView`, in the unified layout. Each file is
 /// a section, and its header sticks to the top while the file's rows scroll under it. A code
 /// line is a `LineRowCell`, which draws itself as the Mac's `NativeLineCell` does. A header, a
-/// hunk's row, and a notice are SwiftUI views in hosting cells. A tap on an identifier looks it
-/// up, and a tap elsewhere on a line that has review threads shows the threads.
+/// hunk's row, and a notice are SwiftUI views in hosting cells. A review thread or a pending
+/// comment is a card in a row under its line. A tap on an identifier looks it up, and a tap on a
+/// line's comment badge starts a comment.
 ///
 /// `DiffScrollLayout` contains every row's height, which the coordinator computes without building
 /// the row's cell. So the scroll indicator's size stays the same during a scroll, and the view
-/// builds about a screenful of cells.
+/// builds about a screenful of cells. The row of a card has an estimated height until
+/// the card renders.
 struct DiffCollectionView: UIViewRepresentable {
     let content: DiffCollectionContent
     let files: ChangedFiles
@@ -45,7 +48,12 @@ struct DiffCollectionView: UIViewRepresentable {
     }
 
     func updateUIView(_ collectionView: UICollectionView, context: Context) {
+        context.coordinator.cards.environment = context.environment
         context.coordinator.show(content)
+    }
+
+    static func dismantleUIView(_ collectionView: UICollectionView, coordinator: DiffCollectionCoordinator) {
+        coordinator.cards.releaseAll()
     }
 }
 
@@ -152,7 +160,15 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     /// Whether the rows have room under them for the definition sheet.
     private var hasSheetRoom = false
 
+    /// The views of the review cards near the screen.
+    let cards = DiffCards()
+    /// Whether a card has a new height that the layout doesn't have yet.
+    private var needsCardHeights = false
+    /// The task that runs `prepareCards()`. It's nil when `prepareCards()` isn't running.
+    private var preparing: Task<Void, Never>?
+
     private let lineCell = UICollectionView.CellRegistration<LineRowCell, DiffRow> { _, _, _ in }
+    private let cardCell = UICollectionView.CellRegistration<CardCell, DiffRow> { _, _, _ in }
     /// A cell that hosts a SwiftUI view: a hunk's row or a notice.
     private let hostedCell = UICollectionView.CellRegistration<UICollectionViewCell, DiffRow> { _, _, _ in }
     private let headerCell = UICollectionView.SupplementaryRegistration<UICollectionViewCell>(
@@ -165,6 +181,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         let collectionView = DiffCollection(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
+        collectionView.backgroundView = cards.holder
         self.collectionView = collectionView
         super.init()
 
@@ -200,7 +217,10 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             layout.rows = rows.showing(new.sections)
             configureVisibleCells()
         } else {
-            if !isSameTextSize { noticeHeights = [:] }
+            if !isSameTextSize {
+                noticeHeights = [:]
+                cards.releasePrepared()
+            }
             changeRows(to: scrollLayout(reusingHeights: isSameTextSize))
         }
         followRequest()
@@ -280,6 +300,68 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
                 .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
             noticeHeights[notice] = height
             return height
+        case .card(let card):
+            return height(of: card, digits: section.digits)
+        }
+    }
+
+    // MARK: Cards
+
+    /// Returns the x position where the code starts in the lines above a card.
+    private func codeX(digits: Int) -> CGFloat {
+        content.metrics.gutterWidth(digits: digits, columns: 2) + content.metrics.markerWidth
+    }
+
+    private func height(of card: ReviewCard, digits: Int) -> CGFloat {
+        let replies = if case .thread(let thread, _) = card { review?.layout.replies[thread.id] ?? [] } else { [DraftComment]() }
+        let space = ReviewCardView.space(inWidth: laidOutSize.width, codeX: codeX(digits: digits))
+        return files.cardHeights.height(of: card, replies: replies, in: space).rounded(.up)
+    }
+
+    /// Saves a card's height. Updates the layout once, after all the cards that changed in this turn of the
+    /// run loop have reported.
+    private func measured(_ card: ReviewCard, in space: CardHeights.Space, height: CGFloat) {
+        files.cardHeights[CardHeights.Item(card), space] = height
+        guard !needsCardHeights else { return }
+        needsCardHeights = true
+        Task { [weak self] in self?.updateCardHeights() }
+    }
+
+    /// Sets the cards' rows to their measured heights. Adjusts the scroll offset so the text that the user is
+    /// reading stays in place. A scroll in progress continues.
+    private func updateCardHeights() {
+        needsCardHeights = false
+        guard let new = rows.resizingCards({ height(of: $0, digits: $1.digits) }) else { return }
+        let old = rows, offset = collectionView.contentOffset.y
+        // Leave `contentSizeAdjustment` unset. After a batch update, UIKit can add the adjustment to a size of
+        // zero, and the list then jumps to the top. UIKit reads the new size from the layout instead.
+        let context = UICollectionViewLayoutInvalidationContext()
+        context.contentOffsetAdjustment = CGPoint(x: 0, y: old.visibleTop(keeping: offset, in: new) - offset)
+        layout.rows = new
+        layout.invalidateLayout(with: context)
+    }
+
+    private func view(of card: ReviewCard, in section: DiffSection) -> ReviewCardView? {
+        guard let review else { return nil }
+        let (width, codeX) = (laidOutSize.width, codeX(digits: section.digits))
+        let space = ReviewCardView.space(inWidth: width, codeX: codeX)
+        return ReviewCardView(card: card, files: files, review: review, width: width, codeX: codeX, scroll: cards.scroll) { [weak self] in
+            self?.measured(card, in: space, height: $0)
+        }
+    }
+
+    /// Creates the views of the cards near the screen, so the comments can render before the cards scroll into
+    /// view. Creating several views at once drops frames, so this method waits about one frame after each view.
+    /// It returns when a fast scroll starts.
+    private func prepareCards() async {
+        defer { preparing = nil }
+        while collectionView.window != nil, !cards.scroll.isFast {
+            let places = rows.cardsToPrepare(visibleTop: visibleTop, height: collectionView.bounds.height)
+            guard let place = places.first(where: { !cards.hasView(of: rows.id(of: $0)) }), let row = place.row else { return }
+            let section = rows.sections[place.section]
+            guard case .card(let card) = section.rows[row].kind, let view = view(of: card, in: section) else { return }
+            cards.prepare(view, of: section.rows[row].id, height: rows.height(of: place), under: collectionView.viewController)
+            try? await Task.sleep(for: .milliseconds(16))
         }
     }
 
@@ -317,6 +399,9 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
                 }
             }
             .margins(.all, 0)
+        case .card(let card):
+            guard let cell = cell as? CardCell, let view = view(of: card, in: section) else { break }
+            cards.show(view, of: row.id, in: cell, under: collectionView.viewController)
         case .split:
             // The iOS diff is unified, so no file has a split row.
             break
@@ -338,8 +423,11 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         let cell: UICollectionViewCell = switch row.kind {
         case .unified, .split: collectionView.dequeueConfiguredReusableCell(using: lineCell, for: indexPath, item: row)
         case .hunk, .notice: collectionView.dequeueConfiguredReusableCell(using: hostedCell, for: indexPath, item: row)
+        case .card: collectionView.dequeueConfiguredReusableCell(using: cardCell, for: indexPath, item: row)
         }
-        configure(cell, at: indexPath)
+        // The collection view can create a cell before it adds the cell to the window. A prepared card would stop
+        // rendering in that cell, so `willDisplay` puts the card in its cell instead.
+        if !(cell is CardCell) { configure(cell, at: indexPath) }
         return cell
     }
 
@@ -381,6 +469,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         laidOutSize = size
         if hasNewWidth {
             noticeHeights = [:]
+            cards.releasePrepared()
             layout.rows = scrollLayout(reusingHeights: false)
             collectionView.reloadData()
             layout.invalidateLayout()
@@ -428,7 +517,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     }
 
     /// Checks the scroll's speed every `settlingInterval` seconds. When the scroll is slow or stopped,
-    /// tells the model which files are near the screen. Returns when the rows stop moving.
+    /// tells the model which files are near the screen, and lets the cards render their comments. Releases the
+    /// views of cards far from the screen, and starts `prepareCards()`. Returns when the rows stop moving.
     private func loadWhenSettled() async {
         defer { settling = nil }
         var last = visibleTop, distance: CGFloat
@@ -440,6 +530,13 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
                 visibleTop: visibleTop, height: collectionView.bounds.height, scrolled: distance, in: Self.settlingInterval
             )
             if let near, near != files.model.nearFiles { files.model.nearFiles = near }
+            if cards.scroll.isFast != (near == nil) { cards.scroll.isFast = near == nil }
+            // This range extends half a screen height past the range of `prepareCards()` in each direction. If the
+            // ranges were equal, the app could release and recreate a view each time the user scrolled a little
+            // back and forth.
+            let height = collectionView.bounds.height
+            cards.release { !rows.shows($0, from: visibleTop - 1.5 * height, to: visibleTop + 3.5 * height) }
+            if preparing == nil { preparing = Task { [weak self] in await self?.prepareCards() } }
         } while distance != 0
     }
 
@@ -465,12 +562,24 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return (section.file, cell.line)
     }
 
-    /// Returns the line at `point` when that line has a comment badge. A line has a badge when
-    /// it has threads, pending comments, or the comment being written.
-    private func commentedLine(at point: CGPoint) -> ReviewModel.LineRef? {
-        guard let (section, row, _) = row(at: point), case .unified(let cell) = row.kind, section.badges[cell.line.numbers] != nil
+    /// Returns the line whose comment badge is at `point`. A line has a badge when it has threads,
+    /// pending comments, or the comment being written. The badge is at the end of its line.
+    private func badgedLine(at point: CGPoint) -> (file: FileDiff.ID, line: DiffLine)? {
+        guard point.x > laidOutSize.width - Theme.tapSize, let (section, row, _) = row(at: point),
+              case .unified(let cell) = row.kind, section.badges[cell.line.numbers] != nil
         else { return nil }
-        return ReviewModel.LineRef(file: section.file, line: cell.line.numbers)
+        return (section.file, cell.line)
+    }
+
+    /// Returns the line whose badge is just below `point`. A line is shorter than `Theme.tapSize`, so a
+    /// tap on the end of the line above a badge also counts as a tap on the badge. The tap area extends
+    /// up only, because the row below the badge is usually a card.
+    private func badgedLine(below point: CGPoint) -> (file: FileDiff.ID, line: DiffLine)? {
+        guard let (_, row, indexPath) = row(at: point), case .unified = row.kind,
+              let bottom = collectionView.layoutAttributesForItem(at: indexPath)?.frame.maxY,
+              bottom - point.y < Theme.tapSize - content.metrics.lineHeight
+        else { return nil }
+        return badgedLine(at: CGPoint(x: point.x, y: bottom + 1))
     }
 
     /// Finds the identifier that a code line draws at `point`, and returns it with the line's cell,
@@ -483,11 +592,15 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         return (identifier, cell, row.id, section.path)
     }
 
-    /// Looks up the tapped identifier. A tap elsewhere on a line with a comment badge shows the line's comments.
+    /// Starts a comment on the line whose badge was tapped, or looks up the tapped identifier.
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: collectionView)
+        if let (file, line) = badgedLine(at: point) {
+            review?.write(on: line, in: file)
+            return
+        }
         guard let (identifier, cell, row, path) = identifier(at: point) else {
-            if let line = commentedLine(at: point) { review?.focusedLine = line }
+            if let (file, line) = badgedLine(below: point) { review?.write(on: line, in: file) }
             return
         }
         lookUp(identifier, on: row, in: path)
@@ -521,13 +634,13 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         }
     }
 
-    /// Lets the tap recognizer receive a touch only on an identifier or on a line with comments,
-    /// and the long press only on a code line. The buttons of a header, a hunk's row, and a
-    /// notice then handle their own touches.
+    /// Lets the tap recognizer receive a touch only on an identifier or a comment badge, and the
+    /// long press only on a code line. The buttons of a header, a hunk's row, a notice, and a card
+    /// then handle their own touches.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         let point = touch.location(in: collectionView)
         if recognizer is UILongPressGestureRecognizer { return line(at: point) != nil }
-        return commentedLine(at: point) != nil || identifier(at: point) != nil
+        return badgedLine(at: point) != nil || identifier(at: point) != nil || badgedLine(below: point) != nil
     }
 
     // MARK: Comments
@@ -550,6 +663,13 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         default:
             review.cancelDrag()
         }
+    }
+}
+
+extension UIView {
+    /// The view controller that the view is in.
+    fileprivate var viewController: UIViewController? {
+        sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
     }
 }
 
@@ -621,8 +741,8 @@ private final class LineRowCell: UICollectionViewCell {
         var label = row.cells.map { spokenLine($0.line) }.joined(separator: "\n")
         if let spoken = badge?.spoken(hasNewComments: hasNewComments) { label += ". " + spoken }
         accessibilityLabel = label
-        // A tap on the badge shows the line's threads, and VoiceOver's double tap sends that tap.
-        accessibilityHint = badge == nil ? nil : "Shows the comments"
+        // A tap on the badge starts a comment, and VoiceOver's double tap sends that tap.
+        accessibilityHint = badge == nil ? nil : "Starts a comment"
     }
 
     private var sides: [LineSide] {
@@ -645,7 +765,7 @@ private final class LineRowCell: UICollectionViewCell {
     }
 
     /// The point that VoiceOver's double tap taps. On a line with a badge, the point is on the
-    /// badge, so the double tap shows the line's threads. On a line without a badge, the point is
+    /// badge, so the double tap starts a comment. On a line without a badge, the point is
     /// on the line numbers, where a tap does nothing. The default point is the middle of the line,
     /// where a tap looks up whichever identifier is there.
     override var accessibilityActivationPoint: CGPoint {

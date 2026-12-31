@@ -64,8 +64,8 @@ private struct HostedRow: View {
             switch line.kind {
             case .hunk(let header): HunkHeaderRow(header: header, file: row.file)
             case .notice(let notice): NoticeRow(notice: notice) { model.showLargeDiff(row.file) }
-            // A code line is a `NativeLineCell`.
-            case .unified, .split: EmptyView()
+            // A code line is a `NativeLineCell`, and the table has no cards.
+            case .unified, .split, .card: EmptyView()
             }
         case .rendered:
             RenderedMarkdown(file: row.file, model: model)

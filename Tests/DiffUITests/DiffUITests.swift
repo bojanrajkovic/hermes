@@ -48,6 +48,7 @@ private func lineNumbers(_ rows: [DiffRow]) -> [String] {
             "\(old?.line.oldNumber.map(String.init) ?? "-")|\(new?.line.newNumber.map(String.init) ?? "-")"
         case .hunk(let header): "@\(header.region)h\(header.hidden)"
         case .notice: "notice"
+        case .card: "card"
         }
     }
 }

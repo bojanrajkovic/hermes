@@ -7,7 +7,7 @@ import WebKit
 /// A web view in an offscreen window, driven the same way the SwiftUI views drive it.
 @MainActor
 struct Page {
-    let controller = MarkdownWebController()
+    let controller: MarkdownWebController
     let window: NSWindow
     private(set) var openedURLs: Box<[URL]> = Box([])
 
@@ -16,7 +16,8 @@ struct Page {
         init(_ value: Value) { self.value = value }
     }
 
-    init(width: CGFloat = 820, dark: Bool = false) {
+    init(width: CGFloat = 820, dark: Bool = false, controller: MarkdownWebController = MarkdownWebController()) {
+        self.controller = controller
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -373,6 +374,36 @@ struct Page {
         try await page.render(.document(markdown: "one"), sizing: .fitContent)
         try await Task.sleep(for: .milliseconds(300))
         #expect(try #require(heights.last) < tall)
+    }
+
+    @Test func returningAWebViewToThePoolResetsIt() async throws {
+        let pool = MarkdownWebViewPool()
+        let page = Page(width: 300, controller: pool.take())
+        let markdown = String(repeating: "a [link](https://example.com)\n\n", count: 60)
+        var firstHeights: [CGFloat] = [], secondHeights: [CGFloat] = []
+        page.controller.onHeight = { firstHeights.append($0) }
+        try await page.render(.document(markdown: markdown), sizing: .fitContent)
+        try await Task.sleep(for: .milliseconds(300))
+        let height = try #require(firstHeights.last)
+        _ = try await page.evaluate("window.scrollTo(0, 200)")
+        #expect(try await page.evaluate("return window.scrollY") as? Int == 200)
+
+        page.controller.dismantle()
+        #expect(pool.take() === page.controller)
+        firstHeights = []
+        #expect(try await page.evaluate("return document.getElementById('content').textContent") as? String == "")
+        #expect(try await page.evaluate("return window.scrollY") as? Int == 0)
+
+        // The next view has the same Markdown, and its page still renders and reports its height.
+        page.controller.onHeight = { secondHeights.append($0) }
+        try await page.render(.document(markdown: markdown), sizing: .fitContent)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(secondHeights.last == height)
+        #expect(firstHeights.isEmpty)
+        // The first view's action no longer runs.
+        _ = try await page.evaluate("document.querySelector('#content a').click()")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(page.openedURLs.value.isEmpty)
     }
 
     /// The view must settle on its content height instead of resizing forever.

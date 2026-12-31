@@ -212,7 +212,7 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=files` | Opens the changed files of the first pull request in the Inbox. |
 | `HERMES_SCREEN=diff` | Opens the same files, scrolled to the middle of one file, so the file's header is stuck to the top. |
 | `HERMES_SCREEN=jump` | Opens the same files, with the sheet that lists them. |
-| `HERMES_SCREEN=threads` | Opens the same files, with the sheet that shows a line's comments. |
+| `HERMES_SCREEN=threads` | Opens the same files, scrolled to a review thread's card. |
 | `HERMES_SCREEN=composer` | Opens the same files, with a reply to a review thread being written. |
 | `HERMES_SCREEN=review` | Opens the first pull request in the Inbox, with the sheet that submits a review. |
 | `HERMES_SCREEN=definition` | Opens the changed files with the definition sheet over them, showing the definition of an identifier. Invented files stand in for the repository's archive. |
@@ -246,7 +246,8 @@ file, and a lockfile whose diff GitHub didn't send. The demo has the whole text 
 show hidden lines, the whole file, and the rendered diff. One repository has invented issues, and four of the pull
 requests form a stack whose bottom pull request is merged. The invented review
 has two pending comments, saved in a temporary directory that each launch
-creates. Reactions appear on a pull request's description, first comment,
+creates. The invented threads include a resolved thread, a thread on a range of
+lines, and a thread on a deleted line. Reactions appear on a pull request's description, first comment,
 review, and one thread comment, and on the first comment of each issue.
 
 `DemoChecks` responds to requests for a check's log, steps, and summary with
@@ -801,12 +802,12 @@ graph TD
   activity, and the commits. `activity(of:)` in `GitHubKit` returns the
   activity, which is the comments, the reviews, and the review threads, sorted
   by date. A thread is sorted by the date of its first comment, and a resolved
-  thread starts collapsed. The user replies to a thread from its line in the
+  thread starts collapsed. The user replies to a thread from its card in the
   diff, not from the timeline.
 - **Reactions** show as a row of chips under the text of a description, a
   comment, or a review. Tapping a chip adds or removes the user's reaction,
   and the smiley button in the card's header lists GitHub's eight reactions.
-  The issue page and the diff's comment sheet show the same two views,
+  The issue page and the diff's comment cards show the same two views,
   `ReactionBar` and `ReactionButton` in `HermesUI`.
   [store.md](store.md#which-answer-wins) describes how the store sends a
   reaction.
@@ -883,6 +884,18 @@ same draft, so the user can't send the comment twice.
 bundled page in a `WKWebView`, as on the Mac. The web view is as tall as the
 Markdown, so the screen scrolls and the web view doesn't. A link opens
 through SwiftUI's `openURL` action, which `MainView` sets. See [Links](#links).
+
+By default, a `MarkdownView` creates a web view when it appears and discards the
+web view when it goes away. Creating a web view during a scroll drops frames, so
+the comment cards on the diff and on the whole-file page reuse web views from a
+`MarkdownWebViewPool`. Only those two screens set the pool in the environment.
+Every `MarkdownView` in a card takes its web view from the pool and returns the
+web view when it goes away.
+
+When a web view goes back to the pool, `MarkdownWebController.reset()` empties the page,
+scrolls it to the top, and removes the handlers for heights, links, and
+images. The next view sets its own handlers. It stays invisible until its
+Markdown has rendered, so the previous comment never shows.
 
 Tapping an image opens it in a sheet with `SFSafariViewController`, the system's
 in-app browser, where the user can pinch to zoom. An image inside a link opens
@@ -1056,6 +1069,7 @@ graph TD
     View --> Line["LineRowCell<br/>draws itself"]
     View --> Hunk["HunkRow<br/>SwiftUI, in a hosting cell"]
     View --> Notice["NoticeRow<br/>SwiftUI, in a hosting cell"]
+    View --> Card["ReviewCardView<br/>SwiftUI, kept by DiffCards"]
     Line --> Painter["LineRowPainter"]
     Mac["NativeLineCell on the Mac"] --> Painter
     Painter --> Sides["lineSides, lineRowHeight"]
@@ -1094,6 +1108,25 @@ graph TD
   its diff is too large. Open File still shows the file if its line counts
   aren't 0. A file
   with more lines than `largeFileLineLimit` shows a Load Diff button first.
+- **Cards.** Each review thread and each pending comment is a row under its
+  line. See [Comments](#comments). A comment renders in a web view, so its
+  height is unknown until the render finishes. `CardHeights` stores the measured
+  heights of cards and comments by card width and text size, and until a card
+  has a measured height, it estimates the height from the length of the card's
+  text. When the measured height arrives, the rows under the card move. If the
+  card is above the text that the user is reading, the app also changes the
+  scroll offset, so that text stays in place. A scroll in progress continues.
+- **Preparing cards.** In the diff, the app creates a card's view before the
+  card scrolls into view, so the comments have usually rendered by then. It
+  prepares the cards that are less than two screen heights below the screen or
+  less than one above it, the nearest card first, and creates at most one view
+  per frame. Until a card scrolls into view, its view is in a transparent view
+  behind the rows, because a web view renders only in the window. `DiffCards`
+  releases a card's view when the card is more than half a screen height
+  outside that range. The app stops preparing cards during a fast scroll. If a
+  card scrolls into view before its comments have rendered, it shows their
+  Markdown source until they render. On the whole-file page, the app doesn't
+  prepare cards.
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
   the screen or less than one screen height away. It waits until the user
   scrolls slower than one screen height a second, because the app may
@@ -1121,49 +1154,60 @@ that line wraps before the badge.
 
 ```mermaid
 graph TD
-    Tap["Tap on a line with a badge"] --> Sheet["Line's sheet<br/>threads, pending comments"]
-    Press["Long press on a line,<br/>with or without a drag"] --> Editor["Editor in the line's sheet"]
-    Sheet -->|"Reply, Add Comment, Edit"| Editor
+    Card["Card under a line"] -->|"Reply, Edit"| Editor["Editor sheet"]
+    Tap["Tap on a line's badge"] --> Editor
+    Press["Long press on a line,<br/>with or without a drag"] --> Editor
     Editor -->|Add| Pending["Pending comment<br/>saved on the device"]
+    Pending --> Card
     Pending --> Finish["Finish Your Review sheet"]
     Finish -->|Submit| GitHub["One review on GitHub"]
 ```
 
-- **A tap** on a line with a badge, anywhere but on an identifier, shows the
-  line's comments in a sheet. Each
-  thread shows every comment, the user's pending replies, and a Reply button.
-  The user's pending comments on the line follow, then the Add Comment button.
-  The sheet reads the threads from the store, so it shows a reply that arrives
-  while it is open.
+- **Cards.** Each thread is a card under its line, and a thread on a range of
+  lines is under the last line of the range. The card shows every comment, the user's
+  pending replies, and a Reply button. The user's pending comments on the line
+  follow, each in its own card. On a narrow screen, a card fills the width. On
+  a wide one, it starts where the code starts and is at most
+  `Theme.commentCardMaxWidth` wide. The cards read the threads from the store,
+  so a new reply shows as soon as it arrives.
+- **A resolved thread** collapses to one line, and a tap on that line expands
+  or collapses it. The thread stays expanded while it has a pending reply. An
+  unresolved thread is always expanded.
+- **A tap on a badge** starts a comment on the badge's line. A tap on the end
+  of the line above also counts, because a line of code is too short to tap
+  reliably.
 - **A long press** on a line starts a comment on it when the finger lifts. A
   drag before the lift extends the comment over the lines that the finger
   crosses, and the gutters of those lines are tinted. `DiffCollectionView`
   passes the press to the drag methods of `ReviewModel` that the Mac's gutter
   uses, so the same rules decide which lines a range can have. VoiceOver
   offers "Add Comment" as an action of each line.
-- **The editor** replaces the sheet's content and the sheet grows to its large
-  size, so the keyboard doesn't cover the text. It has Write and Preview
-  modes. Add puts the comment in the pending review, and the sheet then shows
-  the pending comment. Cancel asks before it discards text.
+- **The editor** opens in a sheet at its large size, so the keyboard doesn't
+  cover the text. It has Write and Preview modes. Add puts the comment in the
+  pending review and closes the sheet, and the pending comment then shows as a
+  card. Cancel asks before it discards text.
 - **Unfinished text** is saved as the user types. The text is still there
   after the sheet closes, and the line's badge shows a pencil until the comment
   is added or discarded.
 - **A pending comment** has Edit and Delete buttons. Delete asks first.
 
-The line's sheet and the definition sheet never show together. A tap or a long
-press on a line closes the definition sheet first.
+The editor and the definition sheet never show together. Opening the editor
+closes the definition sheet first.
 
-The [whole-file page](#the-whole-file-page) shows the same badges and opens the
-same sheets, because it reads the same `ReviewModel`.
+The [whole-file page](#the-whole-file-page) shows the same badges and cards and
+opens the same editor, because it reads the same `ReviewModel`. The page of a
+rendered Markdown file shows formatted text in place of lines of code, so its
+cards go in a sheet. A tap on a badge there opens the sheet, which has the
+line's cards and an Add Comment button.
 
 `UserModel` saves each signed-in user's pending reviews in a separate
 directory, `users/<login>` in the app's Application Support directory, so two
 users on one device don't share a review.
 
 A comment is new when somebody else added it after the user's last visit to
-the pull request's files. A new comment has a "New" badge in the sheet. The
-badge of the comment's line and the comment count of its file each have a red
-dot. Once the diff has loaded, `UserModel` saves the time of the visit in
+the pull request's files. A new comment has a "New" badge in its card. When
+the thread is collapsed, the badge is on the thread's line. The badge of the comment's
+line and the comment count of its file each have a red dot. Once the diff has loaded, `UserModel` saves the time of the visit in
 `UserDefaults`, in one dictionary for each signed-in user. On a first visit,
 no comment is new. When the store loads a merged or closed pull request,
 `UserModel` deletes the saved time of the visit to that pull request.
@@ -1301,7 +1345,10 @@ graph TD
 ### The whole-file page
 
 `FileContentView` shows the file at the head commit. Deleted lines and the
-comments on them appear only in the diff. The page can also show a file that
+comments on them appear only in the diff. If any thread or pending
+comment is on a deleted line, a note at the top of the page shows the count,
+such as "2 threads on deleted lines · Show in Diff". A tap on the note shows the
+first of those threads in the diff. The page can also show a file that
 the pull request doesn't change, without bars or badges.
 
 `FileDiff.line(at:)` finds the diff's line for each line of the page. The
@@ -1313,7 +1360,8 @@ page uses the result to draw the gutter and to handle a long press:
 | Unchanged, in a hunk | No bar | Starts a comment |
 | Outside every hunk | No bar | Shows "GitHub accepts comments only on lines in the diff." for 3 seconds |
 
-- **Comments.** A comment from the page covers one line. A comment on a range
+- **Comments.** The cards and the badges work as in the diff. A comment from
+  the page covers one line. A comment on a range
   of lines starts in the diff. While the user moves an outdated draft, the page
   shows the same bar as the diff, and a long press moves the draft.
 - **Definitions.** A tap on an identifier opens the definition sheet, as in the
@@ -1540,7 +1588,7 @@ user taps in a comment, because it sets the `openURL` action.
 | Link | What the app does |
 |------|-------------------|
 | A pull request or an issue | Shows the item's page in the current tab, or in the Inbox when the Repositories tab is showing its list of repositories. When the link points to a comment on the conversation, the app doesn't scroll to the comment. GitHub accepts an issue's number in a pull request link, and a pull request's number in an issue link. So for a number that isn't in the store, the app fetches the item from GitHub to find out whether it's a pull request or an issue. |
-| A pull request's `/files` or `/changes` page, a file or a line on it, or a review comment | Opens the pull request's changed files and scrolls to the file or the line. When the diff doesn't have the line, the app scrolls to the file. For a review comment, it also shows the comments on that line. The files open in the tab that would show the pull request's page. |
+| A pull request's `/files` or `/changes` page, a file or a line on it, or a review comment | Opens the pull request's changed files and scrolls to the file or the line. When the diff doesn't have the line, the app scrolls to the file. For a review comment, it scrolls to the thread's card, and expands the thread if it's collapsed. The files open in the tab that would show the pull request's page. |
 | Any other github.com link to the pull request or issue on screen | Opens in the browser, because it points to something that the app can't scroll to, such as a comment on the conversation or a commit. |
 | A stack | Shows [the stack page](#the-stack-page). Back returns to the page of the stack's bottom pull request. |
 | `hermes://owner/repo` | Shows the repository's pull requests in the Repositories tab. The tab lists the selected owner's repositories, so a link to any other repository opens in the browser. If the repository isn't in the lists yet, the app follows the link after the lists finish loading. |

@@ -40,21 +40,17 @@ extension ChangedFiles {
         review?.onSubmitted = action
     }
 
-    /// Scrolls to the line that a thread is on, and shows the line's comments. It ignores a
-    /// thread that isn't on a line of the diff.
-    public func showComments(ofThread id: ReviewThread.ID) {
-        guard let review, let line = review.layout.line(of: id) else { return }
-        model.reveal(RowID(file: line.file, item: .line(line.line)))
-        review.focusedLine = line
+    #if DEBUG
+    /// Scrolls the diff to a thread, for the app's demo mode. Ignores a thread that isn't on a line of the diff.
+    public func showInventedThread(_ id: ReviewThread.ID) {
+        if let line = review?.layout.line(of: id) { model.revealCard(ofThread: id, in: line.file) }
     }
 
-    #if DEBUG
     /// Starts a reply to a thread and puts `text` in the editor, for the app's demo mode.
     public func startInventedReply(toThread id: ReviewThread.ID, text: String) {
-        guard let review else { return }
-        review.open(.reply(threadID: id))
-        review.composer?.text = text
-        showComments(ofThread: id)
+        showInventedThread(id)
+        review?.open(.reply(threadID: id))
+        review?.composer?.text = text
     }
 
     /// Adds `inventedDrafts` to the pending review, unless the review already has comments.
@@ -68,7 +64,7 @@ extension ChangedFiles {
             review.composer?.text = draft.body
             review.addComposerToReview()
         }
-        // Starting a comment opens the sheet of its line, and the demo starts with that sheet closed.
+        // Starting a comment focuses its line. Clear the focus, so the rendered page doesn't open that line's sheet.
         review.focusedLine = nil
     }
     #endif

@@ -322,7 +322,7 @@ struct MarkdownCore {
 @Suite struct PageMessageTests {
     @Test func parsesValidMessages() {
         #expect(PageMessage(body: ["type": "ready"]) == .ready)
-        #expect(PageMessage(body: ["type": "height", "value": 120.0]) == .height(120))
+        #expect(PageMessage(body: ["type": "height", "value": 120.0, "width": 300.0, "render": 2]) == .height(120, width: 300, render: 2))
         #expect(PageMessage(body: ["type": "comment", "start": 3, "end": 7]) == .comment(3...7))
         #expect(PageMessage(body: ["type": "marker", "line": 4]) == .marker(line: 4))
         #expect(PageMessage(body: ["type": "scroll", "top": 812.5]) == .scroll(top: 812.5))

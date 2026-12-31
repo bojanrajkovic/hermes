@@ -27,11 +27,13 @@ public struct MarkdownView: View {
         case fill
         /// Takes the offered width and is exactly as tall as its content.
         /// It does not scroll; vertical scroll events go to the enclosing
-        /// scroll view. The height is one point until the first render.
+        /// scroll view. The height is `initialHeight` until the first render.
         case fitContent
     }
 
     private let payload: MarkdownPayload
+    private let initialHeight: CGFloat
+    private let onHeight: @MainActor (CGFloat) -> Void
 
     /// - Parameters:
     ///   - markdown: The Markdown source.
@@ -41,11 +43,19 @@ public struct MarkdownView: View {
     ///     An image attached in a private repository loads only when `baseURL` is the
     ///     github.com URL of a page in that repository and the app sets the `signImageURL` action.
     ///   - sizing: Whether the view scrolls or sizes itself to its content.
-    public init(markdown: String, baseURL: URL? = nil, sizing: Sizing = .fill) {
+    ///   - initialHeight: The height of a `fitContent` view until its first render.
+    ///   - onHeight: Called with the content's height after the first render of a `fitContent` view, and
+    ///     each time the height changes.
+    public init(
+        markdown: String, baseURL: URL? = nil, sizing: Sizing = .fill, initialHeight: CGFloat = 1,
+        onHeight: @escaping @MainActor (CGFloat) -> Void = { _ in }
+    ) {
         payload = MarkdownPayload(content: .document(markdown: markdown), baseURL: baseURL, sizing: sizing)
+        self.initialHeight = initialHeight
+        self.onHeight = onHeight
     }
 
     public var body: some View {
-        SizedMarkdownWebView(payload: payload)
+        SizedMarkdownWebView(payload: payload, initialHeight: initialHeight, onHeight: onHeight)
     }
 }
