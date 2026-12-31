@@ -164,6 +164,8 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     let cards = DiffCards()
     /// Whether a card has a new height that the layout doesn't have yet.
     private var needsCardHeights = false
+    /// The task that runs `prepareCards()`. It's nil when `prepareCards()` isn't running.
+    private var preparing: Task<Void, Never>?
 
     private let lineCell = UICollectionView.CellRegistration<LineRowCell, DiffRow> { _, _, _ in }
     private let cardCell = UICollectionView.CellRegistration<CardCell, DiffRow> { _, _, _ in }
@@ -179,6 +181,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         let collectionView = DiffCollection(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
+        collectionView.backgroundView = cards.holder
         self.collectionView = collectionView
         super.init()
 
@@ -214,7 +217,10 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             layout.rows = rows.showing(new.sections)
             configureVisibleCells()
         } else {
-            if !isSameTextSize { noticeHeights = [:] }
+            if !isSameTextSize {
+                noticeHeights = [:]
+                cards.releasePrepared()
+            }
             changeRows(to: scrollLayout(reusingHeights: isSameTextSize))
         }
         followRequest()
@@ -335,6 +341,30 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         layout.invalidateLayout(with: context)
     }
 
+    private func view(of card: ReviewCard, in section: DiffSection) -> ReviewCardView? {
+        guard let review else { return nil }
+        let (width, codeX) = (laidOutSize.width, codeX(digits: section.digits))
+        let space = ReviewCardView.space(inWidth: width, codeX: codeX)
+        return ReviewCardView(card: card, files: files, review: review, width: width, codeX: codeX, scroll: cards.scroll) { [weak self] in
+            self?.measured(card, in: space, height: $0)
+        }
+    }
+
+    /// Creates the views of the cards near the screen, so the comments can render before the cards scroll into
+    /// view. Creating several views at once drops frames, so this method waits about one frame after each view.
+    /// It returns when a fast scroll starts.
+    private func prepareCards() async {
+        defer { preparing = nil }
+        while collectionView.window != nil, !cards.scroll.isFast {
+            let places = rows.cardsToPrepare(visibleTop: visibleTop, height: collectionView.bounds.height)
+            guard let place = places.first(where: { !cards.hasView(of: rows.id(of: $0)) }), let row = place.row else { return }
+            let section = rows.sections[place.section]
+            guard case .card(let card) = section.rows[row].kind, let view = view(of: card, in: section) else { return }
+            cards.prepare(view, of: section.rows[row].id, height: rows.height(of: place), under: collectionView.viewController)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
     private func configureVisibleCells() {
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard let cell = collectionView.cellForItem(at: indexPath) else { continue }
@@ -370,12 +400,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             }
             .margins(.all, 0)
         case .card(let card):
-            guard let cell = cell as? CardCell, let review else { break }
-            let (width, codeX) = (laidOutSize.width, codeX(digits: section.digits))
-            let space = ReviewCardView.space(inWidth: width, codeX: codeX)
-            let view = ReviewCardView(card: card, files: files, review: review, width: width, codeX: codeX, scroll: cards.scroll) { [weak self] in
-                self?.measured(card, in: space, height: $0)
-            }
+            guard let cell = cell as? CardCell, let view = view(of: card, in: section) else { break }
             cards.show(view, of: row.id, in: cell, under: collectionView.viewController)
         case .split:
             // The iOS diff is unified, so no file has a split row.
@@ -400,7 +425,9 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         case .hunk, .notice: collectionView.dequeueConfiguredReusableCell(using: hostedCell, for: indexPath, item: row)
         case .card: collectionView.dequeueConfiguredReusableCell(using: cardCell, for: indexPath, item: row)
         }
-        configure(cell, at: indexPath)
+        // The collection view can create a cell before it adds the cell to the window. A prepared card would stop
+        // rendering in that cell, so `willDisplay` puts the card in its cell instead.
+        if !(cell is CardCell) { configure(cell, at: indexPath) }
         return cell
     }
 
@@ -442,6 +469,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
         laidOutSize = size
         if hasNewWidth {
             noticeHeights = [:]
+            cards.releasePrepared()
             layout.rows = scrollLayout(reusingHeights: false)
             collectionView.reloadData()
             layout.invalidateLayout()
@@ -490,7 +518,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
 
     /// Checks the scroll's speed every `settlingInterval` seconds. When the scroll is slow or stopped,
     /// tells the model which files are near the screen, and lets the cards render their comments. Releases the
-    /// cards that are far from the screen. Returns when the rows stop moving.
+    /// views of cards far from the screen, and starts `prepareCards()`. Returns when the rows stop moving.
     private func loadWhenSettled() async {
         defer { settling = nil }
         var last = visibleTop, distance: CGFloat
@@ -503,8 +531,12 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
             )
             if let near, near != files.model.nearFiles { files.model.nearFiles = near }
             if cards.scroll.isFast != (near == nil) { cards.scroll.isFast = near == nil }
+            // This range extends half a screen height past the range of `prepareCards()` in each direction. If the
+            // ranges were equal, the app could release and recreate a view each time the user scrolled a little
+            // back and forth.
             let height = collectionView.bounds.height
-            cards.release { !rows.shows($0, from: visibleTop - height, to: visibleTop + 2 * height) }
+            cards.release { !rows.shows($0, from: visibleTop - 1.5 * height, to: visibleTop + 3.5 * height) }
+            if preparing == nil { preparing = Task { [weak self] in await self?.prepareCards() } }
         } while distance != 0
     }
 

@@ -104,6 +104,24 @@ struct ReviewCardsTests {
         #expect(height(long) == estimate + 50)
     }
 
+    @Test func nearbyOffscreenCardsArePreparedNearestFirst() {
+        let files = diff.files.map { FileModel(diff: $0, layout: .unified) }
+        let sections = diffSections(files: files, review: layout([thread("a", line: 3), thread("b", line: 5)]), writing: nil) { _ in false }
+        let heights = sections.map { $0.rows.map { row -> CGFloat in if case .card = row.kind { 40 } else { 20 } } }
+        // Card "a" extends from 90 to 130, and card "b" extends from 190 to 230.
+        let rows = DiffScrollLayout(sections: sections, headerHeight: 50, rowHeights: heights)
+        func prepared(at visibleTop: CGFloat) -> [RowID.Item] {
+            rows.cardsToPrepare(visibleTop: visibleTop, height: 30).map { rows.id(of: $0).item }
+        }
+        #expect(prepared(at: 140) == [.thread("a"), .thread("b")])
+        #expect(prepared(at: 150) == [.thread("b"), .thread("a")])
+        // Card "a" is on the screen, and card "b" is more than two screen heights below it.
+        #expect(prepared(at: 90) == [])
+        #expect(prepared(at: 101) == [.thread("b")])
+        // Card "a" is one screen height above the screen, and card "b" starts at the screen's bottom.
+        #expect(prepared(at: 160) == [.thread("b")])
+    }
+
     // MARK: Keeping the place
 
     private let card = ReviewCard.thread(thread("t", line: 4, resolved: true), isCollapsed: false)

@@ -1116,9 +1116,17 @@ graph TD
   text. When the measured height arrives, the rows under the card move. If the
   card is above the text that the user is reading, the app also changes the
   scroll offset, so that text stays in place. A scroll in progress continues.
-  `DiffCards` keeps a card's view until the card's row is more than one screen
-  height away. In a fast scroll, a new card shows its Markdown source until the
-  scroll slows down.
+- **Preparing cards.** In the diff, the app creates a card's view before the
+  card scrolls into view, so the comments have usually rendered by then. It
+  prepares the cards that are less than two screen heights below the screen or
+  less than one above it, the nearest card first, and creates at most one view
+  per frame. Until a card scrolls into view, its view is in a transparent view
+  behind the rows, because a web view renders only in the window. `DiffCards`
+  releases a card's view when the card is more than half a screen height
+  outside that range. The app stops preparing cards during a fast scroll. If a
+  card scrolls into view before its comments have rendered, it shows their
+  Markdown source until they render. On the whole-file page, the app doesn't
+  prepare cards.
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
   the screen or less than one screen height away. It waits until the user
   scrolls slower than one screen height a second, because the app may

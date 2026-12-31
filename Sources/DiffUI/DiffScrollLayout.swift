@@ -218,6 +218,22 @@ struct DiffScrollLayout {
             .filter { !sections[$0].rows.isEmpty }.map { sections[$0].file }
     }
 
+    /// Returns the off-screen cards that are less than one screen height above the screen or less than two
+    /// screen heights below it, the nearest card first. The diff creates the views of these cards before the
+    /// cards scroll into view.
+    func cardsToPrepare(visibleTop: CGFloat, height: CGFloat) -> [Place] {
+        let (minY, maxY) = (visibleTop - height, visibleTop + 3 * height)
+        let cards = sections(from: minY, to: maxY).flatMap { section in
+            rows(ofSection: section, from: minY, to: maxY).compactMap { row -> (place: Place, distance: CGFloat)? in
+                guard case .card = sections[section].rows[row].kind else { return nil }
+                let place = Place(section: section, row: row)
+                let top = top(of: place)
+                return (place, max(top - (visibleTop + height), visibleTop - top - self.height(of: place)))
+            }
+        }
+        return cards.filter { $0.distance >= 0 }.sorted { $0.distance < $1.distance }.map(\.place)
+    }
+
     /// Returns the ID of a header or a row. The ID stays the same when the places around it change.
     func id(of place: Place) -> RowID {
         place.row.map { sections[place.section].rows[$0].id } ?? RowID(file: sections[place.section].file, item: .header)
