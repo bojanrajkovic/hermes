@@ -76,8 +76,10 @@ public struct MergeChoices: Hashable, Sendable {
     public var help: String {
         guard isLoaded else { return "Checking whether this can merge…" }
         guard let blocker else { return defaultMethod.map { "\($0.title) (the repository's default)" } ?? "" }
-        if canBypass { return "\(blocker) You can merge anyway from this menu." }
-        if canEnableAutoMerge { return "\(blocker) You can turn on auto-merge from this menu." }
+        // The control is a button when it has exactly one choice, so the help text omits "from this menu".
+        let place = onlyChoice == nil ? " from this menu" : ""
+        if canBypass { return "\(blocker) You can merge anyway\(place)." }
+        if canEnableAutoMerge { return "\(blocker) You can turn on auto-merge\(place)." }
         return blocker
     }
 

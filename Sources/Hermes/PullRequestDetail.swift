@@ -221,12 +221,17 @@ struct MergeButton: View {
 
     private var choices: MergeChoices { MergeChoices(readiness: readiness, pullRequest: pullRequest) }
 
-    /// A button that merges with the default method when it can, and a menu of methods.
-    /// Blocked, it is only a menu, so the bypass takes a choice from it.
+    /// The Merge control. It is a plain button when it has exactly one choice, and a menu otherwise.
+    /// When the pull request can merge, a click on the menu's button merges with the default method.
+    /// When the merge is blocked, a click only opens the menu, so the user picks the bypass from it.
     @ViewBuilder
     private var menu: some View {
         let label = Label(isBusy ? "Merging…" : "Merge", systemImage: "arrow.triangle.merge")
-        if choices.canMerge {
+        if let only = choices.onlyChoice {
+            Button { perform(only) } label: {
+                Label(isBusy ? "Merging…" : only.title, systemImage: "arrow.triangle.merge")
+            }
+        } else if choices.canMerge {
             Menu { items } label: { label } primaryAction: {
                 if let method = choices.defaultMethod { confirm(PendingMerge(method: method, bypassing: false)) }
             }
@@ -290,6 +295,16 @@ struct MergeButton: View {
 
     private func confirmation(of pending: PendingMerge) -> MergeChoices.Confirmation {
         choices.confirmation(of: pending.method, bypassing: pending.bypassing, merging: model.github.mergeSet(of: pullRequest))
+    }
+
+    /// Asks the user to confirm a merge, or turns auto-merge on or off, depending on `choice`.
+    private func perform(_ choice: MergeChoices.Choice) {
+        switch choice {
+        case .merge(let method): confirm(PendingMerge(method: method, bypassing: false))
+        case .mergeWithoutRequirements(let method): confirm(PendingMerge(method: method, bypassing: true))
+        case .enableAutoMerge(let method): setAutoMerge(method)
+        case .disableAutoMerge: setAutoMerge(nil)
+        }
     }
 
     // Skips a confirmation, because a pull request can be converted back to draft on GitHub.

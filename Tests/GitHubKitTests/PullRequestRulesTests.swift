@@ -283,6 +283,13 @@ private func entry(_ stackID: String, position: Int) -> StackEntry {
         #expect(bypassing.help == "A required review or check is missing. You can merge anyway from this menu.")
     }
 
+    @Test func theHelpOmitsTheMenuWhenTheControlHasOneChoice() {
+        let bypassing = choices(readiness(.blocked, methods: [.squash], canBypass: true), pullRequest(7))
+        #expect(bypassing.help == "A required review or check is missing. You can merge anyway.")
+        let autoMerge = choices(readiness(.blocked, methods: [.squash], autoMerge: true), pullRequest(7))
+        #expect(autoMerge.help == "A required review or check is missing. You can turn on auto-merge.")
+    }
+
     @Test func aBlockedPullRequestOffersToEnableAutoMergeOrToDisableItOnceItIsOn() {
         let blocked = readiness(.blocked, autoMerge: true, canDisableAutoMerge: true)
         let off = choices(blocked, pullRequest(7))
