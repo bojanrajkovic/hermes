@@ -34,6 +34,10 @@ public final class AccountsModel {
 
     public var current: SignIn? { signIns.first { $0.login == currentLogin } }
 
+    /// Called with a user's login after `signOut(_:)` removes that user. The model doesn't call it when GitHub ends a
+    /// sign-in, because the user didn't choose to sign out and will probably sign in again.
+    @ObservationIgnored public var onSignOut: (String) -> Void = { _ in }
+
     private let storage: any SignInStorage
     private let tokens: TokenStore
     private let session: URLSession
@@ -121,6 +125,8 @@ public final class AccountsModel {
     public func signOut(_ login: String) async {
         try? await tokens.signOut(login)
         reload()
+        // The user is still signed in if the Keychain didn't delete the tokens.
+        if !signIns.contains(where: { $0.login == login }) { onSignOut(login) }
     }
 
     /// Refreshes the current user's tokens when they are about to expire. The app calls

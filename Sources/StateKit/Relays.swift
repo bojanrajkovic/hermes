@@ -26,13 +26,17 @@ public struct RelayMembership: Codable, Hashable, Identifiable, Sendable {
     /// then tell a member who has no repository yet from someone outside the organization.
     /// Nil for a personal account, which has no members to ask GitHub about.
     public var organization: String?
+    /// The login of the user who was current in Hermes when this device joined the tenant or set it up. Hermes
+    /// stores the login only on this device. Nil when nobody was signed in yet, and for a membership saved before Hermes recorded the login.
+    public let joinedBy: String?
 
     public var id: String { tenant.id }
 
-    public init(tenant: RelayTenant, app: App?, organization: String? = nil) {
+    public init(tenant: RelayTenant, app: App?, organization: String? = nil, joinedBy: String? = nil) {
         self.tenant = tenant
         self.app = app
         self.organization = organization
+        self.joinedBy = joinedBy
     }
 
     /// Returns the accounts whose `.github-private` repository Publish can commit the tenant's
@@ -137,6 +141,14 @@ public final class Relays {
         Set(before.symmetricDifference(after).map(\.owner))
     }
 
+    /// Returns the memberships to forget after the user `login` signs out. If another user is still signed in, returns
+    /// only the memberships that `login` joined. Otherwise, returns all of them.
+    public static func memberships(
+        _ memberships: [RelayMembership], toForgetAfterSignOutOf login: String, stillSignedIn: [String]
+    ) -> [RelayMembership] {
+        stillSignedIn.isEmpty ? memberships : memberships.filter { $0.joinedBy == login }
+    }
+
     /// Setting up a tenant: Hermes sends the owner to GitHub to create an App, GitHub sends
     /// them back with a code, and Hermes hands the App's secrets to the relay.
     public struct Setup {
@@ -189,6 +201,8 @@ public final class Relays {
     @ObservationIgnored public var onEvent: (RelayEvent) -> Void = { _ in }
     /// Called with the accounts whose repositories changed since the tenant's last session.
     @ObservationIgnored public var onRepositoriesChanged: (Set<String>) -> Void = { _ in }
+    /// Returns the login of the user that Hermes shows. `Relays` saves the login in each new membership's `joinedBy`.
+    @ObservationIgnored public var currentLogin: () -> String? = { nil }
     /// Returns the notifications that this device asks each relay for. Nil on a Mac, and on an iPhone or iPad
     /// that never asked for any. After a change, call `updateNotifications()`.
     @ObservationIgnored public var push: () -> RelayPush? = { nil }
@@ -321,7 +335,7 @@ public final class Relays {
 
         let membership = RelayMembership(
             tenant: setup.tenant, app: .init(account: setup.account.login, slug: credentials.slug),
-            organization: setup.account.kind == .organization ? setup.account.login : nil
+            organization: setup.account.kind == .organization ? setup.account.login : nil, joinedBy: currentLogin()
         )
         memberships.append(membership)
         self.setup?.credentials = nil
@@ -439,7 +453,8 @@ public final class Relays {
     ///   link, which names no account, and for a personal account.
     public func join(_ tenant: RelayTenant, organization: String? = nil) {
         guard refusal(of: tenant) == nil else { return }
-        let membership = memberships.first { $0.tenant == tenant } ?? RelayMembership(tenant: tenant, app: nil, organization: organization)
+        let membership = memberships.first { $0.tenant == tenant }
+            ?? RelayMembership(tenant: tenant, app: nil, organization: organization, joinedBy: currentLogin())
         if !memberships.contains(membership) { memberships.append(membership) }
         signIn(membership)
     }
@@ -524,8 +539,12 @@ public final class Relays {
         sync()
     }
 
-    /// Whether a connection is still waiting for its session.
-    public var isConnecting: Bool { states.values.contains(.connecting) }
+    /// Whether a connection is still waiting for its session. This includes the connections that
+    /// `turnOffNotifications(from:)` opens.
+    public var isConnecting: Bool { states.values.contains(.connecting) || turningOff > 0 }
+
+    /// The number of open connections that `turnOffNotifications(from:)` started.
+    private var turningOff = 0
 
     @ObservationIgnored private var isSuspended = false
 
@@ -550,9 +569,11 @@ public final class Relays {
         let connection = RelayConnection(
             tenant: membership.tenant, refreshToken: token, organization: membership.organization, push: push.turnedOff
         )
+        turningOff += 1
         Task {
             for await _ in connection.events { break }
             connection.stop()
+            turningOff -= 1
         }
     }
 

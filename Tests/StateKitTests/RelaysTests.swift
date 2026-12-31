@@ -146,6 +146,41 @@ struct RelaysTests {
         #expect(Relays(defaults: defaults, open: { _ in }).memberships.first { $0.tenant == byLink }?.organization == "octo-org")
     }
 
+    @Test func signingOutForgetsTheRelaysThatTheUserJoined() throws {
+        let server = try #require(URL(string: "https://relay.example.invalid"))
+        func membership(joinedBy login: String?) throws -> RelayMembership {
+            RelayMembership(tenant: try #require(RelayTenant(server: server)), app: nil, joinedBy: login)
+        }
+        let monalisas = try membership(joinedBy: "monalisa")
+        let octocats = try membership(joinedBy: "octocat")
+        let unrecorded = try membership(joinedBy: nil)
+        let all = [monalisas, octocats, unrecorded]
+        func forgotten(_ login: String, stillSignedIn: [String]) -> [RelayMembership] {
+            Relays.memberships(all, toForgetAfterSignOutOf: login, stillSignedIn: stillSignedIn)
+        }
+
+        #expect(forgotten("monalisa", stillSignedIn: ["octocat"]) == [monalisas])
+        #expect(forgotten("hubot", stillSignedIn: ["monalisa", "octocat"]).isEmpty)
+        // After the last sign-out, Hermes also forgets a relay with no recorded user, and a relay whose user was signed
+        // out by GitHub earlier.
+        #expect(forgotten("octocat", stillSignedIn: []) == all)
+    }
+
+    @Test func aNewMembershipRecordsTheCurrentUserAndAnOldMembershipStillLoads() throws {
+        let suite = "relays-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = try #require(URL(string: "https://relay.example.invalid"))
+        let saved = #"[{"tenant":{"server":"https://relay.example.invalid","id":"0123456789abcdef0123456789abcdef"}}]"#
+        defaults.set(Data(saved.utf8), forKey: Relays.key)
+
+        let relays = Relays(defaults: defaults, open: { _ in })
+        relays.currentLogin = { "monalisa" }
+        relays.join(try #require(RelayTenant(server: server)))
+
+        #expect(Relays(defaults: defaults, open: { _ in }).memberships.map(\.joinedBy) == [nil, "monalisa"])
+    }
+
     @Test func aBurstOfEventsLoadsOnceAndThenOnceMore() {
         var bursts = EventBursts()
         let key = ItemKey(repository: airway, number: 7)

@@ -17,8 +17,13 @@ The iPhone and iPad app joins tenants too. This page describes the Mac app, and
 
 `Relays` (in `StateKit`, `AppStore.relays` on the Mac) holds a list of
 `RelayMembership` values and saves it with the other settings. A membership is
-a tenant, plus the account and App slug when this user set the tenant up. A
-user can have several: one for their own account and one for each
+a tenant, plus the account and App slug when this user set the tenant up. It also
+records the login of the user who joined the tenant or set it up. On the Mac,
+that's the `gh` user. Hermes stores the login only on the device. The iOS app
+reads it when [a user signs out](#on-iphone-and-ipad). The Mac app has no
+sign-out, so it doesn't use the login.
+
+A user can have several memberships: one for their own account and one for each
 organization, each with its own App and possibly its own server. Each has its
 own refresh token and its own connection. The minus button on a tenant's row
 in Settings removes it from this Mac and deletes its refresh token. The App
@@ -263,9 +268,8 @@ was refused and no button.
 The iOS app joins tenants but doesn't set them up or publish them. It uses the
 same `Relays` as the Mac app. `RelaysModel` in `MobileShell` does the iOS work.
 It looks up the tenants, asks whether to join them, shows the browser sheet, and
-closes the connections in the background. All signed-in users share the tenants,
-so the tenants stay when one user signs out. The connections close when nobody
-is signed in.
+closes the connections in the background. All signed-in users share the tenants.
+The connections close when nobody is signed in.
 
 **Joining.** At launch, and after a sign-in, `RelaysModel.discover(for:)` reads
 the published tenants of every signed-in user's accounts. If GitHub doesn't
@@ -295,6 +299,21 @@ from the device, and the app doesn't ask about that tenant again.
 | Connecting, or waiting to connect again | "Connecting…" or "Reconnecting…" | No |
 | Signed out | "Sign in to get live updates.", or the error from the last sign-in, with a Sign In button | Yes |
 | Gone from the relay | A message that the account is no longer on the relay, or the error from the last sign-in, with a Sign In button | Yes |
+
+**Signing out.** When a user picks Sign Out in the account menu, the app forgets
+the tenants that the user joined. `RelayMembership.joinedBy` stores the user's
+login. `Relays.memberships(_:toForgetAfterSignOutOf:stillSignedIn:)` returns the
+memberships to forget:
+
+| After the sign-out | Tenants that the app forgets |
+|---|---|
+| Another user is signed in | The ones that the signed-out user joined |
+| Nobody is signed in | All of them, including those with no recorded user |
+
+After Remove, the app doesn't ask about a published tenant again. After a
+sign-out, the app asks about the tenant again when a signed-in user's account
+publishes it. When GitHub ends a sign-in, the app keeps the tenants, because the user didn't
+choose to sign out.
 
 **In the background.** iOS suspends the app and its sockets in the background,
 so the app closes the connections first. A connection that is still waiting for

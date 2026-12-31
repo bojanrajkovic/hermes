@@ -16,6 +16,7 @@ struct RelayOffer: Equatable {
 
 /// Manages the relay tenants that this device uses. It asks whether to join new tenants, shows the
 /// browser sheet for signing in, and opens and closes the connections. All signed-in users share the tenants.
+/// When a user signs out, the model forgets the tenants that the user joined.
 @Observable @MainActor
 final class RelaysModel {
     @ObservationIgnored private(set) lazy var relays = Relays(defaults: defaults) { [weak self] in self?.showSignIn($0) }
@@ -67,10 +68,23 @@ final class RelaysModel {
             published[login] = await client.publishedRelays(of: viewer.accounts)
         }
 
-        // Leaves out the users who signed out. Two users can belong to one organization, so this also leaves out repeats.
-        let logins = accounts.signIns.map(\.login)
+        keepPublished(by: accounts.signIns.map(\.login))
+    }
+
+    /// Removes the entries in `published` for users who aren't in `logins`, and passes the remaining tenants to `relays`.
+    private func keepPublished(by logins: [String]) {
         published = published.filter { logins.contains($0.key) }
+        // Two users can belong to one organization, so this leaves out repeats.
         relays.found(logins.flatMap { published[$0] ?? [] }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } })
+    }
+
+    /// Forgets the tenants that the user `login` joined, after that user signs out. This method doesn't decline the
+    /// tenants, so the app asks about a tenant again if a signed-in user's account publishes it.
+    func signedOut(_ login: String, stillSignedIn: [String]) {
+        for membership in Relays.memberships(relays.memberships, toForgetAfterSignOutOf: login, stillSignedIn: stillSignedIn) {
+            forget(membership)
+        }
+        keepPublished(by: stillSignedIn)
     }
 
     /// Joins the tenant that the app asked about, or records that the user declined it. It records
@@ -93,8 +107,12 @@ final class RelaysModel {
     /// Stops using a tenant on this device. The app doesn't ask about it again, even if an account
     /// publishes it, because the user just removed it.
     func remove(_ membership: RelayMembership) {
-        relays.forget(membership)
+        forget(membership)
         relays.decline(membership.tenant)
+    }
+
+    private func forget(_ membership: RelayMembership) {
+        relays.forget(membership)
         signInErrors[membership.id] = nil
     }
 

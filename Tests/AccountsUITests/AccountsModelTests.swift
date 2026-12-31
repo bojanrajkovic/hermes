@@ -116,6 +116,8 @@ private final class SignInProtocol: URLProtocol {
 
     @Test func signingOutTheCurrentUserShowsTheNextUser() async {
         let model = model([signIn("monalisa"), signIn("octocat")])
+        var signedOut: [String] = []
+        model.onSignOut = { signedOut.append($0) }
 
         await model.signOut("monalisa")
         #expect(model.signIns.map(\.login) == ["octocat"])
@@ -124,10 +126,12 @@ private final class SignInProtocol: URLProtocol {
         await model.signOut("octocat")
         #expect(model.current == nil)
         #expect(model.client == nil)
+        #expect(signedOut == ["monalisa", "octocat"])
     }
 
     @Test func aUserWhoseRefreshTokenExpiredIsRemovedFromTheList() async throws {
         let model = model([signIn("monalisa", expiresIn: -60, refreshExpiresIn: -1), signIn("octocat")])
+        model.onSignOut = { _ in Issue.record("onSignOut ran after GitHub ended the sign-in") }
 
         await model.refreshCurrent()
         // The store reports the sign-out on a stream, which the model reads in its own task.
