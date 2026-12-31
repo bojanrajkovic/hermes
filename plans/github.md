@@ -301,6 +301,10 @@ When the repository allows only one merge method, "Merge Without
 Requirements" and "Enable Auto-Merge" are plain buttons that use it, not
 submenus with one entry.
 
+When the Merge menu would have exactly one choice, both apps show a plain
+button with that choice's title in its place. `MergeChoices.onlyChoice` returns
+that choice.
+
 ### Merging a stack
 
 GitHub refuses the `mergePullRequest` mutation for a stacked pull request.
