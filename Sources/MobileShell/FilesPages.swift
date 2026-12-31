@@ -39,13 +39,13 @@ struct FilesChangedPage: View {
             .archiveProgress(of: files)
             .showing(.pullRequest(files.pullRequest), in: store)
             #if DEBUG
-            // A thread has a line only after the diff loads, so the demo opens its sheets then.
+            // A thread has a line only after the diff loads, so the demo shows its thread or its sheets then.
             .task(id: files.hasLoaded) {
                 guard files.hasLoaded else { return }
                 if Demo.screen == "jump" { files.showsFileList = true }
                 guard let thread = store.details[files.pullRequest]?.reviewThreads.first(where: { $0.path == Demo.file && !$0.isResolved })
                 else { return }
-                if Demo.screen == "threads" { files.showComments(ofThread: thread.id) }
+                if Demo.screen == "threads" { files.showInventedThread(thread.id) }
                 if Demo.screen == "composer" { files.startInventedReply(toThread: thread.id, text: Demo.reply) }
             }
             #endif

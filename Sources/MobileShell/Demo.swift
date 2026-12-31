@@ -165,8 +165,8 @@ extension Demo {
     }
 
     /// Returns an invented conversation for `pullRequest`'s page: a description, two comments,
-    /// a review that requests changes, one open review thread, and one resolved thread. The
-    /// description, a comment, the review, and a comment in the open thread have reactions.
+    /// a review that requests changes, and review threads. One thread is resolved, one is on several
+    /// lines, and one is on a deleted line. The description, a comment, the review, and a comment in the open thread have reactions.
     private static func detail(of pullRequest: PullRequest, viewer: User, reviewer: User) -> PullRequestDetail {
         let opened = pullRequest.createdAt
         func comment(_ id: String, by author: User?, hours: Double, _ body: String, reactions: [ReactionGroup] = []) -> Comment {
@@ -176,11 +176,12 @@ extension Demo {
             )
         }
         func thread(
-            _ id: String, path: String = "Sources/Hermes/Relays.swift", line: Int, resolved: Bool, _ comments: [Comment]
+            _ id: String, path: String = "Sources/Hermes/Relays.swift", from start: Int? = nil, line: Int, side: GitHubKit.DiffSide = .right,
+            resolved: Bool, _ comments: [Comment]
         ) -> ReviewThread {
             ReviewThread(
-                id: "\(pullRequest.id)_\(id)", path: path, line: line, startLine: nil,
-                diffSide: .right, startDiffSide: nil, isResolved: resolved, isOutdated: false, comments: comments
+                id: "\(pullRequest.id)_\(id)", path: path, line: line, startLine: start,
+                diffSide: side, startDiffSide: start.map { _ in side }, isResolved: resolved, isOutdated: false, comments: comments
             )
         }
 
@@ -240,6 +241,15 @@ extension Demo {
                 ]),
                 thread("t3", path: "Sources/StateKit/Polling.swift", line: 12, resolved: false, [
                     comment("t3a", by: reviewer, hours: 6, "Is five minutes short enough for a repository without a relay?"),
+                ]),
+                thread("t4", path: "Sources/StateKit/Polling.swift", from: 60, line: 62, resolved: false, [
+                    comment(
+                        "t4a", by: reviewer, hours: 5.2,
+                        "Two things:\n\n- `Duration` can be negative, and `Timer` rejects a negative interval.\n- Name the constant:\n\n```swift\nlet attosecondsPerSecond = 1e18\n```"
+                    ),
+                ]),
+                thread("t5", path: "Sources/StateKit/Polling.swift", line: 12, side: .left, resolved: false, [
+                    comment("t5a", by: reviewer, hours: 5.8, "Two minutes was easy to reason about. What made it too short?"),
                 ]),
             ]
         )

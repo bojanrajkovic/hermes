@@ -42,7 +42,7 @@ struct LineSide {
     }
 }
 
-/// The sides of a code-line row `width` wide. Empty for a hunk header or a notice.
+/// The sides of a code-line row `width` wide. Empty for a row without code.
 ///
 /// - Parameter trailingInset: The room that the code leaves free at the end of each side. The
 ///   iOS diff passes the room for a line's comment badge, because on a narrow screen a line
@@ -63,7 +63,7 @@ func lineSides(
     case .split(let old, let new):
         let half = width / 2
         return [side(old, x: 0, width: half, isUnified: false, isOld: true), side(new, x: half, width: half, isUnified: false)]
-    case .hunk, .notice:
+    case .hunk, .notice, .card:
         return []
     }
 }
@@ -154,6 +154,7 @@ extension DiffRow {
     /// when only its colors change, as they do when syntax highlighting arrives.
     func hasHeight(of other: DiffRow) -> Bool {
         if case .unified(let cell) = kind, case .unified(let otherCell) = other.kind { return cell.line == otherCell.line }
+        if case .card(let card) = kind, case .card(let otherCard) = other.kind { return card.hasHeight(of: otherCard) }
         return kind == other.kind
     }
 }

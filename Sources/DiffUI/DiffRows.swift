@@ -27,6 +27,10 @@ struct RowID: Hashable, Sendable {
         case rendered
         /// The gap after the file.
         case spacer
+        /// The iOS diff's card for a review thread.
+        case thread(String)
+        /// The iOS diff's card for a pending comment.
+        case draft(UUID)
     }
 
     let file: FileDiff.ID
@@ -115,6 +119,8 @@ struct DiffRow: Identifiable, Hashable, Sendable {
         case unified(LineCell)
         case split(old: LineCell?, new: LineCell?)
         case notice(FileNotice)
+        /// Only the iOS diff has these rows. The Mac shows a line's comments in a popover.
+        case card(ReviewCard)
     }
 
     let id: RowID
@@ -125,7 +131,7 @@ struct DiffRow: Identifiable, Hashable, Sendable {
         switch kind {
         case .unified(let cell): [cell]
         case .split(let old, let new): old == new ? [old].compactMap { $0 } : [old, new].compactMap { $0 }
-        case .hunk, .notice: []
+        case .hunk, .notice, .card: []
         }
     }
 }

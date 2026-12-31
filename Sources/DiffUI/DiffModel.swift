@@ -827,15 +827,20 @@ final class DiffModel {
                 return
             }
             if let line = review.layout.line(of: thread.id) {
-                // On the Mac, the table scrolls to `focusedLine`, so only the iOS list needs this call.
-                if listKeepsPlace { reveal(RowID(file: line.file, item: .line(line.line))) }
-                review.focusedLine = line
+                // The Mac's table scrolls to the focused line and shows its popover. The iOS list has a card.
+                if listKeepsPlace { revealCard(ofThread: thread.id, in: line.file) } else { review.focusedLine = line }
             } else if let file = files.first(where: { $0.diff.path == thread.path }) {
                 // An outdated thread has no line in the diff. Its file is the nearest place.
                 scroll.scroll(to: file.id)
             }
         }
         pendingTarget = nil
+    }
+
+    /// Scrolls the iOS list to a thread's card, and opens the card when the thread is resolved.
+    func revealCard(ofThread id: ReviewThread.ID, in file: FileDiff.ID) {
+        review?.expandedThreads.insert(id)
+        reveal(RowID(file: file, item: .thread(id)))
     }
 
     /// Opens the new version of a file in the definition pane, at its first change.

@@ -155,6 +155,8 @@ public final class ChangedFiles {
     @ObservationIgnored var topRow: RowID?
     /// The `serial` of the last scroll request that the diff has followed.
     @ObservationIgnored var followedRequest = 0
+    /// The heights of the review cards on the diff and on the whole-file pages.
+    @ObservationIgnored let cardHeights = CardHeights()
     /// The identifier that the diff marks.
     private(set) var mark: SymbolMark?
 
@@ -234,7 +236,8 @@ public final class ChangedFiles {
 
     /// Scrolls the diff to the file, line, or review comment that a link points to. If the diff
     /// hasn't loaded, it scrolls after the load.
-    /// For a review comment on a line of the diff, it also shows the line's comments.
+    /// For a review comment on a line of the diff, it scrolls to the comment's thread, and opens the thread
+    /// when it is resolved.
     public func show(_ target: DeepLink.PullRequestTarget) {
         model.pendingTarget = target
     }
@@ -249,6 +252,8 @@ public final class ChangedFiles {
         get { model.files.first { $0.showsRendered } }
         set {
             if let renderedFile, renderedFile !== newValue { model.setRendered(false, for: renderedFile) }
+            // The rendered page shows the focused line's comments in a sheet, and it opens without the sheet.
+            review?.focusedLine = nil
             if let newValue { model.setRendered(true, for: newValue) }
         }
     }
@@ -320,6 +325,15 @@ public final class ChangedFiles {
         guard let shown = file.rows.first(where: { $0.id == row }) else { return }
         mark = mark(of: name, on: shown, in: file)
         model.reveal(row)
+        model.definitions.reset()
+        openedFiles = []
+    }
+
+    /// Closes the definition sheet and every whole-file page, and scrolls the diff to the first card on a
+    /// deleted line of `file`.
+    func showDeletedLineCards(of file: FileDiff) {
+        guard let card = review?.layout.cardsOnDeletedLines(of: file).first else { return }
+        model.reveal(RowID(file: file.id, item: card.id))
         model.definitions.reset()
         openedFiles = []
     }

@@ -51,7 +51,8 @@ final class ReviewModel {
     /// The lines that have threads, drafts, a notice, or the composer. Set only when it changes,
     /// so typing in the composer does not wake what watches it.
     private(set) var attachedLines: [FileDiff.ID: Set<DiffLine.Numbers>] = [:]
-    /// The line whose comments the popover shows. `nil` while the popover is closed.
+    /// The line whose comments the Mac's popover shows, or whose comment the iOS app's sheet edits. `nil` while
+    /// the popover or the sheet is closed.
     var focusedLine: LineRef?
     /// Why the threads could not be loaded. Drafts still work without them.
     var threadsError: String? { store.detailErrors[pullRequest.key] }
@@ -310,9 +311,9 @@ final class ReviewModel {
         if !focuses, focusedLine == LineRef(file: file.id, line: line) { focusedLine = nil }
     }
 
-    /// Opens the composer for `target`. Asks first when that discards text.
+    /// Opens the composer for `target`, and focuses its line. Asks first when that discards text.
     func open(_ target: Composer.Target) {
-        guard composer?.target != target else { return }
+        guard composer?.target != target else { return focusWritingLine() }
         if let composer, isDirty(composer) {
             discardRequest = .open(target)
             // Selects the first comment's lines again, in case the user keeps that comment.
@@ -352,12 +353,32 @@ final class ReviewModel {
         var text = ""
         if case .edit(let id) = target { text = draft(id)?.body ?? "" }
         composer = target.map { Composer(target: $0, text: text) }
-        if case .thread(let file, let under, let anchor) = target {
-            selection = (file, lines(of: anchor, in: file))
-            focusedLine = LineRef(file: file, line: under)
+        selectComposerLines()
+        focusWritingLine()
+    }
+
+    /// Focuses the line of the comment being written. A reply to a thread that has no line in the diff leaves
+    /// the focus as it is.
+    private func focusWritingLine() {
+        if let writingLine { focusedLine = writingLine }
+    }
+
+    /// Whether the comment being written belongs to the focused line.
+    var isWritingOnFocusedLine: Bool { writingLine != nil && writingLine == focusedLine }
+
+    /// Starts a comment on a line, as a tap on the line's badge does. When the line already has an unfinished
+    /// comment, reply, or edit, reopens that one.
+    func write(on line: DiffLine, in file: FileDiff.ID) {
+        if reanchoring == nil, writingLine == LineRef(file: file, line: line.numbers) {
+            focusWritingLine()
         } else {
-            selection = nil
+            startComment(file: file, from: line, to: line)
         }
+    }
+
+    /// Closes the composer when it has no text to lose.
+    func closeUnchangedComposer() {
+        if let composer, !isDirty(composer) { show(nil) }
     }
 
     private func lines(of anchor: CommentAnchor, in id: FileDiff.ID) -> Set<DiffLine.Numbers> {

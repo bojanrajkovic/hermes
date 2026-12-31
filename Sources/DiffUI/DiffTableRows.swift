@@ -22,7 +22,7 @@ struct DiffTableRow: Identifiable, Equatable {
         guard case .line(let row, let digits) = kind else { return nil }
         switch row.kind {
         case .unified, .split: return (row, digits)
-        case .hunk, .notice: return nil
+        case .hunk, .notice, .card: return nil
         }
     }
 
@@ -94,6 +94,8 @@ struct RowHeightEstimator: Equatable {
             switch row.kind {
             case .hunk(let header): header.hidden > 0 ? expandableHunkHeight : hunkHeight
             case .notice: noticeHeight
+            // The table has no cards.
+            case .card: 0
             case .unified, .split: lineRowHeight(lineSides(of: row.kind, digits: digits, width: width, metrics: metrics), metrics: metrics)
             }
         }

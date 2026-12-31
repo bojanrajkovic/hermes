@@ -1,6 +1,7 @@
 #if os(iOS)
 import DiffKit
 import HermesUI
+import MarkdownUI
 import SwiftUI
 import SyntaxKit
 
@@ -9,9 +10,10 @@ import SyntaxKit
 ///
 /// A bar in the gutter marks each line that the pull request added or changed. The rest
 /// works as in the diff:
-/// - A line with comments has a badge, and a tap on the line shows the comments in a sheet.
+/// - A line's review threads and pending comments are cards under the line. A note at the top of the
+///   page counts the ones on deleted lines, which the page doesn't have.
 /// - A tap on an identifier looks up its definition.
-/// - A long press on a line of the diff starts a comment.
+/// - A tap on a line's comment badge, or a long press on a line of the diff, starts a comment.
 struct FileContentView: View {
     let files: ChangedFiles
     let opened: OpenedFile
@@ -44,7 +46,7 @@ struct FileContentView: View {
         .navigationTitle(path.name)
         .navigationSubtitle(path.directory ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .lineComments(in: files, isActive: isOnTop)
+        .commentEditor(in: files, isActive: isOnTop)
         .definitionSheet(in: files, isActive: isOnTop)
         .navigationDestination(item: files.openedFile(at: depth + 1)) {
             FileContentView(files: files, opened: $0, depth: depth + 1)
@@ -90,12 +92,16 @@ struct FileContentView: View {
     }
 }
 
-/// The badges and marks on a whole-file page's rows, which can change while the page is open. The rows
-/// read them from the environment, because a `LazyVStack` can keep a second copy of a row with the old
+/// The badges, marks, and cards on a whole-file page's rows, which can change while the page is open. The
+/// rows read them from the environment, because a `LazyVStack` can keep a second copy of a row with the old
 /// arguments.
 private struct FileMarks: Equatable {
     /// The comment badges, by zero-based line.
     var badges: [Int: LineBadge] = [:]
+    /// The review threads and pending comments under each line, by zero-based line.
+    var cards: [Int: [ReviewCard]] = [:]
+    /// The width of the page's rows. Zero until the first layout.
+    var width: CGFloat = 0
     /// The zero-based lines with a comment added since the user's last visit.
     var newLines: Set<Int> = []
     /// The zero-based line of the identifier whose definition the sheet shows.
@@ -122,12 +128,22 @@ private struct FileLines: View {
     @State private var tapped: (line: Int, range: Range<Int>)?
     /// The time of the last long press on a line that can't have a comment. Nil when the note isn't on screen.
     @State private var refusal: Date?
+    @State private var width: CGFloat = 0
+    @State private var webViews = MarkdownWebViewPool()
 
     private static let refusalText = "GitHub accepts comments only on lines in the diff."
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let diff { DeletedLinesNote(files: files, diff: diff) }
+            lines
+        }
+    }
+
+    private var lines: some View {
         let digits = String(file.lines.count).count
-        ScrollViewReader { proxy in
+        let marks = marks
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(file.lines) { line in
@@ -135,13 +151,12 @@ private struct FileLines: View {
                         CodeLineRow(
                             line: line, digits: digits, isMarked: line.id == opened.line, isChanged: diffLine?.kind == .addition
                         ) { identifier, isLow in
-                            if let identifier {
-                                lookUp(identifier, on: line)
-                                // Scroll after the next view update, because that update adds the room for the sheet.
-                                if isLow { Task { withAnimation { proxy.scrollTo(line.id, anchor: UnitPoint(x: 0, y: 0.2)) } } }
-                            } else if marks.badges[line.id] != nil, let diff, let diffLine {
-                                files.review?.focusedLine = ReviewModel.LineRef(file: diff.id, line: diffLine.numbers)
-                            }
+                            lookUp(identifier, on: line)
+                            // Scroll after the next view update, because that update adds the room for the sheet.
+                            if isLow { Task { withAnimation { proxy.scrollTo(line.id, anchor: UnitPoint(x: 0, y: 0.2)) } } }
+                        } onTapBadge: { line in
+                            guard let diff, let line = diff.line(at: DiffPosition(side: .right, line: line + 1)) else { return }
+                            files.review?.write(on: line, in: diff.id)
                         }
                         .onLongPressGesture { pressed(diffLine) }
                         .accessibilityActions {
@@ -150,6 +165,7 @@ private struct FileLines: View {
                                 Button("Go to Definition of \(identifier.name)") { lookUp(identifier, on: line) }
                             }
                         }
+                        LineCards(line: line.id, digits: digits, files: files)
                     }
                     // Room for the definition sheet at half height, so the last lines can scroll above it.
                     if files.showsDefinition { Color.clear.containerRelativeFrame(.vertical) { height, _ in height / 2 } }
@@ -161,7 +177,9 @@ private struct FileLines: View {
                 hasScrolled = true
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(\.fileMarks, marks)
+        .environment(\.markdownWebViewPool, webViews)
         .bottomNote(refusal == nil ? nil : Self.refusalText)
         .task(id: refusal) {
             guard refusal != nil else { return }
@@ -176,6 +194,10 @@ private struct FileLines: View {
         guard let diff, let review = files.review else { return marks }
         for (numbers, badge) in review.layout.badges(writing: review.writingLine)[diff.id] ?? [:] {
             if let line = numbers.newNumber { marks.badges[line - 1] = badge }
+        }
+        marks.width = width
+        for (numbers, cards) in review.layout.cards(in: diff.id, expanded: review.expandedThreads) {
+            if let line = numbers.newNumber { marks.cards[line - 1] = cards }
         }
         marks.newLines = Set(review.layout.lines(in: diff.id, withCommentWhere: files.isNew).compactMap { $0.newNumber.map { $0 - 1 } })
         return marks
@@ -209,6 +231,54 @@ private struct FileLines: View {
     }
 }
 
+/// The review threads and pending comments of one line, as cards under it.
+private struct LineCards: View {
+    /// Zero-based.
+    let line: Int
+    /// The width of the widest line number, in digits.
+    let digits: Int
+    let files: ChangedFiles
+    @Environment(\.diffMetrics) private var metrics
+    @Environment(\.fileMarks) private var marks
+
+    var body: some View {
+        if let review = files.review, let cards = marks.cards[line], marks.width > 0 {
+            VStack(spacing: 0) {
+                ForEach(cards) { card in
+                    ReviewCardView(
+                        card: card, files: files, review: review, width: marks.width, codeX: CodeLineRow.codeX(digits: digits, metrics: metrics)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// Counts the review threads and pending comments on the lines that the pull request deletes from a file.
+/// A tap shows the first one in the diff. Shows nothing when there are none.
+private struct DeletedLinesNote: View {
+    let files: ChangedFiles
+    let diff: FileDiff
+
+    var body: some View {
+        let count = files.review?.layout.cardsOnDeletedLines(of: diff).count ?? 0
+        if count > 0 {
+            Button {
+                files.showDeletedLineCards(of: diff)
+            } label: {
+                Text("\(count == 1 ? "1 thread" : "\(count) threads") on deleted lines · \(Text("Show in Diff").foregroundStyle(.tint))")
+                    .font(Theme.Fonts.pageMeta)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: Theme.tapSize, alignment: .leading)
+                    .padding(.horizontal, Theme.detailInset)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .background(.bar)
+        }
+    }
+}
+
 /// One line of a file: its number, an arrow when the line is marked, and its code.
 struct CodeLineRow: View {
     let line: CodeFile.Line
@@ -217,9 +287,12 @@ struct CodeLineRow: View {
     let isMarked: Bool
     /// Whether the pull request added or changed the line. If it did, the row has a bar in the gutter.
     var isChanged = false
-    /// Runs when the user taps the row. The first argument is the tapped identifier, or nil for a tap
-    /// elsewhere on the row. The second is whether the definition sheet would cover the row.
-    var onTap: ((Identifier?, _ isLow: Bool) -> Void)?
+    /// Runs when the user taps an identifier. The second argument is whether the definition sheet would
+    /// cover the row.
+    var onTapIdentifier: ((Identifier, _ isLow: Bool) -> Void)?
+    /// Runs when the user taps a comment badge. The argument is the badge's zero-based line: this line, or
+    /// the next one when the tap is just above that line's badge. A line is less tall than a finger needs.
+    var onTapBadge: (_ line: Int) -> Void = { _ in }
     @Environment(\.diffMetrics) private var metrics
     @Environment(\.fileMarks) private var marks
 
@@ -247,11 +320,16 @@ struct CodeLineRow: View {
                     }
                 }
                 .overlay {
-                    if let onTap {
+                    if let onTapIdentifier {
                         GeometryReader { geometry in
                             Color.clear.contentShape(.rect).onTapGesture { point in
-                                let layout = codeLayout(width: geometry.size.width)
-                                onTap(layout.tappedIdentifier(at: point, in: line.source, among: line.identifiers), isLow(geometry))
+                                let size = geometry.size
+                                if let identifier = codeLayout(width: size.width).tappedIdentifier(at: point, in: line.source, among: line.identifiers) {
+                                    onTapIdentifier(identifier, isLow(geometry))
+                                } else if marks.badges[line.id + 1] != nil, point.x > size.width - Theme.tapSize,
+                                          point.y > size.height - (Theme.tapSize - metrics.lineHeight) {
+                                    onTapBadge(line.id + 1)
+                                }
                             }
                         }
                         .accessibilityHidden(true)
@@ -279,12 +357,22 @@ struct CodeLineRow: View {
             }
         }
         .contentShape(.rect)
-        .onTapGesture { onTap?(nil, false) }
+        .overlay(alignment: .trailing) {
+            if badge != nil {
+                Color.clear.frame(width: Theme.tapSize).contentShape(.rect).onTapGesture { onTapBadge(line.id) }.accessibilityHidden(true)
+            }
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityHint(badge == nil ? "" : "Shows the comments")
-        // VoiceOver's double tap taps the line number, which shows the line's comments. A tap in the
-        // middle of the row could look up an identifier instead.
-        .accessibilityActivationPoint(.leading)
+        .accessibilityHint(badge == nil ? "" : "Starts a comment")
+        // VoiceOver's double tap taps the badge, or the line number of a line without one, where a tap does
+        // nothing. A tap in the middle of the row could look up an identifier instead.
+        .accessibilityActivationPoint(badge == nil ? .leading : UnitPoint(x: 0.98, y: 0.5))
+    }
+
+    /// Where the code of each line starts.
+    static func codeX(digits: Int, metrics: DiffMetrics) -> CGFloat {
+        // The line number has three characters after it.
+        DiffMetrics.gutterPadding + CGFloat(digits + 3) * metrics.characterWidth
     }
 
     /// How far the box around a marked identifier can reach outside the code.
