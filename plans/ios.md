@@ -1144,7 +1144,7 @@ graph TD
   outside that range. The app stops preparing cards during a fast scroll. If a
   card scrolls into view before its comments have rendered, it shows their
   Markdown source until they render. On the whole-file page, the app doesn't
-  prepare cards.
+  prepare cards, but it creates web views in the pool when the page opens. See [Markdown](#markdown).
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
   the screen or less than one screen height away. It waits until the user
   scrolls slower than one screen height a second, because the app may

@@ -42,6 +42,17 @@ extension ReviewLayout {
         }
     }
 
+    /// Returns how many comments the cards show, including pending ones. A collapsed thread shows none.
+    func commentCount(in cards: some Sequence<ReviewCard>) -> Int {
+        cards.reduce(0) { count, card in
+            switch card {
+            case .thread(_, isCollapsed: true): count
+            case .thread(let thread, _): count + thread.comments.count + (replies[thread.id]?.count ?? 0)
+            case .draft: count + 1
+            }
+        }
+    }
+
     /// Returns the cards on the deleted lines of a file, in the diff's order. A whole-file page shows only
     /// the new version, which doesn't have those lines.
     func cardsOnDeletedLines(of file: FileDiff) -> [ReviewCard] {
