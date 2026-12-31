@@ -220,6 +220,8 @@ let grepFixture = [
 
     let finder = CheckoutFinder(roots: [scratch("projects"), scratch("missing")])
     #expect(await finder.checkout(for: RepoID(owner: "bojanrajkovic", name: "airway"))?.directory.path == scratch("projects/airway").path)
+    // A lookup ignores the case of the owner and name.
+    #expect(await finder.checkout(for: RepoID(owner: "BojanRajkovic", name: "Airway"))?.directory.path == scratch("projects/airway").path)
     #expect(await finder.checkout(for: RepoID(owner: "bojanrajkovic", name: "hermes"))?.directory.path == scratch("projects/work/hermes").path)
     // The checkout records which remote matched, and URL rewrites are applied.
     #expect(await finder.checkout(for: RepoID(owner: "bojanrajkovic", name: "hermes"))?.remote == "upstream")

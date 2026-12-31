@@ -15,7 +15,7 @@ public actor CheckoutFinder {
     }
 
     private let roots: [URL]
-    private var scan: Task<[String: Checkout], Never>?
+    private var scan: Task<[RepoID: Checkout], Never>?
 
     /// - Parameter roots: Directories to search. Missing ones are skipped.
     public init(roots: [URL] = CheckoutFinder.defaultRoots) {
@@ -31,7 +31,7 @@ public actor CheckoutFinder {
             let roots = roots
             scan = Task { await Self.scan(roots) }
         }
-        return await scan?.value[repo.key]
+        return await scan?.value[repo]
     }
 
     /// Forgets the cached scan, so the next lookup reads the disk again.
@@ -39,16 +39,16 @@ public actor CheckoutFinder {
         scan = nil
     }
 
-    private static func scan(_ roots: [URL]) async -> [String: Checkout] {
+    private static func scan(_ roots: [URL]) async -> [RepoID: Checkout] {
         let candidates = roots.flatMap(repositories(under:)).sorted {
             ($0.pathComponents.count, $0.path) < ($1.pathComponents.count, $1.path)
         }
-        var found: [String: Checkout] = [:]
+        var found: [RepoID: Checkout] = [:]
         for directory in candidates {
             // `git remote -v` prints URLs after `url.<base>.insteadOf` rewrites.
             let remotes = try? await Git.run(["remote", "-v"], in: directory)
-            for (name, repo) in parseRemotes(remotes?.text ?? "") where found[repo.key] == nil {
-                found[repo.key] = Checkout(repo: repo, directory: directory, remote: name)
+            for (name, repo) in parseRemotes(remotes?.text ?? "") where found[repo] == nil {
+                found[repo] = Checkout(repo: repo, directory: directory, remote: name)
             }
         }
         return found

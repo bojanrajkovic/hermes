@@ -45,8 +45,8 @@ public actor ArchiveCache {
 
     /// One commit's download and unpack.
     private struct Running {
-        /// The key of the commit's repository.
-        let repository: String
+        /// The commit's repository.
+        let repository: RepoID
         let task: Task<DirectoryTree, any Error>
         /// The numbers of the pull requests that need the commit.
         var pullRequests: Set<Int>
@@ -126,7 +126,7 @@ public actor ArchiveCache {
             }
             return Self.tree(in: directory)
         }
-        running[directory] = Running(repository: repo.key, task: task, pullRequests: [pullRequestNumber])
+        running[directory] = Running(repository: repo, task: task, pullRequests: [pullRequestNumber])
         // A call that waited for this task may have removed it and started the next one.
         defer { if running[directory]?.task == task { running[directory] = nil } }
         return try await task.value
@@ -138,7 +138,7 @@ public actor ArchiveCache {
     /// - Parameter oid: The pull request's current head commit, whose download continues.
     public func cancelDownloads(repo: RepoID, pullRequestNumber: Int, except oid: String) {
         let current = directory(repo: repo, oid: oid)
-        for (directory, download) in running where download.repository == repo.key && directory != current {
+        for (directory, download) in running where download.repository == repo && directory != current {
             guard download.pullRequests.contains(pullRequestNumber) else { continue }
             running[directory]?.pullRequests.remove(pullRequestNumber)
             if download.pullRequests.count == 1 { download.task.cancel() }
@@ -164,7 +164,7 @@ public actor ArchiveCache {
     }
 
     private nonisolated func directory(repo: RepoID, oid: String) -> URL {
-        root.appending(path: "\(repo.key)/\(oid)", directoryHint: .isDirectory)
+        root.appending(path: "\(repo.owner.lowercased())/\(repo.name.lowercased())/\(oid)", directoryHint: .isDirectory)
     }
 
     /// Returns the tree for a commit's directory. The tree reads the commit's files from `files`

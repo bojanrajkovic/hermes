@@ -1,6 +1,7 @@
 import Foundation
 
-/// A GitHub repository, identified by owner and name.
+/// A GitHub repository, identified by owner and name. Equality and hashing ignore the case of the
+/// owner and name, because GitHub treats `Acme/API` and `acme/api` as one repository.
 public struct RepoID: Hashable, Sendable, CustomStringConvertible {
     public let owner: String
     public let name: String
@@ -37,8 +38,14 @@ public struct RepoID: Hashable, Sendable, CustomStringConvertible {
 
     public var description: String { "\(owner)/\(name)" }
 
-    /// GitHub treats owner and name case-insensitively, so lookups use this key.
-    var key: String { description.lowercased() }
+    public static func == (lhs: RepoID, rhs: RepoID) -> Bool {
+        lhs.owner.lowercased() == rhs.owner.lowercased() && lhs.name.lowercased() == rhs.name.lowercased()
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(owner.lowercased())
+        hasher.combine(name.lowercased())
+    }
 }
 
 #if os(macOS)
