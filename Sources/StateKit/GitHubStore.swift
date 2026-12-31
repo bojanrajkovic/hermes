@@ -68,8 +68,11 @@ public final class GitHubStore {
     /// How many detail loads have started for each pull request. A load that a later one
     /// overtakes drops its answer.
     @ObservationIgnored var detailLoads: [ItemKey: Int] = [:]
-    /// How many webhook changes each detail took. A load that ran meanwhile runs again.
+    /// How many changes from webhooks and the viewer's reactions each pull request's or issue's
+    /// detail took. A load that ran meanwhile runs again.
     @ObservationIgnored var detailWrites: [ItemKey: Int] = [:]
+    /// The reaction changes that GitHub hasn't answered yet. The keys are the subjects' node IDs.
+    @ObservationIgnored var reactionChanges: [String: ReactionChanges] = [:]
     /// The update time each loaded detail matches.
     @ObservationIgnored var detailLoadedFor: [ItemKey: Date] = [:]
     @ObservationIgnored var readinessInputs: [ItemKey: ReadinessInput] = [:]
