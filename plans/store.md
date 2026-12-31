@@ -194,8 +194,8 @@ A webhook or a reload may have brought it already, so it is added only when
 no comment with its ID is there.
 
 `toggleReaction(_:on:in:)` adds or removes the user's reaction to a
-description, comment, or review. The change shows at once, before GitHub
-answers:
+description, comment, or review. The store shows the change at once, before
+GitHub answers:
 
 ```mermaid
 sequenceDiagram
@@ -214,7 +214,7 @@ sequenceDiagram
     S->>S: when no change is waiting, show the reactions that GitHub last confirmed
 ```
 
-The store sends the changes to one description, comment, or review one at a
+For each description, comment, or review, the store sends one change at a
 time. If the user taps a chip twice quickly, the store sends the add, waits for
 GitHub's answer, and then sends the remove. It shows an answer only when no
 later change is waiting, so the first answer can't undo the second tap. Each

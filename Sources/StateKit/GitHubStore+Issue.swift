@@ -13,8 +13,8 @@ extension GitHubStore {
     /// Loads an issue's description and first 100 comments. The comment count goes into the
     /// issue's record, which every view reads it from.
     ///
-    /// If the viewer changes a reaction while the request runs, the response may predate the
-    /// change, so this loads the detail again.
+    /// If the viewer changes a reaction while the request runs, GitHub's answer may be older than
+    /// the change, so this loads the detail again.
     public func loadIssueDetail(_ key: ItemKey) async {
         let updatedAt = issues[key]?.updatedAt
         do {

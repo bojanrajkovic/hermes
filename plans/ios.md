@@ -246,8 +246,8 @@ file, and a lockfile whose diff GitHub didn't send. The demo has the whole text 
 show hidden lines, the whole file, and the rendered diff. One repository has invented issues, and four of the pull
 requests form a stack whose bottom pull request is merged. The invented review
 has two pending comments, saved in a temporary directory that each launch
-creates. A pull request's description, first comment, review, and one thread
-comment have reactions, and so does the first comment of an issue.
+creates. Reactions appear on a pull request's description, first comment,
+review, and one thread comment, and on the first comment of each issue.
 
 `DemoChecks` responds to requests for a check's log, steps, and summary with
 invented data. It returns a 403 error for every request to run a job again, so

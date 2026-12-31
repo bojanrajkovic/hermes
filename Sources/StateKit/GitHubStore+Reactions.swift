@@ -3,7 +3,7 @@ import GitHubKit
 
 /// The changes to one subject's reactions that GitHub hasn't answered yet.
 struct ReactionChanges {
-    /// The reactions that GitHub last returned for the subject, without the changes that are
+    /// The reactions that GitHub last confirmed for the subject, without the changes that are
     /// still waiting.
     var confirmed: [ReactionGroup]
     var waiting = 0
@@ -27,8 +27,8 @@ extension GitHubStore {
     /// Adds the viewer's reaction of this kind, or removes it if the viewer already has it. The
     /// store shows the change at once, then replaces it with GitHub's answer.
     ///
-    /// Changes to one subject go to GitHub one at a time, in the order the user made them. The
-    /// store shows only the last answer, so an earlier answer can't undo a later tap.
+    /// The store sends a subject's changes to GitHub one at a time, in the order that the viewer
+    /// made them. It shows only the last answer, so an earlier answer can't undo a later tap.
     ///
     /// - Parameters:
     ///   - subjectID: The node ID of the pull request, issue, comment, or review.
@@ -44,8 +44,9 @@ extension GitHubStore {
         let change = Task {
             _ = await previous?.result
             defer { finishReactionChange(on: subjectID, in: key) }
-            // Assigning the awaited value directly would keep the dictionary entry open across the
-            // `await`. A second tap changes that entry meanwhile, and the app crashes.
+            // Assigning the awaited value straight to `reactionChanges[subjectID]?.confirmed` would
+            // hold write access to the dictionary entry across the `await`. A second tap would write
+            // to that entry during the access, and the app would crash.
             let answer = hasReacted
                 ? try await client.removeReaction(kind, from: subjectID)
                 : try await client.addReaction(kind, to: subjectID)
@@ -67,8 +68,8 @@ extension GitHubStore {
         setReactions(changes.confirmed, of: subjectID, in: key)
     }
 
-    /// Replaces a subject's reactions. A detail load that's already running then runs again,
-    /// because its response may predate the change.
+    /// Replaces a subject's reactions. A detail load that was running during the change runs
+    /// again, because its answer may be older than the change.
     private func setReactions(_ reactions: [ReactionGroup], of subjectID: String, in key: ItemKey) {
         if let path = details[key]?.reactions(of: subjectID) {
             details[key]?[keyPath: path] = reactions

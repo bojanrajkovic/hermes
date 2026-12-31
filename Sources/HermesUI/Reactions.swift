@@ -6,7 +6,7 @@ import SwiftUI
 public struct ReactionSubject {
     /// The node ID of the pull request, issue, comment, or review.
     private let id: String
-    /// The pull request or issue that it belongs to.
+    /// The pull request or issue that the subject belongs to.
     private let key: ItemKey
     private let store: GitHubStore
 
@@ -18,7 +18,8 @@ public struct ReactionSubject {
 
     @MainActor fileprivate var reactions: [ReactionGroup] { store.reactions(of: id, in: key) ?? [] }
 
-    /// Adds or removes the viewer's reaction. Sets `failure` when GitHub refuses the change.
+    /// Adds or removes the viewer's reaction. Sets `failure` to the error's description when the
+    /// request fails.
     @MainActor fileprivate func toggle(_ kind: ReactionKind, failure: Binding<String?>) {
         Task {
             do {

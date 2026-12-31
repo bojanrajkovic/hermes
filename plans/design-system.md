@@ -112,7 +112,7 @@ prose column, to fit code blocks and tables.
 | `StatusGlyph` | A CI state as a symbol with a tint: passed, failed, warning (only optional checks failed), pending, or none. Each state has its own shape, so color is never the only signal. |
 | `Badge` | A short label in a tinted capsule, such as "Draft" or "Running". |
 | `LabelChip` | A GitHub label in its own color, adjusted to stay legible in light and dark. |
-| `ReactionBar` | A row of chips for the reactions to a description, comment, or review. Each chip has an emoji and a count, and is tinted when the user reacted. Clicking or tapping a chip adds or removes the user's reaction. The view is empty when there are no reactions. |
+| `ReactionBar` | A row of chips for the reactions to a description, comment, or review. Each chip has an emoji and a count, and is tinted when the user has reacted. Clicking or tapping a chip adds or removes the user's reaction. The view is empty when there are no reactions. |
 | `ReactionButton` | The smiley button in the header of a comment's card. Its menu lists GitHub's eight reactions, with a checkmark on the user's own. This view and `ReactionBar` show an alert when GitHub refuses a change. |
 | `AvatarView` | A round avatar, loaded once per URL through `AvatarCache`. |
 | `RelativeTime` | A compact age such as `5m` or `17h`. |

@@ -92,9 +92,9 @@ extension [ReactionGroup] {
 }
 
 extension KeyedDecodingContainer {
-    /// Decodes a `reactionGroups` field. GitHub returns a group for each of the eight kinds, and
-    /// this drops the groups with a count of 0. GitHub's schema allows null for the field, and
-    /// this decodes null as an empty array.
+    /// Decodes a `reactionGroups` field. GitHub returns a group for each of the eight kinds, so
+    /// this drops the groups with a count of 0. It decodes null as an empty array, because
+    /// GitHub's schema allows null for the field.
     func decodeReactions(forKey key: Key) throws -> [ReactionGroup] {
         (try decode([ReactionGroup]?.self, forKey: key) ?? []).filter { $0.count > 0 }
     }

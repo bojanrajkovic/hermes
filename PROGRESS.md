@@ -421,7 +421,7 @@ What is built and works, and what is known not to work or is unverified.
 - **Adding a reaction from either app.** With the token from `gh`,
   `GitHubStore.toggleReaction` added and removed reactions in the playground
   repository. The Mac app showed real reactions, and the iOS app showed invented
-  ones in the simulator. Nobody has:
+  reactions in the simulator. Nobody has:
   - clicked or tapped a reaction in either app and seen GitHub store it
   - opened the smiley button's menu
   - added a reaction with a token from the iOS app's sign-in
