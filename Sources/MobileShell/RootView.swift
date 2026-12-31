@@ -16,7 +16,7 @@ public struct RootView: View {
         Group {
             if let user = model.user {
                 // `.id` makes a new `MainView` for each user, so one user's view state never shows for another user.
-                MainView(accounts: model.accounts, user: user, relays: model.relays, link: $link).id(user.login)
+                MainView(accounts: model.accounts, user: user, relays: model.relays, push: model.push, link: $link).id(user.login)
             } else {
                 SignedOutView(model: model.accounts)
             }
@@ -30,14 +30,33 @@ public struct RootView: View {
                 Task {
                     await model.accounts.refreshCurrent()
                     await model.user?.loadOwners()
+                    if !Demo.isOn { await model.accounts.loadMissingUserIDs() }
                 }
                 Task { await model.user?.archives.removeExpired() }
-            case .background: model.saveSnapshot()
+                Task { await model.push.updatePermission() }
+            case .background:
+                Task { await model.saveSnapshot() }
+                model.push.saveShownStates()
             default: break
             }
             updateRelays()
         }
-        .onChange(of: model.accounts.signIns.map(\.login)) { updateRelays() }
+        .onChange(of: model.accounts.signIns.map(\.login)) {
+            // After the last user signs out, tell each relay to stop its notifications before the connections close.
+            if model.accounts.signIns.isEmpty { model.relays.relays.updateNotifications() }
+            updateRelays()
+        }
+        // The teams can load after the relays connect, and a relay needs them for team review requests.
+        .onChange(of: model.push.teams) { model.relays.relays.updateNotifications() }
+        // The ignore list also changes when iCloud sends a change from another device.
+        .onChange(of: model.push.ignored) { model.relays.relays.updateNotifications() }
+        // The user can tap a notification before this view appears.
+        .onChange(of: model.push.tappedPage, initial: true) {
+            if let page = model.push.tappedPage {
+                link = page
+                model.push.tappedPage = nil
+            }
+        }
         .task { await model.relays.keepConnected() }
     }
 

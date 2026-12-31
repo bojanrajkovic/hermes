@@ -10,7 +10,8 @@ viewed, comment on lines, reply to threads, submit a review, comment on a pull
 request or an issue, and merge. The app shows a check's log, steps, or summary,
 and runs failed jobs again. It also lists a repository's issues,
 shows an issue, and searches the loaded pull requests and issues. It opens
-`hermes://` links, and its share extension opens github.com links.
+`hermes://` links, and its share extension opens github.com links. A relay can send
+it [notifications](notifications.md).
 
 ## What builds for iOS
 
@@ -119,10 +120,14 @@ The iOS app has two parts. Almost all of it is package code:
   signed-out screen or the signed-in app. `AppModel` holds the state that
   outlives a view: the `AccountsModel`, and a `UserModel` for the current
   user. It's the iOS counterpart of the Mac's `AppStore`.
-- **`Mobile/`** contains the Xcode app target, `HermesMobile`. `Mobile/App` has
-  the asset catalog with the app icon, the privacy manifest, and the `@main`
-  type, which shows `RootView`. Keep code out of it: `make ios-check` and
-  the tests don't cover it.
+- **`Mobile/`** contains the Xcode app target, `HermesMobile`. Keep other code
+  out of `Mobile/App`, because `make ios-check` and the tests don't cover it. It
+  has:
+  - the asset catalog with the app icon
+  - the privacy manifest
+  - the `@main` type, which shows `RootView`
+  - the app delegate, which passes iOS's calls about notifications to
+    `MobileShell`
 
 Each feature's views and model go in a `*UI` target, as on the Mac.
 `AccountsUI` is the first one made for iOS. The tabs and lists are in
@@ -132,15 +137,21 @@ An iOS app needs an Xcode project.
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) writes
 `Mobile/HermesMobile.xcodeproj` from `Mobile/project.yml`, and git ignores the
 result. `project.yml` sets the bundle IDs, the Info.plist keys, and the team.
-It declares two targets. The app links the `HermesShared` product of the
-package in the parent directory and contains the share extension. The
-extension links the package's `HermesLinks` product. See
-[The share extension](#the-share-extension). `mise.toml` pins XcodeGen.
+It declares three targets. The app links the `HermesShared` product of the
+package in the parent directory and contains
+[the share extension](#the-share-extension) and
+[the notification extension](notifications.md#an-alert). Each extension links the
+package's `HermesLinks` product. `mise.toml` pins XcodeGen.
 
-The app has the same bundle ID as the Mac app, `com.coderinserepeat.hermes`.
-`Mobile/Hermes.entitlements` lets the app use the same iCloud key-value store as
-the Mac app. The store syncs [the ignore list](#ignored-repositories). The share
-extension has no entitlements.
+The app has the same bundle ID as the Mac app, `com.coderinserepeat.hermes`. Two
+targets have entitlements:
+
+| Entitlement | App | Notification extension | What it's for |
+|---|---|---|---|
+| iCloud key-value store | Yes | No | Syncs [the ignore list](#ignored-repositories) with the Mac app |
+| Push notifications | Yes | No | Lets the app get a device token |
+| Keychain group `com.coderinserepeat.hermes.shared` | Yes | Yes | Stores [the sign-ins](#tokens) |
+| App Group `group.com.coderinserepeat.hermes` | Yes | Yes | Contains the lock file for [a token refresh](#tokens) |
 
 ## Building for iOS
 
@@ -222,6 +233,10 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=relays` | Opens the Relays sheet, with an invented relay in each state and one that isn't joined. |
 | `HERMES_SCREEN=relay-badge` | Adds the same relays and opens the Inbox, where the avatar button shows its badge. |
 | `HERMES_SCREEN=relay-offer` | Asks whether to join two invented relays, one after the other. |
+| `HERMES_SCREEN=notifications` | Opens the Notifications sheet with notifications on. |
+| `HERMES_SCREEN=notifications-denied` | Opens the same sheet, with notifications turned off in iOS's settings. |
+| `HERMES_SCREEN=notifications-no-relay` | Opens the same sheet, without a relay that sends notifications. |
+| `HERMES_SCREEN=notification-offer` | Asks whether to get notifications through an invented relay. |
 
 The invented pull requests each have a description, comments, review threads,
 commits, checks, and a merge state. They share one invented diff: Markdown,
@@ -272,8 +287,9 @@ make testflight
 Xcode signs the archive with the Apple account that is signed in to it.
 `project.yml` sets the team, and signing is automatic:
 `xcodebuild -allowProvisioningUpdates` lets Xcode create the certificate and
-provisioning profile that it needs. The profile must allow the
-iCloud entitlement in `Mobile/Hermes.entitlements`. `Mobile/ExportOptions.plist` configures the
+provisioning profiles that it needs. The profiles must allow
+[the entitlements](#the-app) of the app and the notification extension.
+`Mobile/ExportOptions.plist` configures the
 export to upload to App Store Connect and to keep the archive's build number.
 
 CI builds the app for the simulator and never uploads it, because the public
@@ -347,11 +363,17 @@ hours. A refresh token lasts six months and works once: a refresh returns a new
 pair, and the old pair stops working.
 
 `TokenStore`, an actor in `GitHubKit`, stores the sign-ins. A `SignIn` is a
-user's login, name, and avatar URL with their token pair and both expiry
-times. `KeychainStorage` stores each sign-in as one Keychain item: a generic
+user's login, numeric ID, name, and avatar URL with their token pair and both
+expiry times. A push identifies its user by a hash of the ID. When a stored
+sign-in has no ID, `TokenStore.addMissingUserIDs()` loads it.
+
+`KeychainStorage` stores each sign-in as one Keychain item: a generic
 password under the service `com.coderinserepeat.hermes.github`, with the login
 as its account. The items stay on the device, because a refresh token works
-once and two devices can't share it.
+once and two devices can't share it. They're in a Keychain group that the app
+shares with [the notification extension](notifications.md#an-alert). At launch,
+`KeychainStorage.moveToSharedGroup()` moves any item that is outside the group
+into it.
 
 A `GitHubClient` made with `init(login:tokens:)` requests a token from the
 store before every request and doesn't cache it. What the store does depends
@@ -383,6 +405,27 @@ stateDiagram-v2
   reports the login on its `signOuts` stream, and throws
   `GitHubError.signedOut`.
 
+The app and the notification extension are two processes, and each has a
+`TokenStore`. If both sent the same refresh token, GitHub would reject the second
+request and the user would be signed out. So each refresh takes `FileLock`,
+which locks a file in the App Group's container. It then reads the sign-in again
+before it sends the refresh token:
+
+```mermaid
+flowchart TD
+    Lock["Wait for the lock"] --> Read["Read the sign-in from the Keychain"]
+    Read --> Step{"TokenStore.step"}
+    Step -->|"The other process refreshed it"| Use["Use the stored token"]
+    Step -->|"Still needs a refresh"| Refresh["Send the refresh token, save the new pair"]
+    Step -->|"The refresh token expired"| Out["Sign the user out"]
+    Use --> Release["Release the lock"]
+    Refresh --> Release
+    Out --> Release
+```
+
+If iOS ends the extension after GitHub returns the new pair but before the
+extension saves it, the user has to sign in again.
+
 GitHub rejects an access token with HTTP 401 when the user revokes Hermes in
 GitHub's settings. The request fails, and the client has the store refresh
 that user's tokens. GitHub rejects the refresh token of a revoked sign-in too,
@@ -411,7 +454,8 @@ creates that user's `GitHubClient`.
 - **Somebody is signed in.** An avatar button beside the Inbox's title
   opens the account menu. The menu has a picker for the owner whose lists show.
   It also switches between users, adds a user, signs the current user out, and
-  opens [the ignore list](#ignored-repositories) and [the relays](#relays). After a sign-out, the app shows the next signed-in user,
+  opens [the ignore list](#ignored-repositories), [the relays](#relays), and
+  [the notification switches](notifications.md#turning-notifications-on). After a sign-out, the app shows the next signed-in user,
   or the signed-out screen when nobody else is signed in. A sign-out deletes
   the tokens from the device and leaves them valid on GitHub until they
   expire, because revoking a token needs the client secret.
@@ -499,7 +543,8 @@ the issue's repository.
 
 The store's cache works as [store.md](store.md#cache-between-launches)
 describes. A `UserModel` restores the cache in its initializer, and `RootView`
-saves the cache when the app goes to the background. `AppModel` deletes the cache
+saves the cache when the app goes to the background. The app also saves it after
+[a silent push](notifications.md#a-silent-push). `AppModel` deletes the cache
 when the user signs out or the app shows another user.
 
 ### Rows

@@ -4,6 +4,9 @@ import Security
 /// A GitHub user signed in on this device through device sign-in, with their tokens.
 public struct SignIn: Sendable, Equatable, Codable, Identifiable {
     public let login: String
+    /// GitHub's numeric ID of the user. Nil for a sign-in that an earlier version of the app stored,
+    /// until `TokenStore.addMissingUserIDs()` loads the ID.
+    public var userID: Int?
     /// The display name. Nil when the user has not set one.
     public let name: String?
     public let avatarURL: URL
@@ -11,8 +14,9 @@ public struct SignIn: Sendable, Equatable, Codable, Identifiable {
 
     public var id: String { login }
 
-    public init(login: String, name: String?, avatarURL: URL, token: UserToken) {
+    public init(login: String, userID: Int?, name: String?, avatarURL: URL, token: UserToken) {
         self.login = login
+        self.userID = userID
         self.name = name
         self.avatarURL = avatarURL
         self.token = token
@@ -39,13 +43,57 @@ public struct KeychainError: Error, Sendable, Equatable, LocalizedError {
 /// Stores each sign-in as one Keychain item, with the user's login as the item's
 /// account. The items stay on this device, because a refresh token works once and two
 /// devices can't share it.
+///
+/// On iOS, the items are in a Keychain access group that the app shares with its notification
+/// extension, so the extension can load a pull request as the user.
 public struct KeychainStorage: SignInStorage {
     public init() {}
 
-    /// A query for every sign-in's item.
-    private static var items: [CFString: Any] {
+    /// A query for every sign-in's item, in any access group.
+    private static var anyGroup: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.coderinserepeat.hermes.github"]
     }
+
+    /// A query for every sign-in's item.
+    private static var items: [CFString: Any] {
+        #if os(iOS)
+        anyGroup.merging([kSecAttrAccessGroup: sharedGroup]) { _, new in new }
+        #else
+        anyGroup
+        #endif
+    }
+
+    #if os(iOS)
+    /// The access group that the app and the extension share. The group's name starts with the team's ID,
+    /// so each target's Info.plist has the whole name. Xcode fills in the ID.
+    private static var sharedGroup: String { Bundle.main.object(forInfoDictionaryKey: "HermesKeychainGroup") as! String }
+
+    /// Moves the sign-ins that an earlier version of the app stored outside the shared group into it.
+    /// Only the app can do this, because the extension can't read the old items. Call it at launch,
+    /// before the first read.
+    public static func moveToSharedGroup() {
+        var found: CFTypeRef?
+        let query = anyGroup.merging([kSecReturnAttributes: true, kSecReturnData: true, kSecMatchLimit: kSecMatchLimitAll]) { _, new in new }
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess else { return }
+
+        for old in found as? [[CFString: Any]] ?? [] {
+            guard let group = old[kSecAttrAccessGroup] as? String, group != sharedGroup,
+                  let login = old[kSecAttrAccount] as? String, let data = old[kSecValueData] as? Data
+            else { continue }
+            let copy = item(login).merging([
+                kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]) { _, new in new }
+            let status = SecItemAdd(copy as CFDictionary, nil)
+            // If iOS ended the app between an earlier add and its delete, the group already contains a copy.
+            guard status == errSecSuccess || status == errSecDuplicateItem else {
+                DeviceSignIn.log.error("couldn't move the sign-in of \(login, privacy: .public): \(KeychainError(status: status).localizedDescription, privacy: .public)")
+                continue
+            }
+            SecItemDelete(anyGroup.merging([kSecAttrAccount: login, kSecAttrAccessGroup: group]) { _, new in new } as CFDictionary)
+            DeviceSignIn.log.notice("moved the sign-in of \(login, privacy: .public) to the shared Keychain group")
+        }
+    }
+    #endif
 
     private static func item(_ login: String) -> [CFString: Any] {
         items.merging([kSecAttrAccount: login]) { _, new in new }
@@ -86,10 +134,12 @@ public struct KeychainStorage: SignInStorage {
 ///
 /// GitHub accepts a refresh token once, and the answer replaces both tokens. So the
 /// store runs one refresh per user at a time, and saves the new pair before it
-/// returns the new access token.
+/// returns the new access token. On iOS, the notification extension has a store too, so each
+/// refresh holds a lock that the two processes share.
 public actor TokenStore {
     private let storage: any SignInStorage
     private let session: URLSession
+    private let lock: FileLock?
     private let now: @Sendable () -> Date
     private var refreshes: [String: Task<String, any Error>] = [:]
     private let signedOut: AsyncStream<String>.Continuation
@@ -105,8 +155,14 @@ public actor TokenStore {
         storage: any SignInStorage = KeychainStorage(), session: URLSession = .shared,
         now: @escaping @Sendable () -> Date = { .now }
     ) {
+        self.init(storage: storage, session: session, lock: .tokenRefresh, now: now)
+    }
+
+    /// - Parameter lock: The lock that the store holds during each refresh. Nil when no other process refreshes these tokens.
+    init(storage: any SignInStorage, session: URLSession, lock: FileLock?, now: @escaping @Sendable () -> Date) {
         self.storage = storage
         self.session = session
+        self.lock = lock
         self.now = now
         (signOuts, signedOut) = AsyncStream.makeStream()
     }
@@ -132,15 +188,8 @@ public actor TokenStore {
         if let refresh = refreshes[login] { return try await refresh.value }
         guard let signIn = try storage.all().first(where: { $0.login == login }) else { throw GitHubError.signedOut }
 
-        switch signIn.token.freshness(now: now()) {
-        case .usable:
-            return signIn.token.accessToken
-        case .expired:
-            try end(signIn, because: "the refresh token expired")
-            throw GitHubError.signedOut
-        case .needsRefresh:
-            return try await startRefresh(signIn).value
-        }
+        guard signIn.token.freshness(now: now()) != .usable else { return signIn.token.accessToken }
+        return try await startRefresh(of: login, rejected: nil).value
     }
 
     /// Refreshes a user's tokens after GitHub rejects `accessToken` with HTTP 401. GitHub
@@ -152,18 +201,77 @@ public actor TokenStore {
             _ = try? await refresh.value
             return
         }
-        guard let signIn = try? storage.all().first(where: { $0.login == login }), signIn.token.accessToken == accessToken else { return }
-        _ = try? await startRefresh(signIn).value
+        _ = try? await startRefresh(of: login, rejected: accessToken).value
     }
 
-    private func startRefresh(_ signIn: SignIn) -> Task<String, any Error> {
-        let refresh = Task { try await self.refresh(signIn) }
-        refreshes[signIn.login] = refresh
+    /// Loads the ID of each user whose sign-in doesn't have one, and saves it. A user whose
+    /// request fails keeps a sign-in without an ID.
+    public func addMissingUserIDs() async {
+        for signIn in (try? storage.all()) ?? [] where signIn.userID == nil {
+            let client = GitHubClient(session: session, login: signIn.login, tokens: self)
+            guard let user = try? await client.get("/user", as: RESTUser.self) else { continue }
+            // Reads the sign-in again under the lock, because another process can replace its tokens at any time.
+            try? await locked {
+                guard var current = try storage.all().first(where: { $0.login == signIn.login }) else { return }
+                current.userID = user.id
+                try storage.save(current)
+            }
+        }
+    }
+
+    private func startRefresh(of login: String, rejected: String?) -> Task<String, any Error> {
+        let refresh = Task {
+            defer { refreshes[login] = nil }
+            return try await locked { try await self.refresh(login, rejected: rejected) }
+        }
+        refreshes[login] = refresh
         return refresh
     }
 
-    private func refresh(_ signIn: SignIn) async throws -> String {
-        defer { refreshes[signIn.login] = nil }
+    private func locked<T>(_ body: () async throws -> T) async throws -> T {
+        if let lock { try await lock.withLock(body) } else { try await body() }
+    }
+
+    /// What a refresh does once it holds the lock.
+    enum LockedStep: Equatable {
+        /// Return this access token. Another process refreshed the tokens during the wait for the lock.
+        case use(String)
+        /// Send the sign-in's refresh token to GitHub.
+        case refresh(SignIn)
+        /// The refresh token has expired, so sign the user out.
+        case expired(SignIn)
+        /// The user signed out.
+        case signedOut
+    }
+
+    /// Decides whether the tokens still need a refresh.
+    ///
+    /// - Parameters:
+    ///   - stored: The user's sign-in, read while the store holds the lock.
+    ///   - rejected: The access token that GitHub rejected. Nil when the store refreshes the tokens because of their age.
+    static func step(stored: SignIn?, rejected: String?, now: Date) -> LockedStep {
+        guard let stored else { return .signedOut }
+        switch stored.token.freshness(now: now) {
+        case .usable where stored.token.accessToken != rejected: return .use(stored.token.accessToken)
+        case .usable, .needsRefresh: return .refresh(stored)
+        case .expired: return .expired(stored)
+        }
+    }
+
+    /// Refreshes a user's tokens and returns the new access token. The caller holds the lock.
+    private func refresh(_ login: String, rejected: String?) async throws -> String {
+        let signIn: SignIn
+        switch Self.step(stored: try storage.all().first { $0.login == login }, rejected: rejected, now: now()) {
+        case .use(let accessToken):
+            return accessToken
+        case .signedOut:
+            throw GitHubError.signedOut
+        case .expired(let expired):
+            try end(expired, because: "the refresh token expired")
+            throw GitHubError.signedOut
+        case .refresh(let stored):
+            signIn = stored
+        }
 
         switch DeviceSignIn.step(afterRefresh: try await DeviceSignIn.refresh(signIn.token.refreshToken, session: session, now: now)) {
         case .save(let token):

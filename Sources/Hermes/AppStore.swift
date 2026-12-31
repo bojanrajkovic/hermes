@@ -110,6 +110,7 @@ final class AppStore {
     let forwarders = Forwarders()
     /// The relay tenants this Mac uses.
     let relays: Relays
+    let notifier: Notifier
     /// Whether the `gh` token may create an organization's webhook, or nil until the first
     /// check answers. Checked when Hermes comes to the front, which is when a `gh auth refresh`
     /// in a terminal has just finished.
@@ -148,10 +149,13 @@ final class AppStore {
         static let webBrowser = "webBrowser"
     }
 
-    /// - Parameter cloud: The store that syncs the ignore list. Tests and snapshots pass nil, which saves the list only in `defaults`.
+    /// - Parameters:
+    ///   - cloud: The store that syncs the ignore list. Tests and snapshots pass nil, which saves the list only in `defaults`.
+    ///   - canNotify: Whether Hermes can post notifications. True only when it runs from its app bundle.
     init(
         client: GitHubClient = GitHubClient(), repoCache: RepoCache = RepoCache(),
-        sessions: SessionStore = SessionStore(), defaults: UserDefaults = .standard, cloud: (any CloudStore)? = nil
+        sessions: SessionStore = SessionStore(), defaults: UserDefaults = .standard, cloud: (any CloudStore)? = nil,
+        canNotify: Bool = false
     ) {
         self.client = client
         github = GitHubStore(client: client)
@@ -168,6 +172,7 @@ final class AppStore {
         webBrowser = defaults.string(forKey: Keys.webBrowser)
         hasFinishedSetup = defaults.bool(forKey: Keys.finishedSetup)
         ignoreList = IgnoreList(defaults: defaults, cloud: cloud)
+        notifier = Notifier(relays: relays, github: github, ignoreList: ignoreList, defaults: defaults, canPost: canNotify)
         usesWebhooks = defaults.bool(forKey: Keys.usesWebhooks)
         forwardedOrganizations = Set(defaults.stringArray(forKey: Keys.forwardedOrganizations) ?? [])
         let interval = defaults.double(forKey: Keys.refreshInterval)
@@ -175,7 +180,10 @@ final class AppStore {
         github.backgroundInterval = refreshInterval
         github.isActive = { NSApp?.isActive ?? true }
         github.watched = { [weak self] login in self?.watched(in: login) ?? [] }
-        relays.onEvent = { [weak self] event in self?.updates.apply(event) }
+        relays.onEvent = { [weak self] event in
+            self?.updates.apply(event)
+            self?.notifier.received(event)
+        }
         relays.onRepositoriesChanged = { [weak self] owners in
             for owner in owners { self?.github.markRepositoriesStale(owner) }
         }
@@ -292,6 +300,20 @@ final class AppStore {
         alert.addButton(withTitle: accept)
         alert.addButton(withTitle: decline)
         return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// Waits until a relay can send reasons and the user has finished first-run setup, and then asks whether the user
+    /// wants notifications. It waits for setup because the wizard has the same switch. Returns after the user answers.
+    func askAboutNotifications() async {
+        let isReady = Observations { self.notifier.isAsking && self.hasFinishedSetup && self.viewer != nil }
+        for await isReady in isReady where isReady {
+            let alert = NSAlert()
+            alert.messageText = "Get notifications through this relay?"
+            alert.informativeText = "Hermes can notify you about review requests, comments, failed checks, and more. To choose which ones, open Notifications in Settings."
+            alert.addButton(withTitle: "Get Notifications")
+            alert.addButton(withTitle: "Not Now")
+            return notifier.turn(on: alert.runModal() == .alertFirstButtonReturn)
+        }
     }
 
     /// Looks, once a launch, for a relay tenant that each of the viewer's accounts publishes

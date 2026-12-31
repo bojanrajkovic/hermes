@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// A place in Hermes named by a link. The links are GitHub's own:
@@ -121,6 +120,6 @@ public enum DeepLink: Sendable, Hashable {
 
     /// The hash GitHub names a file by in a `#diff-<hash>` anchor: the SHA-256 of its path, in hex.
     public static func pathHash(_ path: String) -> String {
-        SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
+        sha256(path)
     }
 }

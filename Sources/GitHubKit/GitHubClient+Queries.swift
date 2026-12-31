@@ -625,6 +625,7 @@ extension GitHubClient {
 // MARK: Response shapes
 
 struct RESTUser: Decodable, Sendable {
+    let id: Int
     let login: String
     let name: String?
     let avatar_url: URL

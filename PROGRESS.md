@@ -51,7 +51,12 @@ What is built and works, and what is known not to work or is unverified.
   and load the pull requests on screen again by ID, so they do not wait for
   GitHub's search. Only repositories the viewer can push to load in full.
 - First-run setup: a sheet confirms the signed-in account, asks where
-  checkouts live, and offers webhook forwarders and relay setup.
+  checkouts live, and offers webhook forwarders, relay setup, and
+  notifications.
+- Notifications while Hermes runs. Hermes posts one for each event that a relay
+  sends with a reason, and one for each pull request that became ready to merge,
+  got new commits after a review, or got conflicts. Settings has a switch for each reason. See
+  [plans/notifications.md](plans/notifications.md#on-the-mac).
 - The command palette: fuzzy search over repositories, pull requests, and
   issues, and `repo#123` references to items outside the lists.
 
@@ -324,6 +329,12 @@ What is built and works, and what is known not to work or is unverified.
   In the background, the app closes the connections. When it returns, it
   connects again and reloads the lists. See
   [plans/relay-client.md](plans/relay-client.md#on-iphone-and-ipad).
+- A relay can send notifications to the app. The app asks once whether the user
+  wants them. The Notifications sheet, in the account menu, has a
+  switch for each reason: review requests, reviews, comments, mentions, failed
+  checks, new commits after a review, ready to merge, and conflicts. A tap opens
+  the pull request, comment, or review. See
+  [plans/notifications.md](plans/notifications.md).
 - The lists poll GitHub while they're on screen, and reload when the user
   pulls a list down.
 
@@ -414,6 +425,21 @@ What is built and works, and what is known not to work or is unverified.
   check stopped at the alert that iOS shows before the browser sheet. With a
   real tenant, nobody has joined, signed in, received an event, or returned from
   the background.
+- **Notifications on a device.** The question about notifications, the
+  Notifications sheet, a tap on a notification, and the banner were checked in
+  the simulator. A debug build also loaded a comment from GitHub and wrote its
+  notification. The simulator can't run the extension or
+  wake the app. Nobody has:
+  - received a push from a relay
+  - run the extension, or refreshed a token in it
+  - woken the app with a silent push
+- **Notifications on the Mac.** A debug build asked whether to turn notifications
+  on. It then read an event from a file, loaded the pull request from GitHub, and
+  posted a notification with provisional permission. Nobody has:
+  - received an event with a reason from a relay
+  - allowed notifications in macOS's own prompt
+  - seen a banner, heard the sound, or clicked a notification
+  - received a notification about a new state
 - **The iOS lists on a device.** The lists, the owner picker, and the taps in
   them were checked in the simulator, with invented pull requests and with
   lists that a debug build loaded from GitHub using `HERMES_TOKEN`. Nobody has

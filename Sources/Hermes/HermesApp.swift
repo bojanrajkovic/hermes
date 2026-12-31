@@ -6,6 +6,7 @@ import SessionsUI
 import StateKit
 import os
 import SwiftUI
+import UserNotifications
 
 @main
 @MainActor
@@ -21,10 +22,12 @@ enum Main {
 }
 
 /// Owns the app's state, so it can ask before a quit ends running sessions,
-/// and sends each link to a window.
+/// and sends each link and each clicked notification to a window.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let store = AppStore(cloud: NSUbiquitousKeyValueStore.default)
+    /// Whether Hermes runs from its app bundle. `UNUserNotificationCenter.current()` crashes outside a bundle.
+    private static let isInBundle = Bundle.main.bundleIdentifier != nil
+    let store = AppStore(cloud: NSUbiquitousKeyValueStore.default, canNotify: isInBundle)
 
     /// Asks before quitting while Claude sessions run: they do not survive it.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -41,9 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 
-    /// Restores the store's snapshot before windows open, so their first frame shows the lists.
+    /// Restores the store's snapshot before windows open, so their first frame shows the lists. Sets the
+    /// notification center's delegate here too: if it's set later, macOS drops the click that launched Hermes.
     func applicationWillFinishLaunching(_ notification: Notification) {
         store.github.restore(from: StoreSnapshot.url)
+        if Self.isInBundle { UNUserNotificationCenter.current().delegate = self }
     }
 
     /// Comes to the front: launched by `open` from a background process, macOS can leave the app behind.
@@ -54,10 +59,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WebhookForwarder.endLeftovers()
         store.relays.sync()
         Task { await store.keepForwardersInSync() }
+        Task { await store.notifier.keepRelaysUpdated() }
+        Task { await store.notifier.watchStates() }
+        Task { await store.askAboutNotifications() }
+        #if DEBUG
+        Task { await receiveTestFrame() }
+        #endif
     }
+
+    #if DEBUG
+    /// Reads a relay message from the file at the path in `HERMES_RELAY_FRAME`, and handles it as if a relay had
+    /// sent it. It waits five seconds first, so a developer can bring another app to the front.
+    private func receiveTestFrame() async {
+        guard let path = ProcessInfo.processInfo.environment["HERMES_RELAY_FRAME"],
+              let frame = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              case .event(let event) = RelayMessage(frame: frame) else { return }
+        try? await Task.sleep(for: .seconds(5))
+        store.relays.onEvent(event)
+    }
+    #endif
 
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await store.checkOrganizationHookScope() }
+        Task { await store.notifier.updatePermission() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -87,6 +111,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A link opens in the frontmost window, or in a new one when it asks for one with `?window=new`.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { store.open(url) }
+    }
+}
+
+/// macOS calls the notification center's delegate on the main thread, but the protocol isn't marked `@MainActor`,
+/// so the conformance is isolated (SWIFTUI-RULES.md §12.1).
+extension AppDelegate: @MainActor UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler(Notifier.presentation(of: notification.request.content.item, shown: store.frontmost?.destination))
+    }
+
+    /// Opens a clicked notification's page as a `hermes://` link.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if let url = response.notification.request.content.page.flatMap(DeepLink.appURL(forGitHub:)) { store.open(url) }
+        completionHandler()
     }
 }
 
@@ -300,6 +344,9 @@ struct SettingsView: View {
                     IgnoredRepositoriesSection()
                 }
                 .formStyle(.grouped)
+            }
+            Tab("Notifications", systemImage: "bell") {
+                NotificationSettingsView()
             }
             Tab("Sessions", systemImage: "terminal") {
                 SessionSettingsView()

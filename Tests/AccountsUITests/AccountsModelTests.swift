@@ -12,6 +12,17 @@ private struct UnreadableStorage: SignInStorage {
     func remove(login: String) {}
 }
 
+/// A storage whose first read fails, as when iOS starts the app before the user first unlocks the device.
+private struct LockedStorage: SignInStorage {
+    let isUnlocked = OSAllocatedUnfairLock(initialState: false)
+    func all() throws -> [SignIn] {
+        guard isUnlocked.withLock({ $0 }) else { throw CocoaError(.fileReadUnknown) }
+        return [signIn("monalisa"), signIn("octocat")]
+    }
+    func save(_ signIn: SignIn) {}
+    func remove(login: String) {}
+}
+
 /// Stubs GitHub's responses to a device sign-in, as if the user has already approved the code.
 /// The first profile request returns `firstProfileStatus`, and later ones return 200.
 private final class SignInProtocol: URLProtocol {
@@ -33,7 +44,7 @@ private final class SignInProtocol: URLProtocol {
         case "/login/oauth/access_token":
             #"{"access_token": "a", "expires_in": 28800, "refresh_token": "r", "refresh_token_expires_in": 15897600}"#
         default:
-            #"{"login": "octocat", "name": null, "avatar_url": "https://example.com/octocat.png", "html_url": "https://github.com/octocat"}"#
+            #"{"id": 583231, "login": "octocat", "name": null, "avatar_url": "https://example.com/octocat.png", "html_url": "https://github.com/octocat"}"#
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -89,6 +100,18 @@ private final class SignInProtocol: URLProtocol {
 
         #expect(unreadable.current == nil)
         #expect(model(signIns).currentLogin == "octocat")
+    }
+
+    @Test func theStoredUserIsShownOnceTheSignInsCanBeRead() async {
+        model([signIn("monalisa"), signIn("octocat")]).show("octocat")
+        let storage = LockedStorage()
+        let model = AccountsModel(storage: storage, defaults: defaults)
+        #expect(model.currentLogin == nil)
+
+        storage.isUnlocked.withLock { $0 = true }
+        await model.refreshCurrent()
+
+        #expect(model.currentLogin == "octocat")
     }
 
     @Test func signingOutTheCurrentUserShowsTheNextUser() async {

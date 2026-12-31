@@ -187,12 +187,12 @@ extension ClientTests {
 
     @Test func aNewTokenPairBecomesASignInWithTheUsersProfile() async throws {
         let session = stub { _ in
-            .init(body: #"{"login": "octocat", "name": "The Octocat", "avatar_url": "https://example.com/octocat.png", "html_url": "https://github.com/octocat"}"#)
+            .init(body: #"{"id": 583231, "login": "octocat", "name": "The Octocat", "avatar_url": "https://example.com/octocat.png", "html_url": "https://github.com/octocat"}"#)
         }
 
         let signIn = try await DeviceSignIn.signIn(with: token(), session: session)
 
-        #expect(signIn == SignIn(login: "octocat", name: "The Octocat", avatarURL: URL(string: "https://example.com/octocat.png")!, token: token()))
+        #expect(signIn == SignIn(login: "octocat", userID: 583231, name: "The Octocat", avatarURL: URL(string: "https://example.com/octocat.png")!, token: token()))
         #expect(requests.first?.authorization == "Bearer access-new")
     }
 
@@ -330,6 +330,60 @@ extension ClientTests {
 
         #expect(requests.isEmpty)
         #expect(storage.all().map(\.token.accessToken) == ["access-octocat"])
+    }
+
+    // MARK: Two processes
+
+    @Test func aRefreshUnderTheLockHappensOnlyWhenTheTokensStillNeedIt() {
+        let expiring = signIn("octocat", expiresIn: 60, now: now), fresh = signIn("octocat", now: now)
+        let ended = signIn("octocat", expiresIn: -60, refreshExpiresIn: -1, now: now)
+
+        #expect(TokenStore.step(stored: expiring, rejected: nil, now: now) == .refresh(expiring))
+        // The other process refreshed the tokens during the wait for the lock.
+        #expect(TokenStore.step(stored: fresh, rejected: nil, now: now) == .use("access-octocat"))
+        #expect(TokenStore.step(stored: fresh, rejected: "access-old", now: now) == .use("access-octocat"))
+        // GitHub rejected the stored token before it expired.
+        #expect(TokenStore.step(stored: fresh, rejected: "access-octocat", now: now) == .refresh(fresh))
+        #expect(TokenStore.step(stored: ended, rejected: nil, now: now) == .expired(ended))
+        #expect(TokenStore.step(stored: nil, rejected: nil, now: now) == .signedOut)
+    }
+
+    @Test func twoStoresThatShareALockSendTheRefreshTokenOnce() async throws {
+        let session = stub { _ in
+            Thread.sleep(forTimeInterval: 0.05)
+            return .init(body: tokenJSON())
+        }
+        let storage = MemoryStorage([signIn("octocat", expiresIn: 60, now: now)])
+        let lock = FileLock(url: FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).lock"))
+        defer { try? FileManager.default.removeItem(at: lock.url) }
+        let app = TokenStore(storage: storage, session: session, lock: lock, now: { now })
+        let notifications = TokenStore(storage: storage, session: session, lock: lock, now: { now })
+
+        async let first = app.accessToken(for: "octocat")
+        async let second = notifications.accessToken(for: "octocat")
+
+        #expect(try await [first, second] == ["access-new", "access-new"])
+        #expect(requests.count == 1)
+    }
+
+    @Test func aSignInFromAnEarlierVersionDecodesWithoutAUserID() throws {
+        let stored = #"{"login": "octocat", "avatarURL": "https://example.com/octocat.png", "token": {"accessToken": "a", "accessTokenExpiresAt": 0, "refreshToken": "r", "refreshTokenExpiresAt": 0}}"#
+
+        #expect(try JSONDecoder().decode(SignIn.self, from: Data(stored.utf8)).userID == nil)
+    }
+
+    @Test func aMissingUserIDIsLoadedAndSaved() async throws {
+        let (store, storage) = tokenStore(
+            [signIn("octocat", userID: nil, now: now), signIn("monalisa", userID: 2, now: now)],
+            session: stub { _ in
+                .init(body: #"{"id": 583231, "login": "octocat", "avatar_url": "https://example.com/octocat.png", "html_url": "https://github.com/octocat"}"#)
+            }
+        )
+
+        await store.addMissingUserIDs()
+
+        #expect(Set(storage.all().map(\.userID)) == [583231, 2])
+        #expect(requests.map(\.path) == ["/user"])
     }
 
     @Test func aRejectedRequestForACodeFailsWithGitHubsDescription() async {
