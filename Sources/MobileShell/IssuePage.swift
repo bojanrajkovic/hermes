@@ -30,7 +30,7 @@ struct IssuePage: View {
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
         .refreshable { await Task { await refresh() }.value }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { OpenOnGitHub(url: issue.url) }
+            ToolbarItem(placement: .topBarTrailing) { ItemMenu(url: issue.url, title: issue.title) }
         }
         // Loads the description and comments when the page opens, and again when the issue's record changes.
         .task(id: issue.updatedAt) {
