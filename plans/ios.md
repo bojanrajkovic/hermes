@@ -1642,7 +1642,8 @@ leaves out checks and review status, because GitHub spends about 100 ms on them
 for each pull request.
 
 A tap on a row opens the `hermes://` link of its item or repository. See
-[Links](#links).
+[Links](#links). A long press opens a menu with Share…, Copy Link, and Open on
+GitHub, as on a loaded row.
 
 The results are in `GitHubSearchModel` instead of `GitHubStore`,
 because only the Search tab shows them and the next search replaces them.
