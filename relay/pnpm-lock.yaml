@@ -34,8 +34,8 @@ importers:
         specifier: 1.13.2
         version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)))
       '@stylistic/eslint-plugin':
-        specifier: 6.1.1
-        version: 6.1.1(oxlint@1.100.0(oxlint-tsgolint@7.1.2000))
+        specifier: 6.1.2
+        version: 6.1.2(oxlint@1.100.0(oxlint-tsgolint@7.1.2000))
       '@tsconfig/strictest':
         specifier: 2.0.9
         version: 2.0.9
@@ -894,8 +894,8 @@ packages:
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
 
-  '@stylistic/eslint-plugin@6.1.1':
-    resolution: {integrity: sha512-PAMvigVKqKJyZs1swJiQzp4dQ9AmsUTdx79VnQ3MSymN6fuyVEeV1nCTy0pvCW5TZJ/5YZdmnrHxT5y/Wvba2A==}
+  '@stylistic/eslint-plugin@6.1.2':
+    resolution: {integrity: sha512-U3zYQc9E3MrVRhL9sl8xzR7qpde3qE6aD6kEPrIQy8nDtuLNUbZCyAqs3/I8RZkES4b91UCU+WPFUvJ5Zdr93A==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
     peerDependencies:
       eslint: ^9.0.0 || ^10.0.0
@@ -2126,7 +2126,7 @@ snapshots:
 
   '@speed-highlight/core@1.2.24': {}
 
-  '@stylistic/eslint-plugin@6.1.1(oxlint@1.100.0(oxlint-tsgolint@7.1.2000))':
+  '@stylistic/eslint-plugin@6.1.2(oxlint@1.100.0(oxlint-tsgolint@7.1.2000))':
     dependencies:
       '@typescript-eslint/types': 8.77.0
       '@typescript-eslint/visitor-keys': 8.77.0
