@@ -46,7 +46,8 @@ struct MarkdownPayload: Equatable {
 enum PageMessage: Equatable {
     case ready
     /// The content's height, with the page width and the payload number that it was measured at.
-    case height(CGFloat, width: CGFloat, render: Int)
+    /// `isLoadingImages` is true while any image is loading, because an image's height can be 0 until it loads.
+    case height(CGFloat, width: CGFloat, render: Int, isLoadingImages: Bool)
     case link(URL)
     case comment(ClosedRange<Int>)
     case marker(line: Int)
@@ -63,9 +64,10 @@ enum PageMessage: Equatable {
         case "ready":
             self = .ready
         case "height":
-            guard let value = body["value"] as? Double, value >= 0, let width = body["width"] as? Double, let render = body["render"] as? Int
+            guard let value = body["value"] as? Double, value >= 0, let width = body["width"] as? Double, let render = body["render"] as? Int,
+                  let isLoadingImages = body["isLoadingImages"] as? Bool
             else { return nil }
-            self = .height(value, width: width, render: render)
+            self = .height(value, width: width, render: render, isLoadingImages: isLoadingImages)
         case "link":
             guard let string = body["url"] as? String, let url = URL(string: string),
                   let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme)
@@ -343,10 +345,13 @@ final class MarkdownWebController: NSObject, WKNavigationDelegate, WKScriptMessa
             // Also fires after a reload, so the page gets its content back.
             isReady = true
             Task { await push() }
-        case .height(let height, let width, let render):
+        case .height(let height, let width, let render, let isLoadingImages):
             // A web view from the pool can still report a height for the last view's Markdown or for its old
             // width. Ignore that height. The page reports again after it renders the new Markdown at the new width.
-            if pool == nil || (render == renders && width > 0 && abs(width - webView.bounds.width) < 1) { onHeight(height) }
+            guard pool == nil || (render == renders && width > 0 && abs(width - webView.bounds.width) < 1) else { return }
+            // Don't shrink the view while images load. Otherwise a row above the screen shrinks and grows again
+            // each time it renders, and the rows on the screen move.
+            onHeight(isLoadingImages ? max(height, webView.bounds.height) : height)
         case .link(let url):
             openURL(url)
         case .comment(let lines):
@@ -396,12 +401,34 @@ typealias PlatformViewRepresentable = UIViewRepresentable
 /// the new Markdown.
 @MainActor
 public final class MarkdownWebViewPool {
+    /// The web views that aren't in use, in order of how long they've been idle, longest first.
     private var idle: [MarkdownWebController] = []
+    /// How many web views the pool has created, including the ones in use.
+    private(set) var created = 0
+    /// `warm(for:)` stops when the pool has created this many web views. About this many comments fit on two screens.
+    static let warmLimit = 8
 
     public init() {}
 
+    /// Creates web views and loads their pages before a view needs them. It stops when the pool has created a web
+    /// view for each comment, or has created `warmLimit` web views. Creating several web views at once drops
+    /// frames, so this method waits about one frame after it creates each one.
+    /// - Parameter commentCount: The number of comments in the scroll view.
+    public func warm(for commentCount: Int) async {
+        while created < min(commentCount, Self.warmLimit), !Task.isCancelled {
+            idle.append(create())
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    /// Returns the web view that has been idle longest, because its page is the most likely to have loaded.
     func take() -> MarkdownWebController {
-        let controller = idle.popLast() ?? MarkdownWebController()
+        idle.isEmpty ? create() : idle.removeFirst()
+    }
+
+    private func create() -> MarkdownWebController {
+        created += 1
+        let controller = MarkdownWebController()
         controller.pool = self
         return controller
     }

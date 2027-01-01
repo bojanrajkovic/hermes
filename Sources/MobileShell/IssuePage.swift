@@ -22,14 +22,9 @@ struct IssuePage: View {
     }
 
     private func page(_ issue: Issue) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.cardPadding) {
-                header(issue)
-                conversation(issue)
-            }
-            .padding()
-            .frame(maxWidth: Theme.conversationMaxWidth, alignment: .leading)
-            .frame(maxWidth: .infinity)
+        ConversationScroll(commentCount: store.issueDetails[key].map { $0.comments.count + 1 } ?? 0) {
+            header(issue)
+            conversation(issue)
         }
         .commentBox(on: key, subjectID: issue.id)
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.

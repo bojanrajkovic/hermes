@@ -143,6 +143,7 @@ private struct FileLines: View {
     private var lines: some View {
         let digits = String(file.lines.count).count
         let marks = marks
+        let commentCount = files.review?.layout.commentCount(in: marks.cards.values.joined()) ?? 0
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -180,6 +181,7 @@ private struct FileLines: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(\.fileMarks, marks)
         .environment(\.markdownWebViewPool, webViews)
+        .task(id: commentCount) { await webViews.warm(for: commentCount) }
         .bottomNote(refusal == nil ? nil : Self.refusalText)
         .task(id: refusal) {
             guard refusal != nil else { return }

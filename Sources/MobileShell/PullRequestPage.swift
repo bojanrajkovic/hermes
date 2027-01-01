@@ -53,16 +53,11 @@ struct PullRequestPage: View {
     }
 
     private func page(_ pullRequest: PullRequest) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.cardPadding) {
-                header(pullRequest)
-                ReviewAndMerge(pullRequest: pullRequest, store: store)
-                rows(pullRequest)
-                PullRequestTimeline(pullRequest: pullRequest, store: store)
-            }
-            .padding()
-            .frame(maxWidth: Theme.conversationMaxWidth, alignment: .leading)
-            .frame(maxWidth: .infinity)
+        ConversationScroll(commentCount: store.details[key].map(PullRequestTimeline.commentCount) ?? 0) {
+            header(pullRequest)
+            ReviewAndMerge(pullRequest: pullRequest, store: store)
+            rows(pullRequest)
+            PullRequestTimeline(pullRequest: pullRequest, store: store)
         }
         .commentBox(on: key, subjectID: pullRequest.id)
         .defaultScrollAnchor(Demo.screen == "timeline" ? .bottom : .top)

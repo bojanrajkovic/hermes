@@ -99,6 +99,14 @@ public struct ReactionButton: View {
 
     public var body: some View {
         let mine = Set(subject.reactions.filter(\.viewerHasReacted).map(\.kind))
+        #if os(iOS)
+        ReactionMenuButton(mine: mine) { subject.toggle($0, failure: $failure) }
+            .frame(width: Theme.tapSize, height: Theme.tapSize)
+            // The touch area extends over the header's padding, so the button doesn't make the header taller.
+            .padding(.vertical, -Theme.cardPadding)
+            .padding(.trailing, -Theme.cardPadding)
+            .reactionFailure($failure)
+        #else
         Menu {
             ForEach(ReactionKind.allCases, id: \.self) { kind in
                 Toggle("\(kind.emoji) \(kind.name)", isOn: Binding { mine.contains(kind) } set: { _ in subject.toggle(kind, failure: $failure) })
@@ -106,26 +114,45 @@ public struct ReactionButton: View {
         } label: {
             Image(systemName: "face.smiling")
                 .foregroundStyle(Color.secondary)
-                #if os(iOS)
-                .frame(width: Theme.tapSize, height: Theme.tapSize)
-                .contentShape(.rect)
-                #endif
         }
         .menuIndicator(.hidden)
         // A borderless menu on the Mac ignores its label's color.
         .menuStyle(.button)
         .buttonStyle(.plain)
         .fixedSize()
-        #if os(iOS)
-        // The touch area extends over the header's padding, so the button doesn't make the header taller.
-        .padding(.vertical, -Theme.cardPadding)
-        .padding(.trailing, -Theme.cardPadding)
-        #endif
         .help("Add Reaction")
         .accessibilityLabel("Add Reaction")
         .reactionFailure($failure)
+        #endif
     }
 }
+
+#if os(iOS)
+/// The `UIButton` that `ReactionButton` shows on iOS. A list creates a reaction button for each comment during a
+/// scroll, and a SwiftUI `Menu` takes longer to create than a `UIButton`.
+private struct ReactionMenuButton: UIViewRepresentable {
+    /// The viewer's own reactions, which have a checkmark in the menu.
+    let mine: Set<ReactionKind>
+    let toggle: (ReactionKind) -> Void
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "face.smiling"), for: .normal)
+        button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(textStyle: .body), forImageIn: .normal)
+        button.tintColor = .secondaryLabel
+        button.showsMenuAsPrimaryAction = true
+        button.toolTip = "Add Reaction"
+        button.accessibilityLabel = "Add Reaction"
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        button.menu = UIMenu(children: ReactionKind.allCases.map { kind in
+            UIAction(title: "\(kind.emoji) \(kind.name)", state: mine.contains(kind) ? .on : .off) { _ in toggle(kind) }
+        })
+    }
+}
+#endif
 
 extension View {
     fileprivate func reactionFailure(_ failure: Binding<String?>) -> some View {
