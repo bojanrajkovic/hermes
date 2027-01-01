@@ -355,7 +355,10 @@ collapsed file and tints the row for a moment.
 
 ## Go to definition
 
-Clicking an identifier in the diff or in the definition pane looks it up:
+Clicking an identifier in the diff or in the definition pane looks it up.
+`DefinitionSearch.find` first looks for a [local variable or
+parameter](#local-variables-and-parameters) in the clicked file. When the name
+isn't a local, it searches the repository:
 
 1. `git grep` finds the files that contain the name as a whole word.
 2. `DefinitionSearch.candidates` ranks them: the file that was clicked, files
@@ -391,6 +394,60 @@ graph LR
     Q -- identifier --> Q
     H[File name in a header] --> Q
 ```
+
+### Local variables and parameters
+
+`Syntax.localDefinition` takes a file's text, a name, and the clicked position,
+and returns the declaration that the name refers to there. It works in Swift,
+TypeScript, TSX, JavaScript, Go, Rust, C#, Python, and Ruby. It finds variables,
+parameters, loop and catch variables, and the names in a destructuring or a
+pattern.
+
+```mermaid
+flowchart TD
+    C["Clicked name and its position"] --> E{"Can the name be a local?"}
+    E -- "no: user.name" --> R["Search the repository"]
+    E -- yes --> S["Find the scopes around the click that declare the name"]
+    S -- none --> R
+    S --> I["Take the innermost scope"]
+    I --> N["Take the nearest declaration before the click, or else the first one after it"]
+```
+
+- **Order.** In Swift, Go, and Rust, a declaration after the click counts only
+  when no scope around the click has a declaration before it. In
+  `print(user); guard let user else { return }`, the first `user` is the function's
+  parameter.
+- **Values.** In Swift, Go, Rust, Python, and Ruby, the lookup skips a declaration
+  when the click is inside that declaration's value. In Rust's
+  `let x = x.trim()`, a click on the second `x` finds the `x` declared before this
+  statement.
+- **Top-level names.** A name that a file declares outside every function is not
+  a local, so the repository search finds it. Ruby scripts, C# top-level
+  statements, and a Python module's `for` and `with` are exceptions, because the
+  definition queries don't cover their variables.
+
+Each language has a query for this in `Sources/SyntaxKit/Queries/locals-*.scm`,
+and `LocalCapture` describes the captures. C# also uses its grammar's own
+`locals.scm`. The `locals.scm` files in the Swift, TypeScript, JavaScript, and
+Ruby grammars leave out declarations or put them in the wrong scope. The Go,
+Rust, and Python grammars don't include a `locals.scm`.
+
+For a click on a deleted line, `DefinitionSearch` searches the file's old
+version, which `oldText` rebuilds from the new version and the diff. The popover
+shows that old version and hides the GitHub link, because the link opens the head
+commit.
+
+Some lookups find the wrong line, or nothing:
+
+- In a Python function that assigns a `global` or `nonlocal` name, a click on the
+  name finds the assignment in that function.
+- In a Python or Ruby function, the lookup misses a lambda's recursive call to
+  itself. In Python's `fact = lambda n: n * fact(n - 1)`, a click on the second
+  `fact` doesn't find the first.
+- In Swift and Rust, a click on a name in the `else` branch of an `if let` can
+  find the variable that the `if let` declares.
+- In JavaScript and TypeScript, an assignment such as `[a, b] = [b, a]` counts
+  as a declaration of both names.
 
 ## Find references
 
@@ -445,8 +502,8 @@ deleted file's name is plain text, because the pane reads the head commit,
 where the file no longer exists.
 
 Definitions work for Swift, TypeScript, TSX, JavaScript, Go, Rust, C#, Python,
-Ruby, Bash, and HCL. The lookup is by name, not by type, so two unrelated
-symbols with one name both show up.
+Ruby, Bash, and HCL. The repository search is by name, not by type, so two
+unrelated symbols with one name both show up.
 
 ## Commands and settings
 

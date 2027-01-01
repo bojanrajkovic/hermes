@@ -28,6 +28,8 @@ struct CodeText: View {
     /// The line as it is in the file.
     let source: String
     let path: String
+    /// The line's zero-based number in the file.
+    let line: Int
     /// The line's identifiers when they are known. Otherwise the line is parsed when it is first hovered.
     var identifiers: [Identifier]?
     let isHovered: Bool
@@ -40,7 +42,7 @@ struct CodeText: View {
                 if let anchored = layouts.first {
                     GeometryReader { proxy in
                         IdentifierLayer(
-                            layout: anchored.layout, origin: proxy[anchored.origin], source: source, path: path,
+                            layout: anchored.layout, origin: proxy[anchored.origin], source: source, path: path, line: line,
                             known: identifiers, definitions: definitions
                         )
                     }
@@ -57,6 +59,7 @@ private struct IdentifierLayer: View {
     let origin: CGPoint
     let source: String
     let path: String
+    let line: Int
     let known: [Identifier]?
     let definitions: DefinitionModel
 
@@ -86,7 +89,12 @@ private struct IdentifierLayer: View {
         // The click's own position, not the hover state: a click can arrive without a hover before it.
         .onTapGesture { point in
             if let identifier = identifier(at: point) {
-                definitions.lookUp(DefinitionModel.Lookup(NSEvent.modifierFlags), name: identifier.name, from: path)
+                definitions.lookUp(
+                    DefinitionModel.Lookup(NSEvent.modifierFlags), name: identifier.name, from: path,
+                    at: IdentifierPosition(
+                        line: line, column: identifier.range.lowerBound, oldVersion: definitions.current?.oldVersion
+                    )
+                )
             }
         }
         .task {

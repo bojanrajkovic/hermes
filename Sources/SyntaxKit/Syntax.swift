@@ -212,7 +212,9 @@ public enum Syntax {
     /// `resource`, `data`, `variable`, `output`, `module`, and `locals` entries.
     /// In JavaScript, TypeScript, Python, and Rust, a name that an import brings
     /// into the file is a definition of kind ``DefinitionKind/import``.
-    /// Local variables and parameters are not definitions.
+    /// Parameters aren't definitions, and neither are local variables in most
+    /// languages. To find a parameter or a local variable, use
+    /// ``localDefinition(named:in:language:line:utf16Column:)``.
     ///
     /// A file that does not contain `name` returns without being parsed, so this is
     /// cheap to run over every file a repository search turns up.
@@ -264,6 +266,105 @@ public enum Syntax {
         }
     }
 
+    /// Finds the declaration of the local variable or parameter that a use of `name` refers to.
+    ///
+    /// When the use is itself a declaration, returns that declaration. Otherwise, the lookup takes
+    /// the innermost scope around the use that declares the name, and returns one of these:
+    ///
+    /// 1. The nearest declaration before the use.
+    /// 2. If every declaration in the scope comes after the use, the first of them. A closure can
+    ///    use a `const` that is declared below it, for example.
+    ///
+    /// In Swift, Go, and Rust, a name refers to the outer declaration until the line that declares
+    /// the name again. For those languages, the lookup considers a declaration after the use only
+    /// when no scope around the use has a declaration before it.
+    ///
+    /// - Parameters:
+    ///   - name: The exact, case-sensitive identifier.
+    ///   - source: A whole source file.
+    ///   - language: The file's language.
+    ///   - line: The zero-based line of the use.
+    ///   - utf16Column: The zero-based UTF-16 offset of the use within its line.
+    /// - Returns: A definition of kind ``DefinitionKind/variable`` or ``DefinitionKind/parameter``.
+    ///   Returns `nil` in these cases:
+    ///   - `name` isn't at the position.
+    ///   - No scope around the use declares `name`.
+    ///   - The use can't be a local, such as the member `name` in `user.name`.
+    ///   - SyntaxKit has no local lookup for the language.
+    ///   - The source is over the limits.
+    public static func localDefinition(
+        named name: String, in source: String, language: Language, line: Int, utf16Column: Int
+    ) -> Definition? {
+        guard !name.isEmpty, let locals = Grammar.locals(for: language) else { return nil }
+        let text = SourceText(source)
+        let needle = Array(name.utf16)
+        func isName(at range: NSRange) -> Bool {
+            range.length == needle.count && range.upperBound <= text.units.count
+                && text.units[range.location..<range.upperBound].elementsEqual(needle)
+        }
+        guard text.isParseable, text.lineStarts.indices.contains(line), utf16Column >= 0 else { return nil }
+        let use = text.lineStarts[line] + utf16Column
+        guard isName(at: NSRange(location: use, length: needle.count)), let tree = parse(source, as: language) else { return nil }
+
+        var scopes: [(range: NSRange, isFunction: Bool)] = []
+        var parameterLists: [NSRange] = []
+        var values: [(range: NSRange, declaration: NSRange)] = []
+        var excluded: Set<Int> = []
+        var declared: [Int: Bool] = [:]  // Where each declared name starts, and whether it is hoisted.
+        let context = text.predicateContext
+        for match in locals.query.execute(in: tree) {
+            for capture in match.captures {
+                let range = capture.range
+                switch locals.captures[capture.index] {
+                case .scope: scopes.append((range, false))
+                case .functionScope: scopes.append((range, true))
+                case .parameters: parameterLists.append(range)
+                case .value: if let parent = capture.node.parent { values.append((range, parent.range)) }
+                case .excluded: if isName(at: range) { excluded.insert(range.location) }
+                case .declaration: if isName(at: range), match.allowed(in: context) { declared[range.location] = false }
+                case .hoistedDeclaration: if isName(at: range), match.allowed(in: context) { declared[range.location] = true }
+                case nil: break
+                }
+            }
+        }
+        guard !excluded.contains(use) else { return nil }
+
+        /// Whether the use is in the value of the declaration that declares the name at `start`.
+        func isInOwnValue(_ start: Int) -> Bool {
+            values.contains { value in
+                value.range.contains(use) && value.declaration.contains(start) && start < value.range.location
+                    // In `if let a = x, let b = a`, the value of `a` lies between `a` and the use.
+                    && !values.contains { $0.range.location > start && $0.range.location < value.range.location }
+            }
+        }
+
+        let candidates = declared.compactMap { start, isHoisted -> (start: Int, scope: NSRange)? in
+            let scope = scopes.filter { $0.range.contains(start) && ($0.isFunction || !isHoisted) }
+                .min { $0.range.length < $1.range.length }?.range
+            guard let scope, scope.contains(use), !excluded.contains(start), !isInOwnValue(start) else { return nil }
+            return (start, scope)
+        }
+        let earlier = candidates.filter { $0.start < use }
+        let visible = language.declaresLocalsInOrder && !earlier.isEmpty ? earlier : candidates
+        let innermost = visible.map(\.scope.length).min()
+        let inScope = visible.filter { $0.scope.length == innermost }
+        let found = candidates.first { $0.start == use }
+            ?? inScope.filter { $0.start < use }.max { $0.start < $1.start }
+            ?? inScope.min { $0.start < $1.start }
+        guard let found, let line = text.lineStarts.lastIndex(where: { $0 <= found.start }) else { return nil }
+
+        // A name in a closure inside a parameter list belongs to the closure, not to the list.
+        let isParameter = parameterLists.contains {
+            $0.contains(found.start) && found.scope.location <= $0.location && $0.upperBound <= found.scope.upperBound
+        }
+        return Definition(
+            line: line,
+            utf16Column: found.start - text.lineStarts[line],
+            kind: isParameter ? .parameter : .variable,
+            lineText: text.string(in: NSRange(text.lineRange(line))).trimmingCharacters(in: ["\r"])
+        )
+    }
+
     /// Parses with a fresh parser. Parsers are cheap to create and not thread-safe.
     private static func parse(_ source: String, as language: Language) -> MutableTree? {
         guard let grammar = language.treeSitter else { return nil }
@@ -286,6 +387,17 @@ extension DefinitionKind {
         case .method: 2
         case .function: 1
         default: 0
+        }
+    }
+}
+
+extension Language {
+    /// Whether a name refers to the outer declaration until the line that declares the name again,
+    /// as the first `user` does in `print(user); guard let user else { return }`.
+    fileprivate var declaresLocalsInOrder: Bool {
+        switch self {
+        case .swift, .go, .rust: true
+        default: false
         }
     }
 }

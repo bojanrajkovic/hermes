@@ -55,12 +55,13 @@ struct DefinitionPane: View {
                 }
             }
             Spacer(minLength: 8)
-            if case .file(let path, let line, _) = definitions.current?.phase {
-                if let row = model.diffRow(path: path, line: line) {
-                    Button("Show in Diff", systemImage: "arrow.up.to.line") { model.reveal(row, symbol: definitions.current?.name) }
+            if let page = definitions.current, case .file(let path, let line, _) = page.phase {
+                if let row = model.diffRow(path: path, line: line, side: page.oldVersion == nil ? .right : .left) {
+                    Button("Show in Diff", systemImage: "arrow.up.to.line") { model.reveal(row, symbol: page.name) }
                         .help("Scroll the diff to this line")
                 }
-                if let url = model.gitHubURL(path: path, line: line) {
+                // The link opens the head commit, which doesn't have the old version.
+                if page.oldVersion == nil, let url = model.gitHubURL(path: path, line: line) {
                     Button("Open on GitHub", systemImage: "arrow.up.forward.square") { openURL(url) }
                         .labelStyle(.iconOnly)
                         .help("Open this line on GitHub at the pull request's head commit")
@@ -258,7 +259,9 @@ private struct CodeFileLine: View {
             Text(verbatim: (isMarked ? "▸" : " ") + String(repeating: " ", count: max(digits - number.count, 0)) + number + "  ")
                 .foregroundStyle(isMarked ? .primary : .secondary)
                 .accessibilityLabel(isMarked ? "Line \(number), marked" : "Line \(number)")
-            CodeText(text: line.text, source: line.source, path: path, identifiers: line.identifiers, isHovered: isHovered)
+            CodeText(
+                text: line.text, source: line.source, path: path, line: line.id, identifiers: line.identifiers, isHovered: isHovered
+            )
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(metrics.font)

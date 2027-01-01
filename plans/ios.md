@@ -1538,6 +1538,9 @@ closes when the user goes back.
 - **A definition** shows the code from two lines above the defining line to
   60 lines below it, with the defining line marked.
 - **Several definitions** show as a list to pick from.
+- **A local variable or parameter** shows its declaration in the tapped file. For
+  a tap on a deleted line, the code is the file's old version, and Open File is
+  disabled.
 - **References** show the lines that use the name, grouped by file. A tap on
   a line shows the code around it.
 - **Show in Diff** closes the sheet and every whole-file page, scrolls the

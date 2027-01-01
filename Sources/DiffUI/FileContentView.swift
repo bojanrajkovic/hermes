@@ -205,7 +205,7 @@ private struct FileLines: View {
 
     private func lookUp(_ identifier: Identifier, on line: CodeFile.Line) {
         tapped = (line.id, identifier.range)
-        files.lookUp(identifier.name, in: opened.path)
+        files.lookUp(identifier, onLine: line.id, of: opened.path)
     }
 
     /// Starts a comment on the pressed line. If the line isn't in the diff, shows a note instead.

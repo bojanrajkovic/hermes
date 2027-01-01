@@ -114,6 +114,9 @@ public enum DefinitionKind: String, Sendable, Hashable, CaseIterable {
     case constant
     /// A variable. Also a Terraform `resource`, `data`, `variable`, `output`, or local.
     case variable
+    /// A parameter of a function or closure. Only
+    /// ``Syntax/localDefinition(named:in:language:line:utf16Column:)`` returns definitions of this kind.
+    case parameter
     /// A field or property of a type.
     case property
     case module

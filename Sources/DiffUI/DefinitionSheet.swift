@@ -141,8 +141,9 @@ private struct DefinitionSheet: View {
         switch page.phase {
         case .searching: isSearching = true
         case .file(let path, let line, _):
-            row = files.model.diffRow(path: path, line: line)
-            place = (path, line)
+            row = files.model.diffRow(path: path, line: line, side: page.oldVersion == nil ? .right : .left)
+            // "Open File" shows the file at the head commit, which doesn't have the old version.
+            if page.oldVersion == nil { place = (path, line) }
         case .message, .choices, .references: break
         }
         return HStack(spacing: Theme.rowGlyphSpacing) {

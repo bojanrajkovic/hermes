@@ -1,3 +1,4 @@
+import DiffKit
 import Foundation
 import RepoKit
 import SyntaxKit
@@ -12,6 +13,31 @@ struct DefinitionLocation: Hashable, Sendable, Identifiable {
     let lineText: String
 
     var id: String { "\(path):\(line)" }
+}
+
+/// Where a clicked or tapped identifier is in its file.
+struct IdentifierPosition: Sendable {
+    /// Zero-based.
+    let line: Int
+    /// Zero-based UTF-16 offset of the identifier within its line.
+    let column: Int
+    /// The file's diff when the position is in the file's old version. Nil when it's in the new version.
+    let oldVersion: FileDiff?
+
+    init(line: Int, column: Int, oldVersion: FileDiff? = nil) {
+        self.line = line
+        self.column = column
+        self.oldVersion = oldVersion
+    }
+
+    /// Creates a position on a line of `diff`. The position is in the old version for a deleted line,
+    /// and in the new version for any other line.
+    init(on line: DiffLine.Numbers, column: Int, of diff: FileDiff) {
+        switch line {
+        case .context(_, let new), .addition(let new): self.init(line: new - 1, column: column)
+        case .deletion(let old): self.init(line: old - 1, column: column, oldVersion: diff)
+        }
+    }
 }
 
 extension Language {
@@ -32,6 +58,7 @@ extension DefinitionKind {
         case .type: "Type"
         case .constant: "Constant"
         case .variable: "Variable"
+        case .parameter: "Parameter"
         case .property: "Property"
         case .module: "Module"
         case .import: "Import"
@@ -44,7 +71,7 @@ extension DefinitionKind {
         case .type: "t.square"
         case .constant: "c.square"
         case .variable: "v.square"
-        case .property: "p.square"
+        case .property, .parameter: "p.square"
         case .module: "shippingbox"
         case .import: "arrow.down.square"
         }
@@ -54,6 +81,9 @@ extension DefinitionKind {
 /// Finds definitions in a source tree. Nothing here touches the main actor.
 enum DefinitionSearch {
     enum Outcome: Hashable, Sendable {
+        /// The name is a local variable or parameter. `source` is the text of the file. For an
+        /// identifier on a deleted line, it's the text of the old version.
+        case local(DefinitionLocation, source: String)
         case found([DefinitionLocation])
         case notFound
         /// The name appears in this many files, none in a language with definition support.
@@ -100,8 +130,42 @@ enum DefinitionSearch {
         return declared.isEmpty ? locations.filter { $0.path == origin } : declared
     }
 
-    /// Looks for the definitions of `name`, in candidate order.
-    static func find(name: String, origin: String, in tree: any SourceTree) async throws -> Outcome {
+    /// Looks for the local variable or parameter that `name` refers to at `position`.
+    private static func local(
+        name: String, origin: String, at position: IdentifierPosition, in tree: any SourceTree
+    ) async -> Outcome? {
+        let path: String
+        let source: String
+        if let diff = position.oldVersion {
+            // The tree has only the new version, so undo the diff. For a deleted file, start from empty text.
+            path = diff.oldPath ?? origin
+            var new = ""
+            if let newPath = diff.newPath {
+                guard let text = try? await tree.readFile(newPath) else { return nil }
+                new = text
+            }
+            source = oldText(newText: new, hunks: diff.hunks)
+        } else {
+            path = origin
+            guard let text = try? await tree.readFile(path) else { return nil }
+            source = text
+        }
+        return Syntax.localDefinition(
+            named: name, in: source, language: Language(path: path), line: position.line, utf16Column: position.column
+        ).map {
+            .local(DefinitionLocation(path: path, line: $0.line, kind: $0.kind, lineText: $0.lineText), source: source)
+        }
+    }
+
+    /// Looks for a local declaration of `name` in the clicked file. If `name` isn't a local there,
+    /// searches the whole tree for its definitions, in candidate order.
+    ///
+    /// - Parameter position: Where the identifier is in `origin`. Nil skips the local lookup.
+    static func find(
+        name: String, origin: String, at position: IdentifierPosition? = nil, in tree: any SourceTree
+    ) async throws -> Outcome {
+        if let position, let local = await local(name: name, origin: origin, at: position, in: tree) { return local }
+
         let paths = try await tree.grep(word: name).map(\.path)
         // Grep stops at SourceTreeLimits.matches, possibly before the clicked file and its import line.
         let candidates = candidates(among: paths + [origin], origin: origin)

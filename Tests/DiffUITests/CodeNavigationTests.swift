@@ -116,6 +116,88 @@ struct DirectoryTreeSearchTests {
     }
 }
 
+/// Lookups of a name that `web/card.ts` declares as a local, and that `web/total.ts` declares at its top level.
+struct LocalDefinitionSearchTests {
+    private static let diff = Diff(parsing: """
+        diff --git a/web/card.ts b/web/card.ts
+        index 1111111..2222222 100644
+        --- a/web/card.ts
+        +++ b/web/card.ts
+        @@ -1,5 +1,5 @@
+         function card(items: Item[]) {
+        -  const total = sum(items);
+        +  const count = items.length;
+           log(items);
+        -  return total;
+        +  return count + total;
+         }
+        diff --git a/web/old.ts b/web/old.ts
+        deleted file mode 100644
+        index 1111111..0000000
+        --- a/web/old.ts
+        +++ /dev/null
+        @@ -1,3 +0,0 @@
+        -function old(total: number) {
+        -  return total;
+        -}
+
+        """)
+    private static let card = "function card(items: Item[]) {\n  const count = items.length;\n  log(items);\n  return count + total;\n}\n"
+    private static let tree = MemoryTree(files: [
+        "web/card.ts": card, "web/total.ts": "export const total = 1;\nexport const count = 2;\n",
+    ])
+
+    private func find(
+        _ name: String, in path: String = "web/card.ts", at position: IdentifierPosition?
+    ) async throws -> DefinitionSearch.Outcome {
+        try await DefinitionSearch.find(name: name, origin: path, at: position, in: Self.tree)
+    }
+
+    @Test func aLocalComesBeforeATopLevelName() async throws {
+        let found = try await find("count", at: IdentifierPosition(line: 3, column: 9))
+        #expect(found == .local(
+            DefinitionLocation(path: "web/card.ts", line: 1, kind: .variable, lineText: "  const count = items.length;"), source: Self.card
+        ))
+    }
+
+    @Test func aNameWithoutALocalDeclarationIsFoundInTheWholeTree() async throws {
+        let topLevel = DefinitionSearch.Outcome.found([
+            DefinitionLocation(path: "web/total.ts", line: 0, kind: .constant, lineText: "export const total = 1;")
+        ])
+        #expect(try await find("total", at: IdentifierPosition(line: 3, column: 17)) == topLevel)
+        #expect(try await find("total", at: nil) == topLevel)
+    }
+
+    @Test func aNameOnADeletedLineIsLookedUpInTheOldVersion() async throws {
+        let position = IdentifierPosition(on: .deletion(old: 4), column: 9, of: Self.diff.files[0])
+        let found = try await find("total", at: position)
+        #expect(found == .local(
+            DefinitionLocation(path: "web/card.ts", line: 1, kind: .variable, lineText: "  const total = sum(items);"),
+            source: "function card(items: Item[]) {\n  const total = sum(items);\n  log(items);\n  return total;\n}\n"
+        ))
+    }
+
+    @Test func aNameInADeletedFileIsLookedUpInTheOldVersion() async throws {
+        let position = IdentifierPosition(on: .deletion(old: 2), column: 9, of: Self.diff.files[1])
+        let found = try await find("total", in: "web/old.ts", at: position)
+        #expect(found == .local(
+            DefinitionLocation(path: "web/old.ts", line: 0, kind: .parameter, lineText: "function old(total: number) {"),
+            source: "function old(total: number) {\n  return total;\n}\n"
+        ))
+    }
+
+    @Test func onlyAPositionOnADeletedLineIsInTheOldVersion() {
+        let file = Self.diff.files[0]
+        let context = IdentifierPosition(on: .context(old: 3, new: 5), column: 2, of: file)
+        #expect(context.line == 4)
+        #expect(context.oldVersion == nil)
+        #expect(IdentifierPosition(on: .addition(new: 2), column: 2, of: file).oldVersion == nil)
+        let deletion = IdentifierPosition(on: .deletion(old: 2), column: 2, of: file)
+        #expect(deletion.line == 1)
+        #expect(deletion.oldVersion == file)
+    }
+}
+
 @MainActor
 struct DefinitionModelTests {
     private func settled(_ model: DefinitionModel) async throws -> DefinitionModel.Page {
@@ -154,6 +236,40 @@ struct DefinitionModelTests {
         model.reset()
         #expect(model.pages.isEmpty)
         #expect(!model.isOpen)
+    }
+
+    @Test func aLocalOnADeletedLineShowsTheOldVersionAndIsNotPartial() async throws {
+        let diff = Diff(parsing: sample).files[1]
+        let model = DefinitionModel(fetchStatus: "")
+        model.tree = { MemoryTree(files: [:], isPartial: true) }
+        let old = Diff(parsing: """
+            diff --git a/a.swift b/a.swift
+            deleted file mode 100644
+            index 1111111..0000000
+            --- a/a.swift
+            +++ /dev/null
+            @@ -1,3 +0,0 @@
+            -func price(of item: Int) -> Int {
+            -    item + 1
+            -}
+
+            """).files[0]
+
+        model.lookUp(name: "item", from: "a.swift", at: IdentifierPosition(on: .deletion(old: 2), column: 4, of: old))
+        let page = try await settled(model)
+
+        #expect(page.kind == .parameter)
+        #expect(page.oldVersion == old)
+        #expect(!page.isPartial)
+        guard case .file(let path, let line, let file) = page.phase else { Issue.record("expected a file"); return }
+        #expect(path == "a.swift")
+        #expect(line == 0)
+        #expect(file.lines.count == 3)
+
+        // This lookup finds no local, so its page has no `oldVersion`, even though the identifier is on
+        // a deleted line.
+        model.lookUp(name: "price", from: "Sources/Old.swift", at: IdentifierPosition(on: .deletion(old: 1), column: 5, of: diff))
+        #expect(try await settled(model).oldVersion == nil)
     }
 
     @Test func referencesOfAPartialTreeAreMarkedPartial() async throws {

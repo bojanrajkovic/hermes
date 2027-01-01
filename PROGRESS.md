@@ -99,7 +99,10 @@ What is built and works, and what is known not to work or is unverified.
 - Go to definition for Swift, TypeScript, TSX, JavaScript, Go, Rust, C#,
   Python, Ruby, Bash, and HCL, in a popover over the identifier that can move
   into a docked pane. In JavaScript, TypeScript, Python, and Rust, clicking a
-  name imported from a library shows its import line.
+  name imported from a library shows its import line. In every language but Bash
+  and HCL, clicking a local variable or a parameter shows its declaration in the
+  same file. See
+  [plans/diff-viewer.md](plans/diff-viewer.md#local-variables-and-parameters).
 - Find references with ⌘-click or the line's right-click menu, in the same
   popover. In those 11 languages, the list leaves out a comment or string
   that only mentions the name.

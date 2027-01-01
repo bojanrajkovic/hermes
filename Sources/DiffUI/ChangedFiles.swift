@@ -275,7 +275,10 @@ public final class ChangedFiles {
             mark = mark(of: inventedLookup.name, on: file.rows[index], in: file)
             // The marked line shows above the sheet, as it does after a tap.
             model.scroll.scroll(to: file.rows[max(index - 3, 0)].id)
-            model.definitions.lookUp(inventedLookup.references ? .references : .definition, name: inventedLookup.name, from: file.diff.path)
+            model.definitions.lookUp(
+                inventedLookup.references ? .references : .definition, name: inventedLookup.name, from: file.diff.path,
+                at: mark.flatMap(position)
+            )
         } else {
             switch inventedView {
             case .wholeFile: openFile(of: file)
@@ -301,13 +304,27 @@ public final class ChangedFiles {
         }
     }
 
-    /// Looks up the definition of an identifier that the user tapped in `path`.
-    ///
-    /// - Parameter mark: Where the diff draws a box around the identifier. Nil when the identifier is on a
-    ///   whole-file page.
-    func lookUp(_ name: String, at mark: SymbolMark? = nil, in path: String) {
+    /// Looks up the definition of an identifier that the user tapped in the diff, and marks the identifier.
+    func lookUp(_ identifier: Identifier, on row: RowID, in path: String) {
+        let mark = SymbolMark(row: row, range: identifier.range)
         self.mark = mark
-        model.definitions.lookUp(.definition, name: name, from: path)
+        model.definitions.lookUp(name: identifier.name, from: path, at: position(of: mark))
+    }
+
+    /// Returns where a marked identifier is in its file.
+    private func position(of mark: SymbolMark) -> IdentifierPosition? {
+        guard case .line(let numbers) = mark.row.item, let file = model.files.first(where: { $0.id == mark.row.file }) else { return nil }
+        return IdentifierPosition(on: numbers, column: mark.range.lowerBound, of: file.diff)
+    }
+
+    /// Looks up the definition of an identifier that the user tapped on the whole-file page of `path`.
+    ///
+    /// - Parameter line: The zero-based line that the identifier is on.
+    func lookUp(_ identifier: Identifier, onLine line: Int, of path: String) {
+        mark = nil
+        model.definitions.lookUp(
+            name: identifier.name, from: path, at: IdentifierPosition(line: line, column: identifier.range.lowerBound)
+        )
     }
 
     /// Downloads the repository's archive, whatever the network, and runs the sheet's search

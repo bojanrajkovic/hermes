@@ -185,6 +185,8 @@ struct DiffPointerTests {
         table.mouseDown(with: event(.leftMouseDown, x: nameX, line: lines[4]))
         table.mouseUp(with: event(.leftMouseUp, x: nameX, line: lines[4]))
         #expect(model.peek.current?.name == "part")
+        #expect(model.peek.current?.position?.line == 5)
+        #expect(model.peek.current?.position?.column == 9)
     }
 
     /// The tints over a line that was just revealed: the row's, then one per marked symbol.
