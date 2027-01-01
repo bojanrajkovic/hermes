@@ -31,11 +31,16 @@ final class NativeLineCell: NSView {
     /// The text layout of the side under the pointer, for finding the character at a point.
     private var hitLayout: (side: Int, layout: CodeLayout)?
     private var menuLine: DiffLine?
-    /// The identifier under the pointer when the context menu opened, and its rect in the cell.
-    private var menuIdentifier: (name: String, rect: CGRect?)?
-    /// Looks up an identifier in the popover: the kind of lookup, the identifier's name, the file's path,
-    /// and the identifier's rect in the cell.
-    var lookUp: ((DefinitionModel.Lookup, _ name: String, _ path: String, CGRect?) -> Void)?
+    /// The identifier under the pointer when the context menu opened, its position in the file, and its
+    /// rect in the cell.
+    private var menuIdentifier: (name: String, position: IdentifierPosition?, rect: CGRect?)?
+    /// Looks up an identifier in the popover. The arguments are:
+    /// - the kind of lookup
+    /// - the identifier's name
+    /// - the file's path
+    /// - the identifier's position in the file
+    /// - the identifier's rect in the cell
+    var lookUp: ((DefinitionModel.Lookup, _ name: String, _ path: String, IdentifierPosition?, CGRect?) -> Void)?
     /// The tint over a line that was just revealed.
     private var highlightView: NSView?
     /// How long the highlight stays before it fades, and how long the fade takes.
@@ -314,6 +319,13 @@ final class NativeLineCell: NSView {
         return layout.identifier(at: local, in: line.text, among: identifiers[index] ?? [])
     }
 
+    /// Where the identifier at `point` is in the file.
+    func identifierPosition(at point: CGPoint) -> IdentifierPosition? {
+        guard let identifier = identifier(at: point), let index = sideIndex(at: point), let line = sides[index].cell?.line, let file
+        else { return nil }
+        return IdentifierPosition(on: line.numbers, column: identifier.range.lowerBound, of: file.diff)
+    }
+
     /// Where the identifier at `point` is drawn, in the cell's coordinates: its first line when it wraps.
     func identifierRect(at point: CGPoint) -> CGRect? {
         guard let identifier = identifier(at: point), let index = sideIndex(at: point), let line = sides[index].cell?.line else { return nil }
@@ -352,7 +364,7 @@ final class NativeLineCell: NSView {
         if identifiers[index]?.isEmpty ?? true, let file {
             identifiers[index] = Syntax.identifiers(in: line.text, language: Language(path: file.diff.path)).lines.first ?? []
         }
-        menuIdentifier = identifier(at: point).map { ($0.name, identifierRect(at: point)) }
+        menuIdentifier = identifier(at: point).map { ($0.name, identifierPosition(at: point), identifierRect(at: point)) }
         let menu = NSMenu()
         if let name = menuIdentifier?.name {
             menu.addItem(withTitle: "Go to Definition", action: #selector(goToDefinition), keyEquivalent: "").target = self
@@ -368,12 +380,12 @@ final class NativeLineCell: NSView {
 
     @objc private func goToDefinition() {
         guard let menuIdentifier, let file else { return }
-        lookUp?(.definition, menuIdentifier.name, file.diff.path, menuIdentifier.rect)
+        lookUp?(.definition, menuIdentifier.name, file.diff.path, menuIdentifier.position, menuIdentifier.rect)
     }
 
     @objc private func findReferences() {
         guard let menuIdentifier, let file else { return }
-        lookUp?(.references, menuIdentifier.name, file.diff.path, menuIdentifier.rect)
+        lookUp?(.references, menuIdentifier.name, file.diff.path, menuIdentifier.position, menuIdentifier.rect)
     }
 
     @objc private func copyLine() {

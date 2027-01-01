@@ -148,6 +148,34 @@ extension Language {
         case .json, .yaml, .toml, .html, .css, .plainText: []
         }
     }
+
+    /// The files that make up the query for local variables and their scopes. Empty for
+    /// languages without local lookup. Of the grammars' own `locals.scm` files, only the C#
+    /// one is complete enough to use.
+    var localFiles: [QueryFile] {
+        switch self {
+        case .swift: [.own("locals-swift")]
+        case .typescript, .tsx: [.own("locals-ecmascript"), .own("locals-typescript")]
+        case .javascript: [.own("locals-ecmascript"), .own("locals-javascript")]
+        case .go: [.own("locals-go")]
+        case .rust: [.own("locals-rust")]
+        case .csharp: [.grammar("TreeSitterCSharp", "locals"), .own("locals-csharp")]
+        case .python: [.own("locals-python")]
+        case .ruby: [.own("locals-ruby")]
+        case .bash, .hcl, .json, .yaml, .toml, .html, .css, .plainText: []
+        }
+    }
+
+    /// The files that make up the query for names that only the declaring file can use. Empty for
+    /// languages where another file can use any name, such as Go and Python.
+    var visibilityFiles: [QueryFile] {
+        switch self {
+        case .swift: [.own("visibility-swift")]
+        case .typescript, .tsx: [.own("visibility-ecmascript"), .own("visibility-typescript")]
+        case .javascript: [.own("visibility-ecmascript")]
+        case .go, .rust, .csharp, .python, .ruby, .bash, .hcl, .json, .yaml, .toml, .html, .css, .plainText: []
+        }
+    }
 }
 
 /// A compiled highlight query and the token kind of each of its captures.
@@ -166,6 +194,41 @@ struct DefinitionQuery: Sendable {
     let nameCapture: Int
 }
 
+/// What a capture of a `locals-*.scm` query marks.
+enum LocalCapture: String {
+    /// A node that hides the names declared inside it from the code outside it.
+    case scope = "local.scope"
+    /// A scope that is a whole function, or a file or type whose code can declare locals.
+    case functionScope = "local.scope.function"
+    /// A declared name. It belongs to the innermost scope around it.
+    case declaration = "local.definition"
+    /// A declared name that belongs to the innermost function around it, such as a JavaScript `var`.
+    case hoistedDeclaration = "local.definition.hoisted"
+    /// A parameter list. The names that it declares are parameters.
+    case parameters = "local.parameters"
+    /// The value of a declaration. A name in the value never refers to the variable that the
+    /// declaration creates. In Rust's `let x = x.trim()`, the second `x` refers to an earlier `x`.
+    case value = "local.value"
+    /// A name that is never a local, such as the member `name` in `user.name`.
+    case excluded = "local.excluded"
+}
+
+/// A compiled query for local variables and their scopes.
+struct LocalQuery: Sendable {
+    let query: Query
+    /// Indexed by capture index.
+    let captures: [LocalCapture?]
+}
+
+/// A compiled query for the names that only the declaring file can use.
+struct VisibilityQuery: Sendable {
+    let query: Query
+    /// The capture of a declared name that only the declaring file can use, unless a separate statement exports it.
+    let privateCapture: Int
+    /// The capture of a name that a separate statement exports, such as `a` in `export { a }`.
+    let exportedCapture: Int?
+}
+
 /// Compiles and caches the per-language queries. Compiling one takes tens of
 /// milliseconds, so each is built once per process.
 enum Grammar {
@@ -174,6 +237,8 @@ enum Grammar {
     private struct Cache {
         var highlights: [Language: HighlightQuery?] = [:]
         var definitions: [Language: DefinitionQuery?] = [:]
+        var locals: [Language: LocalQuery?] = [:]
+        var visibility: [Language: VisibilityQuery?] = [:]
         var identifierSymbols: [Language: Set<Int>] = [:]
     }
 
@@ -193,6 +258,24 @@ enum Grammar {
             if let cached = cache.definitions[language] { return cached }
             let query = definitions(for: language, store: .standard)
             cache.definitions[language] = .some(query)
+            return query
+        }
+    }
+
+    static func locals(for language: Language) -> LocalQuery? {
+        cache.withLock { cache in
+            if let cached = cache.locals[language] { return cached }
+            let query = locals(for: language, store: .standard)
+            cache.locals[language] = .some(query)
+            return query
+        }
+    }
+
+    static func visibility(for language: Language) -> VisibilityQuery? {
+        cache.withLock { cache in
+            if let cached = cache.visibility[language] { return cached }
+            let query = visibility(for: language, store: .standard)
+            cache.visibility[language] = .some(query)
             return query
         }
     }
@@ -235,6 +318,21 @@ enum Grammar {
             name.hasPrefix("definition.") ? DefinitionKind(tagName: name.dropFirst("definition.".count)) : nil
         }
         return DefinitionQuery(query: query, kinds: kinds, nameCapture: nameCapture)
+    }
+
+    static func locals(for language: Language, store: QueryStore) -> LocalQuery? {
+        guard let query = compile(language.localFiles, for: language, store: store) else { return nil }
+        let captures = (0..<query.captureCount).map { index in
+            query.captureName(for: index).flatMap(LocalCapture.init(rawValue:))
+        }
+        return LocalQuery(query: query, captures: captures)
+    }
+
+    static func visibility(for language: Language, store: QueryStore) -> VisibilityQuery? {
+        guard let query = compile(language.visibilityFiles, for: language, store: store) else { return nil }
+        let names = (0..<query.captureCount).map { query.captureName(for: $0) }
+        guard let privateCapture = names.firstIndex(of: "private") else { return nil }
+        return VisibilityQuery(query: query, privateCapture: privateCapture, exportedCapture: names.firstIndex(of: "exported"))
     }
 
     /// Concatenates `files` and compiles them for `language`. Returns `nil`, and logs

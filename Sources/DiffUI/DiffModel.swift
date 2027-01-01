@@ -789,9 +789,11 @@ final class DiffModel {
     }
 
     /// The diff row that shows the zero-based `line` of the file at `path`, when the diff has that line.
-    func diffRow(path: String, line: Int) -> RowID? {
-        for file in files where file.diff.newPath == path {
-            if let line = file.diff.line(at: DiffPosition(side: .right, line: line + 1)) {
+    ///
+    /// - Parameter side: The version of the file that `path` and `line` are in.
+    func diffRow(path: String, line: Int, side: DiffKit.DiffSide = .right) -> RowID? {
+        for file in files where (side == .right ? file.diff.newPath : file.diff.oldPath) == path {
+            if let line = file.diff.line(at: DiffPosition(side: side, line: line + 1)) {
                 return RowID(file: file.id, item: .line(line.numbers))
             }
         }

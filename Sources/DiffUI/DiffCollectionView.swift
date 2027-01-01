@@ -616,7 +616,7 @@ final class DiffCollectionCoordinator: NSObject, UICollectionViewDataSource, UIC
     }
 
     private func lookUp(_ identifier: Identifier, on row: RowID, in path: String) {
-        files.lookUp(identifier.name, at: SymbolMark(row: row, range: identifier.range), in: path)
+        files.lookUp(identifier, on: row, in: path)
     }
 
     /// The content offset that shows the end of the rows.

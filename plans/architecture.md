@@ -151,7 +151,8 @@ sequenceDiagram
     GH-->>M: values
     M->>Git: fetch head commit (background)
     UI->>M: click symbol
-    M->>Git: grep symbol at head commit
+    M->>M: SyntaxKit looks for a local in the clicked file
+    M->>Git: if it isn't a local, grep symbol at head commit
     M->>M: SyntaxKit finds definitions in candidates
     M-->>UI: definition location
 ```

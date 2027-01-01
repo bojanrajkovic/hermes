@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 #endif
+import DiffKit
 import Foundation
 import Observation
 import RepoKit
@@ -31,9 +32,13 @@ final class DefinitionModel {
         let origin: String
         /// The search that made the page. Nil for a page that was made by opening a file.
         var lookup: Lookup?
+        /// Where the identifier is in `origin`. Nil when only its name is known.
+        var position: IdentifierPosition?
         var phase: Phase
         /// What kind of definition the `file` phase shows. Nil when the file was opened for another reason.
         var kind: DefinitionKind?
+        /// The file's diff when the `file` phase shows the file's old version.
+        var oldVersion: FileDiff?
         /// Whether the search covered only some of the repository's files.
         var isPartial = false
     }
@@ -75,7 +80,7 @@ final class DefinitionModel {
         guard let page = current, let lookup = page.lookup else { return }
         pages.remove(at: index)
         index -= 1
-        lookUp(lookup, name: page.name, from: page.origin)
+        lookUp(lookup, name: page.name, from: page.origin, at: page.position)
     }
 
     /// Whether a click on an identifier looks up its definition or its references.
@@ -92,19 +97,26 @@ final class DefinitionModel {
     }
 
     /// Looks up `name`, clicked in the file at `origin`, on a new page.
-    func lookUp(_ lookup: Lookup = .definition, name: String, from origin: String) {
+    ///
+    /// - Parameter position: Where the identifier is in the file. Without it, a definition lookup
+    ///   can't find a local variable or a parameter.
+    func lookUp(_ lookup: Lookup = .definition, name: String, from origin: String, at position: IdentifierPosition? = nil) {
         switch lookup {
-        case .definition: findDefinition(of: name, from: origin)
-        case .references: findReferences(to: name, from: origin)
+        case .definition: findDefinition(of: name, from: origin, at: position)
+        case .references: findReferences(to: name, from: origin, at: position)
         }
     }
 
-    private func findDefinition(of name: String, from origin: String) {
-        let page = push(name: name, origin: origin, lookup: .definition, phase: .searching(fetchStatus))
+    private func findDefinition(of name: String, from origin: String, at position: IdentifierPosition?) {
+        let page = push(name: name, origin: origin, lookup: .definition, position: position, phase: .searching(fetchStatus))
         run(on: page) { [tree] model in
             let tree = try await tree()
             model.update(page, .searching("Searching for “\(name)”…"), isPartial: tree.isPartial)
-            switch try await DefinitionSearch.find(name: name, origin: origin, in: tree) {
+            switch try await DefinitionSearch.find(name: name, origin: origin, at: position, in: tree) {
+            case .local(let location, let source):
+                let phase = await Self.show(source, path: location.path, line: location.line)
+                // The rest of the repository can't change the result, so the page isn't partial.
+                model.update(page, phase, kind: location.kind, oldVersion: position?.oldVersion, isPartial: false)
             case .found(let locations) where locations.count == 1:
                 let phase = try await Self.load(path: locations[0].path, line: locations[0].line, from: tree)
                 model.update(page, phase, kind: locations[0].kind)
@@ -126,20 +138,22 @@ final class DefinitionModel {
         }
     }
 
-    private func findReferences(to name: String, from origin: String) {
-        let page = push(name: name, origin: origin, lookup: .references, phase: .searching(fetchStatus))
+    private func findReferences(to name: String, from origin: String, at position: IdentifierPosition?) {
+        let page = push(name: name, origin: origin, lookup: .references, position: position, phase: .searching(fetchStatus))
         run(on: page, failure: "Couldn't Find References") { [tree] model in
             let tree = try await tree()
             model.update(page, .searching("Searching for uses of “\(name)”…"), isPartial: tree.isPartial)
-            let found = try await ReferenceSearch.find(name: name, origin: origin, in: tree)
-            model.update(page, found.locations.isEmpty
+            let found = try await ReferenceSearch.find(name: name, origin: origin, at: position, in: tree)
+            let phase: Page.Phase = found.locations.isEmpty
                 ? .message(
                     title: "No References Found",
                     detail: tree.isPartial
                         ? "None of this pull request's changed files uses “\(name)”."
                         : "No code in this repository uses “\(name)”."
                 )
-                : .references(found.locations, isTruncated: found.isTruncated))
+                : .references(found.locations, isTruncated: found.isTruncated)
+            // Only the clicked file can use the name, so the list is complete even when the tree is partial.
+            model.update(page, phase, isPartial: found.isFileOnly ? false : nil)
         }
     }
 
@@ -170,10 +184,13 @@ final class DefinitionModel {
         pages[index] = page
     }
 
-    private func push(name: String, origin: String, lookup: Lookup? = nil, phase: Page.Phase) -> Int {
+    private func push(
+        name: String, origin: String, lookup: Lookup? = nil, position: IdentifierPosition? = nil, phase: Page.Phase
+    ) -> Int {
         nextID += 1
         // A new page replaces whatever was ahead in the history.
-        pages = Array(pages.prefix(index + 1)) + [Page(id: nextID, name: name, origin: origin, lookup: lookup, phase: phase)]
+        pages = Array(pages.prefix(index + 1))
+            + [Page(id: nextID, name: name, origin: origin, lookup: lookup, position: position, phase: phase)]
         index = pages.count - 1
         isOpen = true
         return nextID
@@ -195,14 +212,22 @@ final class DefinitionModel {
         }
     }
 
-    private func update(_ page: Int, _ phase: Page.Phase, kind: DefinitionKind? = nil, isPartial: Bool? = nil) {
+    private func update(
+        _ page: Int, _ phase: Page.Phase, kind: DefinitionKind? = nil, oldVersion: FileDiff? = nil, isPartial: Bool? = nil
+    ) {
         guard let index = pages.firstIndex(where: { $0.id == page }) else { return }
         pages[index].phase = phase
         pages[index].kind = kind
+        pages[index].oldVersion = oldVersion
         if let isPartial { pages[index].isPartial = isPartial }
     }
 
     private nonisolated static func load(path: String, line: Int, from tree: any SourceTree) async throws -> Page.Phase {
-        .file(path: path, line: line, CodeFile(source: try await tree.readFile(path), path: path))
+        await show(try await tree.readFile(path), path: path, line: line)
+    }
+
+    /// Highlights a file, and returns the phase that shows it at `line`.
+    private nonisolated static func show(_ source: String, path: String, line: Int) async -> Page.Phase {
+        .file(path: path, line: line, CodeFile(source: source, path: path))
     }
 }
