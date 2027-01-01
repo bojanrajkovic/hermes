@@ -81,7 +81,7 @@ jobs:
       - run: make test
       # Installs XcodeGen for `make ios`, at the version that mise.toml pins. A push to main saves the
       # cache, and a pull request only restores it.
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       # Builds the iPhone and iPad app for the simulator, with the iOS SDK of the Xcode that the
@@ -107,7 +107,7 @@ jobs:
           persist-credentials: false
       # Installs the Node and pnpm that mise.toml pins. Only a push to main saves the cache. A pull
       # request restores main's cache and saves none.
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
