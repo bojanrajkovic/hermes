@@ -58,7 +58,7 @@ import Testing
         ])
     }
 
-    @Test func theLastPageHasNoCursor() async throws {
+    @Test func nextCursorIsNilOnTheLastPage() async throws {
         let stub = StubHTTP()
         stub.enqueue(#"{"items": \#(items([node(7, "Issue", state: "OPEN")], count: 21, cursor: nil))}"#)
 

@@ -1603,8 +1603,9 @@ A tap on a pull request or an issue opens its page, as in the other tabs.
 
 ### Search on GitHub
 
-The On GitHub section is below the loaded rows. It lists the pull requests and
-issues that GitHub's search finds, in any state, and then up to 5 repositories. Show More loads the next 20 pull requests and issues.
+The On GitHub section is below the loaded rows. It lists the first 20 pull
+requests and issues that GitHub's search finds, in any state, and then up to 5
+repositories. Show More loads the next 20.
 
 ```mermaid
 sequenceDiagram
@@ -1623,8 +1624,9 @@ sequenceDiagram
     Model->>GitHub: pull requests and issues after the cursor
 ```
 
-The Search key on the keyboard starts the search without the delay. After a
-search fails, pressing the key again repeats the search.
+The search starts half a second after the user stops typing, or at once when
+they press the Search key on the keyboard. After a search fails, pressing the
+key again repeats the search.
 
 `gitHubSearchText(for:in:)` in `StateKit` adds `user:<owner>` to the text, so the
 search covers the selected owner. GitHub accepts `user:` for an organization
@@ -1636,8 +1638,10 @@ A row shows only its state, title, repository, number, author, and age. It
 leaves out checks and review status, because GitHub spends about 100 ms on them
 for each pull request.
 
-A tap on a row opens the item's or the repository's `hermes://` link. See
-[Links](#links). The results are in `GitHubSearchModel` instead of `GitHubStore`,
+A tap on a row opens the `hermes://` link of its item or repository. See
+[Links](#links).
+
+The results are in `GitHubSearchModel` instead of `GitHubStore`,
 because only the Search tab shows them and the next search replaces them.
 
 ## Links

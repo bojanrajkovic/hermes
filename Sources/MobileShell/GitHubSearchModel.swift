@@ -20,8 +20,8 @@ final class GitHubSearchModel {
         self.client = client
     }
 
-    /// Cancels the pending or running search and removes its results. Then it searches for `query` after `delay`.
-    /// - Parameter query: The text to send to GitHub. Nil clears the results without starting a search.
+    /// Cancels the pending or running search and clears the results. Then it searches for `query` after `delay`.
+    /// - Parameter query: The text to send to GitHub. Pass nil to clear the results without starting a search.
     func search(for query: String?, after delay: Duration = .zero) {
         self.query = query
         results = nil

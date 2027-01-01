@@ -257,7 +257,7 @@ extension Demo {
 
     /// Returns the invented results that demo mode shows for every GitHub search. The first page has a merged
     /// pull request, a closed issue, and a repository. Show More adds a draft pull request, which is the last result.
-    /// - Parameter loaded: The results that have loaded so far. Nil loads the first page.
+    /// - Parameter loaded: The results that have loaded so far. Pass nil to get the first page.
     static func searchResults(after loaded: GitHubSearchResults?) -> GitHubSearchResults {
         let hermes = RepositoryRef(owner: "monalisa", name: "hermes")
         func hit(_ number: Int, _ kind: ItemHit.Kind, _ title: String, by author: String, daysAgo: Double) -> ItemHit {

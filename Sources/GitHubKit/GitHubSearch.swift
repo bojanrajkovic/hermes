@@ -1,7 +1,7 @@
 import Foundation
 
 /// A pull request or issue that GitHub's search found. It has only the fields that a search row shows.
-/// Checks and review status aren't among them, because GitHub spends about 100 ms on those fields for
+/// The query leaves out checks and review status, because GitHub spends about 100 ms on them for
 /// each pull request.
 public struct ItemHit: Sendable, Hashable, Identifiable {
     public enum Kind: Sendable, Hashable {
@@ -90,7 +90,7 @@ extension RepositoryHit: Decodable {
     }
 }
 
-/// The pull requests and issues of a search that have loaded so far.
+/// The pull requests and issues that have loaded so far for one search.
 public struct ItemHits: Sendable, Equatable {
     public var hits: [ItemHit]
     /// How many pull requests and issues the search matches on GitHub.
@@ -130,7 +130,7 @@ public struct GitHubSearchResults: Sendable, Equatable {
 }
 
 // `search` and `searchItems` don't use `retryingReads`, because it waits for the rate limit to reset.
-// The user is waiting for the results, so these methods throw the error at once and the tab shows a message.
+// The user is waiting for the results, so these methods throw the rate-limit error at once and the tab shows a message.
 extension GitHubClient {
     /// Searches GitHub with one request. Returns the first 20 pull requests and issues, in any state,
     /// and the first 5 repositories.

@@ -91,7 +91,7 @@ struct SearchView: View {
         }
     }
 
-    /// Returns the section for GitHub's search. It shows the results, a spinner while a page loads, and the error.
+    /// Returns the section for GitHub's search. It shows the results, a spinner while a page loads, and the last error.
     /// - Parameter found: The results to show. Nil until the first page loads.
     private func gitHubSection(_ found: GitHubSearchResults?) -> some View {
         Section {

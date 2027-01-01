@@ -164,7 +164,7 @@ import Testing
         return unlistedResults(of: found, for: text, listed: listed, ignoring: ignored)
     }
 
-    @Test func leavesOutListedItemsAndRepeats() {
+    @Test func leavesOutListedItemsAndDuplicates() {
         let results = unlisted(
             [hit(airway, 95), hit(airway, 7), hit(repairScripts, 95), hit(airway, 7)],
             listed: [.pullRequest(pullRequest(95, title: "Notes"))]
@@ -173,7 +173,7 @@ import Testing
         #expect(results.items.nextCursor == "c1")
     }
 
-    @Test func leavesOutIgnoredRepositoriesUnlessTheTextNamesOne() {
+    @Test func leavesOutIgnoredRepositoriesUnlessTheTextHasARepoQualifier() {
         let hits = [hit(airway, 7), hit(repairScripts, 8)]
         let ignoring = unlisted(hits, ignoring: [airway])
         #expect(ignoring.items.hits.map(\.key.repository) == [repairScripts])
