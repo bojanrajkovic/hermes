@@ -112,6 +112,13 @@ struct SearchView: View {
                     .accessibilityElement(children: .combine)
                 }
                 .tint(.primary)
+                .contextMenu {
+                    // A search hit has no link of its own, so the row builds the item's github.com link.
+                    let kind = if case .issue = hit.kind { "issues" } else { "pull" }
+                    if let url = URL(string: "https://github.com/\(hit.key.repository)/\(kind)/\(hit.key.number)") {
+                        LinkActions(url: url, title: hit.title)
+                    }
+                }
                 .listRowBackground(open == hit.key ? Theme.openRowFill : nil)
             }
             if let error = gitHub.error {
@@ -134,6 +141,11 @@ struct SearchView: View {
                     systemImage: repository.isPrivate ? "lock" : "book.closed", truncation: .tail
                 ) {
                     openURL(repository.ref.appURL)
+                }
+                .contextMenu {
+                    if let url = URL(string: "https://github.com/\(repository.ref)") {
+                        LinkActions(url: url, title: "\(repository.ref)")
+                    }
                 }
             }
         } header: {
