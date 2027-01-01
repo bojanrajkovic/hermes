@@ -84,3 +84,9 @@ extension ItemKey {
         URL(string: "hermes://\(repository)/pull/\(number)")!
     }
 }
+
+extension RepositoryRef {
+    /// The `hermes://` link that opens this repository in the app, or in the browser when the
+    /// Repositories tab doesn't list it.
+    var appURL: URL { URL(string: "hermes://\(self)")! }
+}

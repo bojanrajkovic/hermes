@@ -7,16 +7,23 @@ import SwiftUI
 ///
 /// At an accessibility text size, the icon and the age move under the title, before the details.
 /// Beside the title, they would leave too little width for one word in the list pane.
-struct ItemRow<Icon: View, Details: View>: View {
-    let title: String
-    let updatedAt: Date
-    @ViewBuilder let icon: Icon
-    @ViewBuilder let details: Details
+public struct ItemRow<Icon: View, Details: View>: View {
+    private let title: String
+    private let updatedAt: Date
+    private let icon: Icon
+    private let details: Details
     /// The minimum width of the right column. Every row uses it, so the icons line up from row to row.
     @ScaledMetric(relativeTo: .caption) private var statusWidth = Theme.rowStatusWidth
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
+    public init(title: String, updatedAt: Date, @ViewBuilder icon: () -> Icon, @ViewBuilder details: () -> Details) {
+        self.title = title
+        self.updatedAt = updatedAt
+        self.icon = icon()
+        self.details = details()
+    }
+
+    public var body: some View {
         Group {
             if typeSize.isAccessibilitySize {
                 text {

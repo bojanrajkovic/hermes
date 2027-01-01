@@ -9,9 +9,9 @@ whole file, and a Markdown file's rendered diff. The user can mark a file as
 viewed, comment on lines, reply to threads, submit a review, comment on a pull
 request or an issue, and merge. The app shows a check's log, steps, or summary,
 and runs failed jobs again. It also lists a repository's issues,
-shows an issue, and searches the loaded pull requests and issues. It opens
-`hermes://` links, and its share extension opens github.com links. A relay can send
-it [notifications](notifications.md).
+shows an issue, and searches both GitHub and the loaded pull requests and issues.
+It opens `hermes://` links, and its share extension opens github.com links. A relay
+can send it [notifications](notifications.md).
 
 ## What builds for iOS
 
@@ -229,7 +229,7 @@ starts with `SIMCTL_CHILD_`.
 | `HERMES_SCREEN=stack` | Opens the stack page of the first stacked pull request in the Inbox. |
 | `HERMES_SCREEN=issues` | Opens the issues of the invented `hermes` repository. |
 | `HERMES_SCREEN=issue` | Opens the first issue of the invented `hermes` repository. |
-| `HERMES_SCREEN=search` | Starts on the Search tab with a query typed. |
+| `HERMES_SCREEN=search` | Starts on the Search tab with a query typed. The On GitHub section shows invented results. |
 | `HERMES_SCREEN=relays` | Opens the Relays sheet, with an invented relay in each state and one that isn't joined. |
 | `HERMES_SCREEN=relay-badge` | Adds the same relays and opens the Inbox, where the avatar button shows its badge. |
 | `HERMES_SCREEN=relay-offer` | Asks whether to join two invented relays, one after the other. |
@@ -481,7 +481,7 @@ After sign-in, `RootView` shows `MainView`, which has these tabs:
 |-----|---------------|
 | Inbox | The owner's open pull requests under one Inbox filter, grouped by repository. Needs You, the attention list, is selected at launch. See [The Inbox](#the-inbox). |
 | Repositories | The owner's repositories that have an open pull request or an open issue. A tap on a repository shows its pull requests and its issues. See [Issues](#issues). |
-| Search | The owner's loaded pull requests and issues, found by title or by a reference such as `repo#123`. See [Search](#search). |
+| Search | The owner's loaded pull requests and issues, found by title or by a reference such as `repo#123`, and the results of GitHub's search. See [Search](#search). |
 
 ### The Inbox
 
@@ -612,9 +612,9 @@ list applies to every signed-in user.
 `UserModel.pullRequests` and `UserModel.repositories` leave out the ignored
 repositories. The Inbox, the Repositories tab, and the code that picks which
 pull requests to reload by ID read these two properties. Search leaves out the ignored
-repositories too, unless the text includes the owner, as in `owner/repo#123`. A
-link to an ignored repository, or to its pull request or issue, still opens in
-the app.
+repositories too, unless the text names one, as in `owner/repo#123` or
+`repo:owner/repo`. A link to an ignored repository, or to its pull request or
+issue, still opens in the app.
 
 The user manages the list in two places:
 
@@ -685,7 +685,7 @@ pictures for the app switcher.
 
 A page opens another item through the `openURL` action, with the item's
 `hermes://` link from `ItemKey.appURL`. The stack page, an issue's linked pull
-requests, and a Search row for a number that isn't loaded all open an item
+requests, and a Search row for an item that isn't loaded all open an item
 with this link, so the app handles the item as it handles the target of any
 other link. See [Links](#links).
 
@@ -1587,9 +1587,10 @@ action for each of its identifiers.
 
 The Search tab searches what the store has loaded for the selected owner: the
 open pull requests, and the issues of each repository whose Issues list the
-user has opened. It doesn't use GitHub's search API. `SearchQuery` in
-`StateKit` reads the text, as it does for the Mac's command palette, and
-`GitHubStore.search(_:in:ignoring:)` returns the rows:
+user has opened. When the user types words, the tab also
+[searches GitHub](#search-on-github).
+`SearchQuery` in `StateKit` reads the text, as it does for the Mac's command
+palette, and `GitHubStore.search(_:in:ignoring:)` returns the loaded rows:
 
 | Text | Rows |
 |------|------|
@@ -1599,6 +1600,45 @@ user has opened. It doesn't use GitHub's search API. `SearchQuery` in
 | A github.com or `hermes://` link | One row that opens the link's target. |
 
 A tap on a pull request or an issue opens its page, as in the other tabs.
+
+### Search on GitHub
+
+The On GitHub section is below the loaded rows. It lists the pull requests and
+issues that GitHub's search finds, in any state, and then up to 5 repositories. Show More loads the next 20 pull requests and issues.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant View as SearchView
+    participant Model as GitHubSearchModel
+    participant GitHub
+    User->>View: types words
+    View->>View: lists the loaded rows
+    View->>Model: search(for:after: 500 ms)
+    Note over Model: a change to the text cancels the search
+    Model->>GitHub: pull requests, issues, and repositories
+    GitHub-->>Model: first page
+    View->>View: unlistedResults removes listed and ignored rows
+    User->>View: taps Show More
+    Model->>GitHub: pull requests and issues after the cursor
+```
+
+The Search key on the keyboard starts the search without the delay. After a
+search fails, pressing the key again repeats the search.
+
+`gitHubSearchText(for:in:)` in `StateKit` adds `user:<owner>` to the text, so the
+search covers the selected owner. GitHub accepts `user:` for an organization
+too. When the text already has a `repo:`, `org:`, `user:`, or `owner:` qualifier,
+the function returns the text unchanged. GitHub's other qualifiers, such as
+`is:merged`, work in both cases.
+
+A row shows only its state, title, repository, number, author, and age. It
+leaves out checks and review status, because GitHub spends about 100 ms on them
+for each pull request.
+
+A tap on a row opens the item's or the repository's `hermes://` link. See
+[Links](#links). The results are in `GitHubSearchModel` instead of `GitHubStore`,
+because only the Search tab shows them and the next search replaces them.
 
 ## Links
 

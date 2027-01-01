@@ -255,6 +255,33 @@ extension Demo {
         )
     }
 
+    /// Returns the invented results that demo mode shows for every GitHub search. The first page has a merged
+    /// pull request, a closed issue, and a repository. Show More adds a draft pull request, which is the last result.
+    /// - Parameter loaded: The results that have loaded so far. Nil loads the first page.
+    static func searchResults(after loaded: GitHubSearchResults?) -> GitHubSearchResults {
+        let hermes = RepositoryRef(owner: "monalisa", name: "hermes")
+        func hit(_ number: Int, _ kind: ItemHit.Kind, _ title: String, by author: String, daysAgo: Double) -> ItemHit {
+            ItemHit(
+                key: ItemKey(repository: hermes, number: number), kind: kind, title: title, author: author,
+                updatedAt: .now.addingTimeInterval(-daysAgo * 86400)
+            )
+        }
+        let first = [
+            hit(198, .pullRequest(.merged), "Relay: keep the socket open in the background", by: "octocat", daysAgo: 12),
+            hit(187, .issue(.closed), "The relay drops a delivery during a restart", by: "hubot", daysAgo: 20),
+        ]
+        let last = hit(171, .draftPullRequest, "Relay: compress large deliveries", by: "monalisa", daysAgo: 34)
+        return GitHubSearchResults(
+            items: ItemHits(hits: loaded == nil ? first : first + [last], totalCount: 3, nextCursor: loaded == nil ? "demo" : nil),
+            repositories: [
+                RepositoryHit(
+                    ref: RepositoryRef(owner: "monalisa", name: "relay-notes"), isPrivate: false,
+                    description: "How the relay signs, stores, and sends each delivery"
+                ),
+            ]
+        )
+    }
+
     /// Returns five invented open issues of `repository`, most recently updated first, each with
     /// its description and comments. The first comment of each issue has a reaction. The first
     /// issue has labels, an assignee, and a linked pull request.
