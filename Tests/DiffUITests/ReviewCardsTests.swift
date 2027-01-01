@@ -60,6 +60,23 @@ struct ReviewCardsTests {
         #expect(items().isEmpty)
     }
 
+    @Test func cardsFollowTheirSplitRowAndTheDeletedLinesCardsComeFirst() {
+        let files = diff.files.map { FileModel(diff: $0, layout: .split) }
+        let pending = draft(4, side: .left)
+        let review = layout([thread("new", line: 4), thread("old", line: 4, side: .left), thread("same", line: 5)], [pending])
+        let section = diffSections(files: files, review: review, writing: nil, isNew: { _ in false })[0]
+        let cards = section.rows.map { row -> (id: RowID.Item, side: DiffKit.DiffSide)? in
+            if case .card(let card, let side) = row.kind { (card.id, side) } else { nil }
+        }
+        // The rows are the hunk's row, line 3, the split row for old and new line 4, its three cards, line 5, and its card.
+        #expect(cards.map { $0?.id } == [nil, nil, nil, .thread("old"), .draft(pending.id), .thread("new"), nil, .thread("same")])
+        #expect(cards.map { $0?.side } == [nil, nil, nil, .left, .left, .right, nil, .right])
+
+        // Each line of the pair has its own badge, and an unchanged line has its badge on the new side.
+        #expect(section.badges(of: section.rows[2]).mapValues(\.count) == [.left: 2, .right: 1])
+        #expect(section.badges(of: section.rows[6]).mapValues(\.count) == [.right: 1])
+    }
+
     @Test func onlyAResolvedThreadCollapsesAndAPendingReplyKeepsItOpen() {
         let resolved = thread("r", line: 4, resolved: true)
         let review = layout([resolved, thread("t", line: 5)])
@@ -138,8 +155,8 @@ struct ReviewCardsTests {
 
     @Test func resizingCardsMovesOnlyWhatIsBelowThem() throws {
         let before = scroll(cardHeight: 100)
-        #expect(before.resizingCards { _, _ in 100 } == nil)
-        let after = try #require(before.resizingCards { _, _ in 160 })
+        #expect(before.resizingCards { _, _, _ in 100 } == nil)
+        let after = try #require(before.resizingCards { _, _, _ in 160 })
         #expect(after.rowHeights(ofSection: 0) == [20, 20, 20, 20, 160, 20])
         #expect(after.height == before.height + 60)
     }

@@ -5,27 +5,35 @@ import HermesUI
 import MarkdownUI
 import SwiftUI
 
-/// The diffs of a pull request's changed files in one scroll, in the unified layout. Each file
-/// has a header that sticks to the top while the file's rows scroll. A tap on the header
-/// collapses or expands the file, and a file that is marked as viewed collapses.
+/// The diffs of a pull request's changed files in one scroll, in the unified or the side-by-side
+/// layout. Each file has a header that sticks to the top while the file's rows scroll. A tap on
+/// the header collapses or expands the file, and a file that is marked as viewed collapses.
 ///
 /// A line that has comments shows a badge with their count, and a tap on the line shows them in
 /// a sheet. A long press on a line starts a comment. A tap on an identifier looks up its
 /// definition, which `DefinitionSheet` shows. A hunk's row has buttons that show the lines that
 /// the diff leaves out.
 ///
-/// The line under the title says how many files are viewed. The navigation bar has two buttons.
-/// Jump to File lists the files, and Review opens the sheet that submits the review.
+/// The line under the title says how many files are viewed. The navigation bar has three buttons.
+/// The first one switches the layout. Jump to File lists the files, and Review opens the sheet
+/// that submits the review.
 public struct FilesDiffView: View {
     @Bindable private var files: ChangedFiles
     @State private var isFinishingReview = false
     /// The code font follows the system's text size. Reading the size here makes SwiftUI rebuild
     /// the diff when the size changes.
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// A folding phone has a narrow screen and a wide one, so each has its own layout.
+    @AppStorage(DiffDefaults.narrowLayoutKey) private var narrowLayout = DiffLayout.unified
+    @AppStorage(DiffDefaults.wideLayoutKey) private var wideLayout = DiffLayout.split
 
     public init(files: ChangedFiles) {
         self.files = files
     }
+
+    private var isWide: Bool { sizeClass == .regular }
+    private var layout: DiffLayout { isWide ? wideLayout : narrowLayout }
 
     public var body: some View {
         let model = files.model
@@ -53,6 +61,14 @@ public struct FilesDiffView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                // The button's title is its accessibility label.
+                Button(
+                    layout == .unified ? "Show Side by Side" : "Show Unified",
+                    systemImage: layout == .unified ? "rectangle.split.2x1" : "rectangle.grid.1x2"
+                ) {
+                    let new: DiffLayout = layout == .unified ? .split : .unified
+                    if isWide { wideLayout = new } else { narrowLayout = new }
+                }
                 Button("Jump to File", systemImage: "list.bullet") {
                     // A page shows one sheet at a time.
                     files.showsDefinition = false
@@ -78,6 +94,7 @@ public struct FilesDiffView: View {
         .navigationDestination(isPresented: Binding { files.renderedFile != nil } set: { if !$0 { files.renderedFile = nil } }) {
             if let file = files.renderedFile { RenderedFilePage(file: file, files: files) }
         }
+        .onChange(of: layout, initial: true) { model.layout = layout }
         // When the archive is ready, reads the files that couldn't be read before.
         .onChange(of: files.archive == .ready) { model.loadNearFiles() }
     }
@@ -94,7 +111,7 @@ public struct FilesDiffView: View {
                 files: model.files, review: review?.layout, expanded: review?.expandedThreads ?? [], writing: review?.writingLine,
                 isNew: files.isNew
             ),
-            headerHeight: FileHeader.height, mark: files.mark, hasSheet: files.showsDefinition && !isCovered,
+            layout: model.layout, isWide: isWide, headerHeight: FileHeader.height, mark: files.mark, hasSheet: files.showsDefinition && !isCovered,
             selectionFile: review?.selection?.file, selection: review?.selection?.lines ?? [], request: model.scroll.request
         )
         return DiffCollectionView(content: content, files: files)

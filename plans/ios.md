@@ -1078,9 +1078,10 @@ row closes the sheet, scrolls to the file, and expands it.
 
 ### The diff
 
-`FilesDiffView` shows every file in the unified layout: both line numbers, the
-change marker, and the code, with syntax colors and the changed words of a
-line emphasized. A long line wraps. The line under the title has the viewed
+`FilesDiffView` shows every file in the unified or the
+[side-by-side](#side-by-side) layout. Each row has line numbers, the change
+marker, and the code, with syntax colors and the changed words emphasized. A
+long line wraps. The line under the title has the viewed
 count and the pull request's line counts, such as "2 of 35 viewed · +235 −62".
 The navigation bar doesn't hide during a scroll, so that line is always on
 screen. The Review button in the bar opens the sheet that submits the review.
@@ -1164,7 +1165,34 @@ graph TD
   stays in place instead. After the view's size changes, the row that was at
   the top is still at the top.
 
-The iOS diff has no side-by-side layout or find bar.
+The iOS diff has no find bar.
+
+### Side by side
+
+A button in the navigation bar switches the diff between the unified and the
+side-by-side layout, at any width. `FilesDiffView` stores two layouts in user
+defaults: one for a compact width, which is unified at first, and one for a
+regular width, which is side by side at first. The button changes only the
+layout of the current width. So a folding phone can show a unified diff when it
+is folded and a side-by-side diff when it is unfolded.
+
+The left half of a row shows the old line, and the right half shows the new
+line. `FileModel` builds the rows as it does for the Mac, and lines wrap in
+each half. An empty half is gray.
+
+| Part | Side by side |
+|------|--------------|
+| Comment badge | At the end of the half that shows its line. An unchanged line has its badge in the right half. |
+| Long press | Starts a comment on the line in the pressed half. Dragging selects more lines on the same side. An empty half ignores the press. |
+| Tap on an identifier | Looks up the name in the file's old version for the left half, and in the new version for the right half. |
+| Card, on a regular width | Under its line, in the half that has the line's badge. |
+| Card, on a compact width | As wide as the row, with a red bar on its left edge for a deleted line, or a green bar on its right edge for any other line. |
+
+A row's ID identifies the row's new line, or the old line when the row has no
+new line. When a deleted line shares its row with an added line, no row has the deleted line's
+ID. `firstIndex(showing:)` in `DiffRows.swift` finds the row that shows a line
+on either side. The app uses it to put a card under its line, to scroll to a
+line, and to keep the user's place when the layout changes.
 
 ### Comments
 
@@ -1193,7 +1221,8 @@ graph TD
   pending replies, and a Reply button. The user's pending comments on the line
   follow, each in its own card. On a narrow screen, a card fills the width. On
   a wide one, it starts where the code starts and is at most
-  `Theme.commentCardMaxWidth` wide. The cards read the threads from the store,
+  `Theme.commentCardMaxWidth` wide. In the [side-by-side](#side-by-side)
+  layout, a card can be in one half of the row. The cards read the threads from the store,
   so a new reply shows as soon as it arrives.
 - **A resolved thread** collapses to one line, and a tap on that line expands
   or collapses it. The thread stays expanded while it has a pending reply. An
@@ -1563,9 +1592,9 @@ closes when the user goes back.
 - **A definition** shows the code from two lines above the defining line to
   60 lines below it, with the defining line marked.
 - **Several definitions** show as a list to pick from.
-- **A local variable or parameter** shows its declaration in the tapped file. For
-  a tap on a deleted line, the code is the file's old version, and Open File is
-  disabled.
+- **A local variable or parameter** shows its declaration in the tapped file. When
+  the user taps a deleted line, or the left half of a side-by-side diff, the
+  code comes from the file's old version, and Open File is disabled.
 - **References** show the lines that use the name, grouped by file. A tap on
   a line shows the code around it.
 - **Show in Diff** closes the sheet and every whole-file page, scrolls the

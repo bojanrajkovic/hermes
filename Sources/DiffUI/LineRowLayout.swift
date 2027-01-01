@@ -11,16 +11,18 @@ struct LineSide {
     let digits: Int
     /// Whether the gutter shows the old and the new number, as a unified row does.
     let showsBothNumbers: Bool
-    /// Whether this is the old half of a split row, which shows old line numbers.
-    let isOldSide: Bool
+    /// The version of the file that this side shows. In a unified row, a deleted line is in the old
+    /// version, and any other line is in the new one.
+    let diffSide: DiffSide
     let x: CGFloat
     let width: CGFloat
     /// The width of the tinted band behind the line numbers.
     let gutterWidth: CGFloat
     /// Where the code starts, past the line numbers and the marker.
     let codeX: CGFloat
-    /// The room that the code leaves free at the end of the side.
-    let trailingInset: CGFloat
+    /// The room that the code leaves free at the end of the side. The iOS diff leaves room
+    /// for the line's comment badge, because a long line would otherwise run under the badge.
+    var trailingInset: CGFloat = 0
 
     var codeWidth: CGFloat { x + width - codeX - trailingInset }
 
@@ -32,7 +34,7 @@ struct LineSide {
             return String(repeating: " ", count: max(digits - text.count, 0)) + text
         }
         let numbers = showsBothNumbers
-            ? padded(line.oldNumber) + " " + padded(line.newNumber) : padded(isOldSide ? line.oldNumber : line.newNumber)
+            ? padded(line.oldNumber) + " " + padded(line.newNumber) : padded(diffSide == .left ? line.oldNumber : line.newNumber)
         let marker = switch line.kind {
         case .addition: "+"
         case .deletion: "−"
@@ -43,28 +45,30 @@ struct LineSide {
 }
 
 /// The sides of a code-line row `width` wide. Empty for a row without code.
-///
-/// - Parameter trailingInset: The room that the code leaves free at the end of each side. The
-///   iOS diff passes the room for a line's comment badge, because on a narrow screen a line
-///   often reaches the end of the row, where the badge is.
-func lineSides(
-    of kind: DiffRow.Kind, digits: Int, width: CGFloat, metrics: DiffMetrics, trailingInset: CGFloat = 0
-) -> [LineSide] {
-    func side(_ cell: LineCell?, x: CGFloat, width: CGFloat, isUnified: Bool, isOld: Bool = false) -> LineSide {
+func lineSides(of kind: DiffRow.Kind, digits: Int, width: CGFloat, metrics: DiffMetrics) -> [LineSide] {
+    func side(_ cell: LineCell?, _ diffSide: DiffSide, x: CGFloat, width: CGFloat, isUnified: Bool) -> LineSide {
         let gutter = metrics.gutterWidth(digits: digits, columns: isUnified ? 2 : 1)
         return LineSide(
-            cell: cell, digits: digits, showsBothNumbers: isUnified, isOldSide: isOld, x: x, width: width, gutterWidth: gutter,
-            codeX: x + gutter + metrics.markerWidth, trailingInset: trailingInset
+            cell: cell, digits: digits, showsBothNumbers: isUnified, diffSide: diffSide, x: x, width: width, gutterWidth: gutter,
+            codeX: x + gutter + metrics.markerWidth
         )
     }
     switch kind {
     case .unified(let cell):
-        return [side(cell, x: 0, width: width, isUnified: true)]
+        return [side(cell, cell.line.numbers.side, x: 0, width: width, isUnified: true)]
     case .split(let old, let new):
         let half = width / 2
-        return [side(old, x: 0, width: half, isUnified: false, isOld: true), side(new, x: half, width: half, isUnified: false)]
+        return [side(old, .left, x: 0, width: half, isUnified: false), side(new, .right, x: half, width: half, isUnified: false)]
     case .hunk, .notice, .card:
         return []
+    }
+}
+
+extension [LineSide] {
+    /// Returns the index of the side at `x` in the row. Returns nil when `x` is outside the row or
+    /// in a half that has no line.
+    func index(at x: CGFloat) -> Int? {
+        firstIndex { $0.cell != nil && x >= $0.x && x < $0.x + $0.width }
     }
 }
 
@@ -150,12 +154,15 @@ func lineRowHeight(_ sides: [LineSide], metrics: DiffMetrics) -> CGFloat {
 }
 
 extension DiffRow {
-    /// Whether this row is as tall as `other` at every width. A unified row keeps its height
+    /// Whether this row is as tall as `other` at every width. A code line keeps its height
     /// when only its colors change, as they do when syntax highlighting arrives.
     func hasHeight(of other: DiffRow) -> Bool {
-        if case .unified(let cell) = kind, case .unified(let otherCell) = other.kind { return cell.line == otherCell.line }
-        if case .card(let card) = kind, case .card(let otherCard) = other.kind { return card.hasHeight(of: otherCard) }
-        return kind == other.kind
+        switch (kind, other.kind) {
+        case (.unified(let cell), .unified(let otherCell)): cell.line == otherCell.line
+        case (.split(let old, let new), .split(let otherOld, let otherNew)): old?.line == otherOld?.line && new?.line == otherNew?.line
+        case (.card(let card, _), .card(let otherCard, _)): card.hasHeight(of: otherCard)
+        default: kind == other.kind
+        }
     }
 }
 

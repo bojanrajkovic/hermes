@@ -280,9 +280,7 @@ final class NativeLineCell: NSView {
 
     // MARK: Pointer
 
-    private func sideIndex(at point: CGPoint) -> Int? {
-        sides.firstIndex { $0.cell != nil && point.x >= $0.x && point.x < $0.x + $0.width }
-    }
+    private func sideIndex(at point: CGPoint) -> Int? { sides.index(at: point.x) }
 
     /// Tells the cell where the pointer is, in its coordinates, or that it left.
     /// - Returns: Whether the pointer is over an identifier, which a click looks up.

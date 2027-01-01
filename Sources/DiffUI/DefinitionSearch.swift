@@ -31,11 +31,14 @@ struct IdentifierPosition: Sendable {
     }
 
     /// Creates a position on a line of `diff`. The position is in the old version for a deleted line,
-    /// and in the new version for any other line.
-    init(on line: DiffLine.Numbers, column: Int, of diff: FileDiff) {
+    /// and in the new version for an added line.
+    ///
+    /// - Parameter side: The version to use for an unchanged line, which is in both versions. Ignored for a
+    ///   deleted or an added line.
+    init(on line: DiffLine.Numbers, side: DiffSide = .right, column: Int, of diff: FileDiff) {
         switch line {
+        case .context(let old, _) where side == .left, .deletion(let old): self.init(line: old - 1, column: column, oldVersion: diff)
         case .context(_, let new), .addition(let new): self.init(line: new - 1, column: column)
-        case .deletion(let old): self.init(line: old - 1, column: column, oldVersion: diff)
         }
     }
 }

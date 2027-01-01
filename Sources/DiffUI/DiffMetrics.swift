@@ -1,14 +1,17 @@
 import HermesUI
 import SwiftUI
 
-/// The code font's size. The Mac stores the size and the layout in user defaults. On iOS
-/// the size follows the system's text size.
+/// The code font's size, and the user defaults keys of the diff's settings. The Mac stores the size
+/// and the layout. iOS stores one layout for a narrow screen and one for a wide screen. On iOS, the
+/// size follows the system's text size.
 enum DiffDefaults {
     #if os(macOS)
     static let layoutKey = "DiffUI.layout"
     static let fontSizeKey = "DiffUI.codeFontSize"
     static let fontSize = 12.0
     #else
+    static let narrowLayoutKey = "DiffUI.narrowLayout"
+    static let wideLayoutKey = "DiffUI.wideLayout"
     static var fontSize: Double { Theme.codeFontSize }
     #endif
     static let fontSizeRange = 9.0...24.0
@@ -25,7 +28,8 @@ struct DiffMetrics: Equatable {
     let lineHeight: CGFloat
     static let gutterPadding: CGFloat = 8
     static let rowPadding: CGFloat = 1
-    /// The width of the bar beside each added or changed line on the iOS whole-file page.
+    /// The width of the bar beside each added or changed line on the iOS whole-file page, and of the
+    /// bar on the edge of a card in the split layout.
     static let changeBarWidth: CGFloat = 3
     static let headerPaddingHorizontal: CGFloat = 10
     static let headerPaddingVertical: CGFloat = 6

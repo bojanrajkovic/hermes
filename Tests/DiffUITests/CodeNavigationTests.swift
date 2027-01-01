@@ -229,8 +229,11 @@ struct LocalDefinitionSearchTests {
         ))
     }
 
-    @Test func onlyAPositionOnADeletedLineIsInTheOldVersion() {
+    @Test func aPositionIsInTheOldVersionOnADeletedLineOrOnTheOldSideOfAnUnchangedLine() {
         let file = Self.diff.files[0]
+        let oldSide = IdentifierPosition(on: .context(old: 3, new: 5), side: .left, column: 2, of: file)
+        #expect(oldSide.line == 2)
+        #expect(oldSide.oldVersion == file)
         let context = IdentifierPosition(on: .context(old: 3, new: 5), column: 2, of: file)
         #expect(context.line == 4)
         #expect(context.oldVersion == nil)

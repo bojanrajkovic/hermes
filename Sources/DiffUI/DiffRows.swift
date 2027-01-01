@@ -119,8 +119,9 @@ struct DiffRow: Identifiable, Hashable, Sendable {
         case unified(LineCell)
         case split(old: LineCell?, new: LineCell?)
         case notice(FileNotice)
-        /// Only the iOS diff has these rows. The Mac shows a line's comments in a popover.
-        case card(ReviewCard)
+        /// A card and the side of its line. Only the iOS diff has these rows. The Mac shows a line's
+        /// comments in a popover.
+        case card(ReviewCard, side: DiffSide)
     }
 
     let id: RowID
@@ -132,6 +133,25 @@ struct DiffRow: Identifiable, Hashable, Sendable {
         case .unified(let cell): [cell]
         case .split(let old, let new): old == new ? [old].compactMap { $0 } : [old, new].compactMap { $0 }
         case .hunk, .notice, .card: []
+        }
+    }
+}
+
+extension DiffLine.Numbers {
+    /// The side that shows the line's comments. A deleted line's comments are on the old side, and any other line's
+    /// are on the new side.
+    var side: DiffSide { newNumber == nil ? .left : .right }
+}
+
+extension [DiffRow] {
+    /// Returns the index of the row whose ID is `id`. A split row's ID identifies its new line. If no
+    /// row has the ID of a deleted line, returns the index of the split row that shows the line on its
+    /// old side.
+    func firstIndex(showing id: RowID) -> Int? {
+        if let index = firstIndex(where: { $0.id == id }) { return index }
+        guard case .line(let numbers) = id.item, numbers.side == .left else { return nil }
+        return firstIndex { row in
+            if case .split(let old?, _) = row.kind { row.id.file == id.file && old.line.numbers == numbers } else { false }
         }
     }
 }

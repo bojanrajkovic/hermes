@@ -281,8 +281,9 @@ What is built and works, and what is known not to work or is unverified.
 - The Stack row opens a list of the stack's pull requests, including the merged
   and closed pull requests. A tap on a pull request shows its page.
 - The Files changed row opens the diffs of the pull request's changed files in
-  one scroll. They are in the unified layout, with syntax colors and the
-  changed words emphasized. Each file has a header that sticks to the top
+  one scroll, with syntax colors and the changed words emphasized. A button
+  switches between the unified and the side-by-side layout. The app remembers
+  one layout for a narrow screen and one for a wide screen. Each file has a header that sticks to the top
   while its lines scroll. The header shows the kind of change, line counts,
   review comment count, pending comment count, and a circle that marks the
   file as viewed on GitHub. A viewed file collapses to its header, and a tap
@@ -514,6 +515,10 @@ What is built and works, and what is known not to work or is unverified.
   document that method. Nobody has checked which of the two opens the app on a
   phone. In the simulator, a blank sheet shows until the extension's view
   loads. Nobody has checked how long it shows on a phone.
+- **Touch in the side-by-side iOS diff.** Simulator screenshots cover
+  only how it looks. Nobody has pressed the layout button or used the
+  side-by-side layout with VoiceOver. Nobody has tapped a name, long-pressed, or
+  dragged over lines in either half.
 - **The iOS app on the unfolded folding iPhone.** The simulator can't unfold
   the device from the command line. The screens were checked on its folded
   display and on an iPad.
