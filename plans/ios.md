@@ -799,7 +799,8 @@ graph TD
   the changed files: see [Files and diff](#files-and-diff).
 - **The timeline** is `PullRequestTimeline`. It shows, in the order of the
   Mac's Conversation tab, the description, the requested reviewers, the
-  activity, and the commits. `activity(of:)` in `GitHubKit` returns the
+  activity, and the commits. The page's `ConversationScroll` creates the rows
+  lazily. See [Markdown](#markdown). `activity(of:)` in `GitHubKit` returns the
   activity, which is the comments, the reviews, and the review threads, sorted
   by date. A thread is sorted by the date of its first comment, and a resolved
   thread starts collapsed. The user replies to a thread from its card in the
@@ -808,7 +809,9 @@ graph TD
   comment, or a review. Tapping a chip adds or removes the user's reaction,
   and the smiley button in the card's header lists GitHub's eight reactions.
   The issue page and the diff's comment cards show the same two views,
-  `ReactionBar` and `ReactionButton` in `HermesUI`.
+  `ReactionBar` and `ReactionButton` in `HermesUI`. On iOS, `ReactionButton`
+  wraps a `UIButton`, because the lists create reaction buttons during a scroll
+  and a SwiftUI `Menu` takes longer to create.
   [store.md](store.md#which-answer-wins) describes how the store sends a
   reaction.
 - **The comment box** is at the bottom of the page. See
@@ -887,10 +890,29 @@ through SwiftUI's `openURL` action, which `MainView` sets. See [Links](#links).
 
 By default, a `MarkdownView` creates a web view when it appears and discards the
 web view when it goes away. Creating a web view during a scroll drops frames, so
-the comment cards on the diff and on the whole-file page reuse web views from a
-`MarkdownWebViewPool`. Only those two screens set the pool in the environment.
-Every `MarkdownView` in a card takes its web view from the pool and returns the
-web view when it goes away.
+the pull request page, the issue page, the diff, and the whole-file page each put
+a `MarkdownWebViewPool` in the environment. Every `MarkdownView` on those screens
+takes its web view from the pool and returns the web view when it goes away.
+
+All of these screens except the diff also call the pool's `warm(for:)` when they
+open. That method creates a web view for each comment, up to `warmLimit`, and
+loads the HTML page in each web view. The first comments then don't wait for
+either step. The diff prepares its cards instead. See [the diff](#the-diff).
+
+On the pull request page and the issue page, two views from `MobileShell` show the
+comments. `ConversationScroll` is the scroll view. It creates its rows lazily, so a
+comment takes a web view from the pool only when the comment is near the screen.
+`ConversationText` shows a comment's text.
+
+A comment's height is unknown until its web view renders it. On the screens
+with a pool, `EstimatedMarkdownView` shows the comment. Until the render finishes, it
+uses the height in `MarkdownHeights`: the height from the last render at that width, or an
+estimate from the length of the text. The view is empty for the first 100 ms, because
+most comments render within that time and laying out the source would slow the scroll. If
+the render takes longer, the view shows the Markdown source until the render finishes. While a comment's images
+load, its view can grow but not shrink. An image's height can be 0 until it loads. If
+the view shrank to fit, it would grow again after the image loaded, and the rows on
+the screen would move.
 
 When a web view goes back to the pool, `MarkdownWebController.reset()` empties the page,
 scrolls it to the top, and removes the handlers for heights, links, and
@@ -1111,11 +1133,11 @@ graph TD
 - **Cards.** Each review thread and each pending comment is a row under its
   line. See [Comments](#comments). A comment renders in a web view, so its
   height is unknown until the render finishes. `CardHeights` stores the measured
-  heights of cards and comments by card width and text size, and until a card
-  has a measured height, it estimates the height from the length of the card's
-  text. When the measured height arrives, the rows under the card move. If the
-  card is above the text that the user is reading, the app also changes the
-  scroll offset, so that text stays in place. A scroll in progress continues.
+  heights of cards by card width and text size. Until a card has been measured,
+  `CardHeights` estimates the height from the length of the card's text. When the
+  measured height arrives, the rows under the card move. If the card is above the
+  text that the user is reading, the app also changes the scroll offset, so that
+  text stays in place. A scroll in progress continues.
 - **Preparing cards.** In the diff, the app creates a card's view before the
   card scrolls into view, so the comments have usually rendered by then. It
   prepares the cards that are less than two screen heights below the screen or
@@ -1124,9 +1146,9 @@ graph TD
   behind the rows, because a web view renders only in the window. `DiffCards`
   releases a card's view when the card is more than half a screen height
   outside that range. The app stops preparing cards during a fast scroll. If a
-  card scrolls into view before its comments have rendered, it shows their
-  Markdown source until they render. On the whole-file page, the app doesn't
-  prepare cards.
+  card scrolls into view before its comments have rendered, they show their
+  Markdown source. See [Markdown](#markdown). On the whole-file page, the app doesn't
+  prepare cards, but it creates web views in the pool when the page opens.
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
   the screen or less than one screen height away. It waits until the user
   scrolls slower than one screen height a second, because the app may

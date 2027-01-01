@@ -283,9 +283,17 @@ var Hermes = (function () {
     if (!lastPayload) return;
     // `window.innerWidth` can already be the view's new width while the layout still has the old one.
     var width = document.documentElement.clientWidth;
-    post({ type: 'height', value: Math.ceil(content.getBoundingClientRect().height), width: width, render: lastPayload.render });
+    var isLoadingImages = Array.from(content.querySelectorAll('img')).some(function (image) { return !image.complete; });
+    post({
+      type: 'height', value: Math.ceil(content.getBoundingClientRect().height), width: width, render: lastPayload.render,
+      isLoadingImages: isLoadingImages
+    });
   }
   new ResizeObserver(postHeight).observe(content);
+  // The ResizeObserver doesn't fire when an image fails to load or has a fixed size, because the content's size
+  // doesn't change. These listeners post the height instead.
+  content.addEventListener('load', postHeight, true);
+  content.addEventListener('error', postHeight, true);
 
   post({ type: 'ready' });
 

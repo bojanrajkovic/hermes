@@ -1,6 +1,7 @@
 import DiffKit
 import Foundation
 import GitHubKit
+@testable import MarkdownUI
 import Testing
 @testable import DiffUI
 
@@ -99,8 +100,8 @@ struct ReviewCardsTests {
         #expect(height(long) > height("one"))
         #expect(height("one", replies: [reply(to: "t")]) > height("one"))
 
-        let estimate = height(long), text = heights.height(ofText: long, in: space)
-        heights[.text(long), space] = text + 50
+        let estimate = height(long), text = heights.texts.height(of: long, width: space.textWidth)
+        heights.texts[long, width: space.textWidth] = text + 50
         #expect(height(long) == estimate + 50)
     }
 
