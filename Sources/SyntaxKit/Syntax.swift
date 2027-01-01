@@ -331,6 +331,54 @@ public enum Syntax {
         }
     }
 
+    /// Finds the lines that use `name` when only this file can use it. Only the declaring file can
+    /// use a Swift declaration marked `private` or `fileprivate`, or a name that a JavaScript or
+    /// TypeScript module declares at its top level without exporting it. The result leaves out uses
+    /// of a local variable or a parameter with the same name.
+    ///
+    /// - Parameters:
+    ///   - name: The exact, case-sensitive identifier.
+    ///   - source: A whole source file.
+    ///   - language: The file's language.
+    /// - Returns: Zero-based line indexes in ascending order, without duplicates. Returns `nil` in
+    ///   these cases:
+    ///   - The file doesn't define `name`, or it imports `name`.
+    ///   - Another file can use one of the file's definitions of `name`.
+    ///   - The language's `visibilityFiles` list is empty.
+    ///   - The source is over the limits.
+    public static func filePrivateReferences(named name: String, in source: String, language: Language) -> [Int]? {
+        guard let visibility = Grammar.visibility(for: language) else { return nil }
+        let definitions = definitions(named: name, in: source, language: language)
+        let text = SourceText(source)
+        guard !definitions.isEmpty, let tree = parse(source, as: language) else { return nil }
+
+        let needle = Array(name.utf16)
+        let context = text.predicateContext
+        var privateStarts: Set<Int> = []
+        for match in visibility.query.execute(in: tree) {
+            for capture in match.captures where capture.index == visibility.privateCapture || capture.index == visibility.exportedCapture {
+                let range = capture.range
+                guard range.length == needle.count, text.units[range.location..<range.upperBound].elementsEqual(needle),
+                    match.allowed(in: context)
+                else { continue }
+                if capture.index == visibility.exportedCapture { return nil }
+                privateStarts.insert(range.location)
+            }
+        }
+        let starts = Set(definitions.map { text.lineStarts[$0.line] + $0.utf16Column })
+        guard starts.isSubset(of: privateStarts), let map = parsedIdentifiers(in: source, language: language) else { return nil }
+
+        // Skip a use that refers to a local variable or a parameter with the same name.
+        let locals = localDeclarations(of: name, in: source, language: language)
+        return map.lines.indices.filter { line in
+            map.lines[line].contains { identifier in
+                guard identifier.name == name else { return false }
+                guard let local = locals?.declaration(line, identifier.range.lowerBound) else { return true }
+                return starts.contains(local.start)
+            }
+        }
+    }
+
     /// Where a local's declared name starts, the scope that it belongs to, and whether it is a parameter.
     private typealias LocalDeclaration = (start: Int, scope: NSRange, isParameter: Bool)
 

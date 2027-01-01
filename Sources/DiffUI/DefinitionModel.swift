@@ -152,8 +152,8 @@ final class DefinitionModel {
                         : "No code in this repository uses “\(name)”."
                 )
                 : .references(found.locations, isTruncated: found.isTruncated)
-            // Every reference to a local is in the clicked file, so the page isn't partial.
-            model.update(page, phase, isPartial: found.isLocal ? false : nil)
+            // Only the clicked file can use the name, so the list is complete even when the tree is partial.
+            model.update(page, phase, isPartial: found.isFileOnly ? false : nil)
         }
     }
 

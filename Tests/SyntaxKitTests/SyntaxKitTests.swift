@@ -90,6 +90,7 @@ private let parsed = Language.allCases.filter { $0 != .plainText }
         #expect(Grammar.highlights(for: language) != nil)
         #expect((Grammar.definitions(for: language) != nil) == !language.definitionFiles.isEmpty)
         #expect((Grammar.locals(for: language) != nil) == !language.localFiles.isEmpty)
+        #expect((Grammar.visibility(for: language) != nil) == !language.visibilityFiles.isEmpty)
     }
 
     /// Copies the built bundles into `Hermes.app/Contents/Resources`, as `build.sh`
@@ -123,6 +124,8 @@ private let parsed = Language.allCases.filter { $0 != .plainText }
                 (Grammar.definitions(for: language, store: store) != nil) == !language.definitionFiles.isEmpty,
                 "\(language)")
             #expect((Grammar.locals(for: language, store: store) != nil) == !language.localFiles.isEmpty, "\(language)")
+            #expect(
+                (Grammar.visibility(for: language, store: store) != nil) == !language.visibilityFiles.isEmpty, "\(language)")
         }
     }
 

@@ -463,6 +463,27 @@ name: another function's local, an object key, or a member such as
 `item.total`. For a local on a deleted line, the search covers the repository
 instead, because a reference row opens the file's new version.
 
+The search also stops at the clicked file when only that file can use the name.
+`Syntax.filePrivateReferences` finds these names from the clicked file's text alone:
+
+| Language | A name that only its file can use |
+| --- | --- |
+| Swift | A declaration marked `private` or `fileprivate`. Other files can still read a `private(set)` property. |
+| TypeScript, TSX, JavaScript | A function, class, variable, interface, type alias, or enum at the file's top level without `export`. An export clause such as `export { a }`, a default export, or an assignment to `module.exports` or `exports` makes it public. |
+
+Every definition of the name in the file must be private. When a file has a
+private `total()` in one type and an internal `total()` in another, the search
+covers the repository. It also covers the repository for a name that the file
+imports, and in every other language:
+
+- In Go and Rust, other files can use an unexported name.
+- In C#, the other parts of a partial class can use a private member.
+- In Python and Ruby, other files can use every top-level name.
+
+A JavaScript file that a page loads as a plain script shares its top-level names
+with the page's other scripts. The search treats those names as private to the
+file.
+
 For any other name, the search covers the repository:
 
 1. `git grep` finds the lines that contain the name as a whole word. It

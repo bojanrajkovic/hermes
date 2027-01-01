@@ -168,8 +168,20 @@ struct LocalDefinitionSearchTests {
             ReferenceLocation(path: "web/card.ts", line: 1, lineText: "  const count = items.length;"),
             ReferenceLocation(path: "web/card.ts", line: 3, lineText: "  return count + total;"),
         ])
-        #expect(found.isLocal)
+        #expect(found.isFileOnly)
         #expect(!found.isTruncated)
+    }
+
+    @Test func aSearchForANameThatOnlyItsFileCanUseReadsOnlyThatFile() async throws {
+        let tree = MemoryTree(files: [
+            "web/a.ts": "const limit = 1;\nexport const twice = limit * 2;\n",
+            "web/b.ts": "const limit = 5;\nexport const half = limit / 2;\n",
+        ])
+
+        let found = try await ReferenceSearch.find(name: "limit", origin: "web/a.ts", in: tree)
+
+        #expect(found.locations.map(\.id) == ["web/a.ts:0", "web/a.ts:1"])
+        #expect(found.isFileOnly)
     }
 
     @Test func aSearchForANameThatIsNotALocalCoversTheWholeTree() async throws {
@@ -179,7 +191,7 @@ struct LocalDefinitionSearchTests {
 
         #expect(withPosition.locations.map(\.id) == ["web/card.ts:3", "web/total.ts:0"])
         #expect(withoutPosition.locations.map(\.id) == ["web/card.ts:1", "web/card.ts:3", "web/total.ts:1"])
-        #expect(!withPosition.isLocal)
+        #expect(!withPosition.isFileOnly)
     }
 
     @Test func aSearchForALocalOnADeletedLineCoversTheWholeTree() async throws {
@@ -188,7 +200,7 @@ struct LocalDefinitionSearchTests {
         let found = try await ReferenceSearch.find(name: "total", origin: "web/card.ts", at: position, in: Self.tree)
 
         #expect(found.locations.map(\.id) == ["web/card.ts:3", "web/total.ts:0"])
-        #expect(!found.isLocal)
+        #expect(!found.isFileOnly)
     }
 
     @Test func aNameWithoutALocalDeclarationIsFoundInTheWholeTree() async throws {

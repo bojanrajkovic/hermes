@@ -165,6 +165,17 @@ extension Language {
         case .bash, .hcl, .json, .yaml, .toml, .html, .css, .plainText: []
         }
     }
+
+    /// The files that make up the query for names that only the declaring file can use. Empty for
+    /// languages where another file can use any name, such as Go and Python.
+    var visibilityFiles: [QueryFile] {
+        switch self {
+        case .swift: [.own("visibility-swift")]
+        case .typescript, .tsx: [.own("visibility-ecmascript"), .own("visibility-typescript")]
+        case .javascript: [.own("visibility-ecmascript")]
+        case .go, .rust, .csharp, .python, .ruby, .bash, .hcl, .json, .yaml, .toml, .html, .css, .plainText: []
+        }
+    }
 }
 
 /// A compiled highlight query and the token kind of each of its captures.
@@ -209,6 +220,15 @@ struct LocalQuery: Sendable {
     let captures: [LocalCapture?]
 }
 
+/// A compiled query for the names that only the declaring file can use.
+struct VisibilityQuery: Sendable {
+    let query: Query
+    /// The capture of a declared name that only the declaring file can use, unless a separate statement exports it.
+    let privateCapture: Int
+    /// The capture of a name that a separate statement exports, such as `a` in `export { a }`.
+    let exportedCapture: Int?
+}
+
 /// Compiles and caches the per-language queries. Compiling one takes tens of
 /// milliseconds, so each is built once per process.
 enum Grammar {
@@ -218,6 +238,7 @@ enum Grammar {
         var highlights: [Language: HighlightQuery?] = [:]
         var definitions: [Language: DefinitionQuery?] = [:]
         var locals: [Language: LocalQuery?] = [:]
+        var visibility: [Language: VisibilityQuery?] = [:]
         var identifierSymbols: [Language: Set<Int>] = [:]
     }
 
@@ -246,6 +267,15 @@ enum Grammar {
             if let cached = cache.locals[language] { return cached }
             let query = locals(for: language, store: .standard)
             cache.locals[language] = .some(query)
+            return query
+        }
+    }
+
+    static func visibility(for language: Language) -> VisibilityQuery? {
+        cache.withLock { cache in
+            if let cached = cache.visibility[language] { return cached }
+            let query = visibility(for: language, store: .standard)
+            cache.visibility[language] = .some(query)
             return query
         }
     }
@@ -296,6 +326,13 @@ enum Grammar {
             query.captureName(for: index).flatMap(LocalCapture.init(rawValue:))
         }
         return LocalQuery(query: query, captures: captures)
+    }
+
+    static func visibility(for language: Language, store: QueryStore) -> VisibilityQuery? {
+        guard let query = compile(language.visibilityFiles, for: language, store: store) else { return nil }
+        let names = (0..<query.captureCount).map { query.captureName(for: $0) }
+        guard let privateCapture = names.firstIndex(of: "private") else { return nil }
+        return VisibilityQuery(query: query, privateCapture: privateCapture, exportedCapture: names.firstIndex(of: "exported"))
     }
 
     /// Concatenates `files` and compiles them for `language`. Returns `nil`, and logs
