@@ -27,6 +27,7 @@ struct IssueRows: View {
                 IssueRow(issue: issue)
             }
             .tint(.primary)
+            .contextMenu { LinkActions(url: issue.url, title: issue.title) }
             // The open issue's row stays highlighted while the issue is on screen.
             .cardRowFill(open == key ? Theme.openRowFill : nil)
         }

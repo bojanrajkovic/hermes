@@ -56,6 +56,7 @@ struct SearchView: View {
                 )
             }
             .tint(.primary)
+            .contextMenu { LinkActions(url: pullRequest.url, title: pullRequest.title) }
         case .issue(let issue, let repository):
             Button {
                 open = result.key
@@ -63,6 +64,7 @@ struct SearchView: View {
                 IssueRow(issue: issue, repositoryName: repository.name)
             }
             .tint(.primary)
+            .contextMenu { LinkActions(url: issue.url, title: issue.title) }
         case .unloaded(let key):
             // The app's `openURL` action loads the item from GitHub, and shows an alert when the load fails.
             action("Open \(key)", detail: "Loads the pull request or issue from GitHub", systemImage: "arrow.down.circle") {

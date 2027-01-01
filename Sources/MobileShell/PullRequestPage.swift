@@ -64,7 +64,7 @@ struct PullRequestPage: View {
         // The reload runs in its own task, so it finishes even if SwiftUI cancels the `refreshable` task.
         .refreshable { await Task { await refresh() }.value }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { OpenOnGitHub(url: pullRequest.url) }
+            ToolbarItem(placement: .topBarTrailing) { ItemMenu(url: pullRequest.url, title: pullRequest.title) }
         }
     }
 
@@ -158,15 +158,29 @@ struct PullRequestPage: View {
     }
 }
 
-/// Opens the page of a pull request or an issue on github.com.
-struct OpenOnGitHub: View {
+/// The toolbar menu on the pull request and issue pages.
+struct ItemMenu: View {
     let url: URL
+    let title: String
 
     var body: some View {
+        Menu("More", systemImage: "ellipsis") { LinkActions(url: url, title: title) }
+    }
+}
+
+/// The actions that share, copy, and open the github.com link of a pull request or an issue.
+/// The toolbar menu on a page and the long-press menu on a list row both show these actions.
+struct LinkActions: View {
+    let url: URL
+    /// The item's title, which the share sheet shows above the link.
+    let title: String
+
+    var body: some View {
+        ShareLink(item: url, preview: SharePreview(title)) { Label("Share…", systemImage: "square.and.arrow.up") }
+        Button("Copy Link", systemImage: "link") { UIPasteboard.general.url = url }
         // Calls `UIApplication.open` instead of `openURL`, because the app's `openURL` action opens a
         // pull request link in the app.
         Button("Open on GitHub", systemImage: "arrow.up.forward.square") { UIApplication.shared.open(url) }
-            .labelStyle(.iconOnly)
     }
 }
 

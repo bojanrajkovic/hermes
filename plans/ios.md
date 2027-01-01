@@ -819,8 +819,11 @@ graph TD
 - **At an accessibility text size**, the Merge menu is under the Review button,
   each row's summary is under its title, and the status line wraps.
   Without these changes, the page would be wider than the list pane.
-- **The Open on GitHub button** is in the navigation bar. It opens the pull
-  request in the browser.
+- **The More menu** is in the navigation bar. Share… opens the system share
+  sheet with the pull request's github.com link, Copy Link puts the link on the
+  pasteboard, and Open on GitHub opens the pull request in the browser. The
+  issue page has the same menu. A long press on a pull request or issue row in
+  a list opens a menu with the same three actions.
 
 The store polls GitHub for the pull request while the page is on screen,
 because the page applies `.showing(.pullRequest(key), in: store)`. A pull down reloads the pull

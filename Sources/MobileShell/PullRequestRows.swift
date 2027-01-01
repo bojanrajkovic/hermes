@@ -38,6 +38,7 @@ struct PullRequestRows: View {
             )
         }
         .tint(.primary)
+        .contextMenu { LinkActions(url: pullRequest.url, title: pullRequest.title) }
         // The open pull request's row stays highlighted while the pull request is on screen.
         .cardRowFill(open == pullRequest.key ? Theme.openRowFill : nil)
     }

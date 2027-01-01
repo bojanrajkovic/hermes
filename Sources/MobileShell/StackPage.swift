@@ -44,6 +44,7 @@ struct StackPage: View {
                     PullRequestRow(pullRequest: member, closedState: member.state)
                 }
                 .tint(.primary)
+                .contextMenu { LinkActions(url: member.url, title: member.title) }
                 .cardRowFill(isCurrent ? Theme.openRowFill : nil)
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
