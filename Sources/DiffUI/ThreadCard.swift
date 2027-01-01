@@ -5,43 +5,75 @@ import HermesUI
 import MarkdownUI
 import SwiftUI
 
+/// The horizontal position of a card in its row.
+struct CardPlace {
+    let rowWidth: CGFloat
+    let x: CGFloat
+    let width: CGFloat
+    /// The edge of the card that has a colored bar: the left one for a card on the old side, and the right one for a
+    /// card on the new side. Nil when the card has no bar, because its position already tells the user
+    /// which line it belongs to.
+    var bar: DiffKit.DiffSide?
+
+    /// Places a card under code that starts at `codeX`. In a narrow row, the card fills the width. In a wide one, it
+    /// starts where the code starts.
+    init(rowWidth: CGFloat, codeX: CGFloat) {
+        self.init(rowWidth: rowWidth, x: 0, width: rowWidth, codeX: codeX)
+    }
+
+    /// Places a card under one half of a split row.
+    ///
+    /// - Parameter codeX: Where the code starts, from the start of the half.
+    init(rowWidth: CGFloat, half: DiffKit.DiffSide, codeX: CGFloat) {
+        self.init(rowWidth: rowWidth, x: half == .left ? 0 : rowWidth / 2, width: rowWidth / 2, codeX: codeX)
+    }
+
+    /// Places a card across the full width of a split row, with a colored bar on the `bar` edge.
+    init(rowWidth: CGFloat, bar: DiffKit.DiffSide) {
+        self.init(rowWidth: rowWidth, codeX: DiffMetrics.gutterPadding)
+        self.bar = bar
+    }
+
+    private init(rowWidth: CGFloat, x: CGFloat, width: CGFloat, codeX: CGFloat) {
+        let margin = DiffMetrics.gutterPadding
+        let inset = width < Theme.cardColumnMinWidth ? margin : codeX
+        self.rowWidth = rowWidth
+        self.x = x + inset
+        self.width = max(min(width - inset - margin, Theme.commentCardMaxWidth), 0)
+    }
+
+    @MainActor var space: CardHeights.Space {
+        CardHeights.Space(width: width, textSize: UIFont.preferredFont(forTextStyle: .body).pointSize)
+    }
+}
+
 /// A review thread or a pending comment, as a card under its line on the diff and on a whole-file page.
 struct ReviewCardView: View {
     let card: ReviewCard
     let files: ChangedFiles
     let review: ReviewModel
-    /// The width of the row that the card is in.
-    let width: CGFloat
-    /// Where the row's code starts.
-    let codeX: CGFloat
+    let place: CardPlace
     /// Tells the card when the diff scrolls too fast to render comments. Nil on a whole-file page.
     var scroll: CardScroll?
     /// Called when the size of the card, with the padding above and below it, changes. The argument is the height.
     var onHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
-        let frame = Self.frame(inWidth: width, codeX: codeX)
         ReviewCardContent(card: card, files: files, review: review)
-            .environment(\.commentSpace, CommentSpace(heights: files.cardHeights, space: Self.space(inWidth: width, codeX: codeX), scroll: scroll))
-            .frame(width: frame.width)
-            .padding(.leading, frame.minX)
+            .environment(\.commentSpace, CommentSpace(heights: files.cardHeights, space: place.space, scroll: scroll))
+            .frame(width: place.width)
+            .overlay(alignment: place.bar == .left ? .leading : .trailing) {
+                if let bar = place.bar {
+                    (bar == .left ? DiffColors.removedText : DiffColors.addedText).frame(width: DiffMetrics.changeBarWidth)
+                }
+            }
+            .clipShape(.rect(cornerRadius: Theme.cardCornerRadius))
+            .padding(.leading, place.x)
             .padding(.vertical, Theme.rowDetailSpacing)
-            .frame(width: width, alignment: .leading)
+            .frame(width: place.rowWidth, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             // Observe the whole size, so `onHeight` also runs when only the width changes.
             .onGeometryChange(for: CGSize.self) { $0.size } action: { onHeight($0.height.rounded(.up)) }
-    }
-
-    /// Returns the card's horizontal position in a row that is `width` points wide. In a narrow row, the card
-    /// fills the width. In a wide one, it starts where the code starts.
-    static func frame(inWidth width: CGFloat, codeX: CGFloat) -> CGRect {
-        let margin = DiffMetrics.gutterPadding
-        let x = width < Theme.cardColumnMinWidth ? margin : codeX
-        return CGRect(x: x, y: 0, width: max(min(width - x - margin, Theme.commentCardMaxWidth), 0), height: 0)
-    }
-
-    static func space(inWidth width: CGFloat, codeX: CGFloat) -> CardHeights.Space {
-        CardHeights.Space(width: frame(inWidth: width, codeX: codeX).width, textSize: UIFont.preferredFont(forTextStyle: .body).pointSize)
     }
 }
 

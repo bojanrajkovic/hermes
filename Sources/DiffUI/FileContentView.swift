@@ -248,7 +248,8 @@ private struct LineCards: View {
             VStack(spacing: 0) {
                 ForEach(cards) { card in
                     ReviewCardView(
-                        card: card, files: files, review: review, width: marks.width, codeX: CodeLineRow.codeX(digits: digits, metrics: metrics)
+                        card: card, files: files, review: review,
+                        place: CardPlace(rowWidth: marks.width, codeX: CodeLineRow.codeX(digits: digits, metrics: metrics))
                     )
                 }
             }

@@ -75,6 +75,36 @@ struct RowTests {
         #expect(Set(split.map(\.id)).isSubset(of: Set(unified.map(\.id))))
     }
 
+    @Test func firstIndexFindsTheSplitRowThatShowsALineOnEitherSide() {
+        let id = { (line: DiffLine.Numbers) in RowID(file: files[0].id, item: .line(line)) }
+        let split = diffRows(file: files[0], expansion: FileExpansion(), layout: .split, text: plain)
+        #expect(split.firstIndex(showing: id(.deletion(old: 5))) == 3)
+        #expect(split.firstIndex(showing: id(.addition(new: 5))) == 3)
+        #expect(split.firstIndex(showing: id(.addition(new: 6))) == 4)
+        #expect(split.firstIndex(showing: id(.deletion(old: 21))) == 9)
+        #expect(split.firstIndex(showing: id(.deletion(old: 6))) == nil)
+        #expect(split.firstIndex(showing: RowID(file: "another.swift", item: .line(.deletion(old: 5)))) == nil)
+
+        let unified = diffRows(file: files[0], expansion: FileExpansion(), layout: .unified, text: plain)
+        #expect(unified.firstIndex(showing: id(.deletion(old: 5))) == 3)
+        #expect(unified.firstIndex(showing: id(.addition(new: 5))) == 4)
+    }
+
+    @Test func indexReturnsTheHalfAtAPointAndNilForAnEmptyHalf() {
+        let split = diffRows(file: files[0], expansion: FileExpansion(), layout: .split, text: plain)
+        func line(_ row: Int, at x: CGFloat) -> DiffLine.Numbers? {
+            let sides = lineSides(of: split[row].kind, digits: 3, width: 400, metrics: DiffMetrics())
+            return sides.index(at: x).flatMap { sides[$0].cell?.line.numbers }
+        }
+        #expect(line(3, at: 0) == .deletion(old: 5))
+        #expect(line(3, at: 199) == .deletion(old: 5))
+        #expect(line(3, at: 200) == .addition(new: 5))
+        #expect(line(3, at: 400) == nil)
+        // The fifth row has an added line without a deleted line beside it.
+        #expect(line(4, at: 100) == nil)
+        #expect(line(4, at: 300) == .addition(new: 6))
+    }
+
     @Test func expansionRevealsLinesOnTheSideThatWasAsked() throws {
         var expansion = FileExpansion(regions: files[0].hiddenRegions(newText: greeterText))
         #expect([0, 1, 2].map(expansion.hidden) == [2, 12, 7])

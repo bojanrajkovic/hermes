@@ -19,6 +19,12 @@ struct DiffSection: Equatable {
     /// The file's path, which determines the language of its code.
     var path: String { diff.path }
 
+    /// Returns the comment badge of each side of a row. An unchanged line has its badge on the new side.
+    func badges(of row: DiffRow) -> [DiffKit.DiffSide: LineBadge] {
+        guard !badges.isEmpty else { return [:] }
+        return row.cells.reduce(into: [:]) { $0[$1.line.numbers.side] = badges[$1.line.numbers] }
+    }
+
     /// Returns whether each row has the same height, at every width, as the row at the same index
     /// in `other`.
     func hasHeights(of other: DiffSection) -> Bool {
@@ -41,8 +47,8 @@ extension DiffRow {
             case .context: " " + cell.line.text
             }
         case .hunk(let header): "@@" + header.heading
-        case .card(.thread(let thread, _)): "thread " + thread.id
-        case .card(.draft(let draft)): "draft \(draft.id)"
+        case .card(.thread(let thread, _), _): "thread " + thread.id
+        case .card(.draft(let draft), _): "draft \(draft.id)"
         case .notice, .split(nil, nil): ""
         }
     }
@@ -73,7 +79,7 @@ func matchingRows<Key: Hashable>(from old: [Key], to new: [Key]) -> [Int: Int] {
 }
 
 /// Builds the iOS diff's sections, one for each file in the diff's order. The cards of a line's threads and
-/// pending comments follow the line's row.
+/// pending comments follow the line's row. When both lines of a split row have cards, the deleted line's cards are first.
 ///
 /// - Parameter expanded: The resolved threads that the user has expanded.
 @MainActor
@@ -84,10 +90,13 @@ func diffSections(
     return files.map { file in
         var rows = file.isCollapsed ? [] : file.rows
         if !rows.isEmpty, let cards = review?.cards(in: file.id, expanded: expanded), !cards.isEmpty {
-            rows = rows.flatMap { row -> [DiffRow] in
-                guard case .line(let line) = row.id.item, let cards = cards[line] else { return [row] }
-                return [row] + cards.map { DiffRow(id: RowID(file: file.id, item: $0.id), kind: .card($0)) }
+            var cardRows: [Int: [DiffRow]] = [:]
+            for (line, cards) in cards {
+                guard let index = rows.firstIndex(showing: RowID(file: file.id, item: .line(line))) else { continue }
+                let new = cards.map { DiffRow(id: RowID(file: file.id, item: $0.id), kind: .card($0, side: line.side)) }
+                cardRows[index] = line.side == .left ? new + (cardRows[index] ?? []) : (cardRows[index] ?? []) + new
             }
+            rows = rows.enumerated().flatMap { [$1] + (cardRows[$0] ?? []) }
         }
         return DiffSection(
             diff: file.diff, rows: rows, digits: file.gutterDigits,
@@ -142,12 +151,12 @@ struct DiffScrollLayout {
 
     /// Returns a copy of this layout in which the cards have the heights that `height` returns. Returns nil
     /// when every card already has that height.
-    func resizingCards(_ height: (ReviewCard, DiffSection) -> CGFloat) -> DiffScrollLayout? {
+    func resizingCards(_ height: (ReviewCard, DiffKit.DiffSide, DiffSection) -> CGFloat) -> DiffScrollLayout? {
         var hasChanged = false
         let heights = sections.indices.map { section in
             zip(sections[section].rows, rowHeights(ofSection: section)).map { row, old in
-                guard case .card(let card) = row.kind else { return old }
-                let new = height(card, sections[section])
+                guard case .card(let card, let side) = row.kind else { return old }
+                let new = height(card, side, sections[section])
                 if new != old { hasChanged = true }
                 return new
             }
@@ -239,11 +248,12 @@ struct DiffScrollLayout {
         place.row.map { sections[place.section].rows[$0].id } ?? RowID(file: sections[place.section].file, item: .header)
     }
 
-    /// Finds the header or row with an ID. Returns the file's header when the file is collapsed or
-    /// no longer has the row. Returns nil when the diff no longer has the file.
+    /// Finds the header or row with an ID. For a deleted line's ID, finds the row that shows the line in
+    /// either layout. Returns the file's header when the file is collapsed or no longer has the row.
+    /// Returns nil when the diff no longer has the file.
     func place(of id: RowID) -> Place? {
         guard let section = sections.firstIndex(where: { $0.file == id.file }) else { return nil }
-        return Place(section: section, row: id.item == .header ? nil : sections[section].rows.firstIndex { $0.id == id })
+        return Place(section: section, row: id.item == .header ? nil : sections[section].rows.firstIndex(showing: id))
     }
 
     /// Returns whether any part of a row is between two positions in the scroll. Returns false for a row that
@@ -280,12 +290,14 @@ struct DiffScrollLayout {
         for section in stride(from: start.section, through: 0, by: -1) {
             guard let newSection = newSections[sections[section].file] else { continue }
             let rows = sections[section].rows, after = new.sections[newSection]
-            let newRows = sections[section].diff == after.diff
+            let hasSameDiff = sections[section].diff == after.diff
+            let newRows = hasSameDiff
                 ? matchingRows(from: rows.map(\.id), to: after.rows.map(\.id))
                 : matchingRows(from: rows.map(\.text), to: after.rows.map(\.text))
             let last = section == start.section ? start.row ?? -1 : rows.count - 1
             for row in stride(from: last, through: 0, by: -1) {
-                guard let newRow = newRows[row] else { continue }
+                // In the split layout, a deleted line can share its row with an added line.
+                guard let newRow = newRows[row] ?? (hasSameDiff ? after.rows.firstIndex(showing: rows[row].id) : nil) else { continue }
                 let (place, newPlace) = (Place(section: section, row: row), Place(section: newSection, row: newRow))
                 let moved = new.top(of: newPlace) - top(of: place)
                 // When the user scrolls up, a card enters at the top of the screen, and its height is measured

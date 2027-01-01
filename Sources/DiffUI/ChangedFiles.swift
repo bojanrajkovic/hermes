@@ -77,7 +77,10 @@ func changedFilesTree(shown: MemoryTree, readingFrom tree: any SourceTree) async
 /// An identifier that the diff marks: the one whose definition is shown, or the one that
 /// "Show in Diff" scrolled to.
 struct SymbolMark: Equatable {
-    let row: RowID
+    let file: FileDiff.ID
+    let line: DiffLine.Numbers
+    /// The half of a split row that has the mark. Both halves of a split row can show `line`.
+    let side: DiffKit.DiffSide
     /// UTF-16 offsets in the line's text.
     let range: Range<Int>
 }
@@ -271,8 +274,9 @@ public final class ChangedFiles {
     private func showInvented(_ file: FileModel) {
         jump(to: file)
         if let inventedLookup {
-            guard let index = file.rows.firstIndex(where: { $0.cells.first?.line.text.contains(inventedLookup.name) == true }) else { return }
-            mark = mark(of: inventedLookup.name, on: file.rows[index], in: file)
+            let lines = file.rows.map { $0.cells.last?.line }
+            guard let index = lines.firstIndex(where: { $0?.text.contains(inventedLookup.name) == true }), let line = lines[index] else { return }
+            mark = mark(of: inventedLookup.name, on: line, in: file)
             // The marked line shows above the sheet, as it does after a tap.
             model.scroll.scroll(to: file.rows[max(index - 3, 0)].id)
             model.definitions.lookUp(
@@ -305,16 +309,18 @@ public final class ChangedFiles {
     }
 
     /// Looks up the definition of an identifier that the user tapped in the diff, and marks the identifier.
-    func lookUp(_ identifier: Identifier, on row: RowID, in path: String) {
-        let mark = SymbolMark(row: row, range: identifier.range)
+    ///
+    /// - Parameter side: The side that the user tapped. The old side's lines are in the file's old version.
+    func lookUp(_ identifier: Identifier, on line: DiffLine.Numbers, side: DiffKit.DiffSide, of file: FileDiff) {
+        let mark = SymbolMark(file: file.id, line: line, side: side, range: identifier.range)
         self.mark = mark
-        model.definitions.lookUp(name: identifier.name, from: path, at: position(of: mark))
+        model.definitions.lookUp(name: identifier.name, from: file.path, at: position(of: mark))
     }
 
     /// Returns where a marked identifier is in its file.
     private func position(of mark: SymbolMark) -> IdentifierPosition? {
-        guard case .line(let numbers) = mark.row.item, let file = model.files.first(where: { $0.id == mark.row.file }) else { return nil }
-        return IdentifierPosition(on: numbers, column: mark.range.lowerBound, of: file.diff)
+        guard let file = model.files.first(where: { $0.id == mark.file }) else { return nil }
+        return IdentifierPosition(on: mark.line, side: mark.side, column: mark.range.lowerBound, of: file.diff)
     }
 
     /// Looks up the definition of an identifier that the user tapped on the whole-file page of `path`.
@@ -334,14 +340,18 @@ public final class ChangedFiles {
         model.definitions.searchAgain()
     }
 
-    /// Closes the definition sheet and every whole-file page, scrolls the diff to a row, and marks
-    /// `name` on the row. Expands the row's file if the file is collapsed.
+    /// Closes the definition sheet and every whole-file page, scrolls the diff to a line, and marks
+    /// `name` on the line. Expands the line's file if the file is collapsed.
+    ///
+    /// - Parameter row: The ID that the line's row has in the unified layout.
     func showInDiff(_ row: RowID, name: String) {
-        guard let file = model.files.first(where: { $0.id == row.file }) else { return }
+        guard case .line(let numbers) = row.item, let file = model.files.first(where: { $0.id == row.file }) else { return }
         // The app holds back a large file's rows until the user asks for them. Load them now.
-        if !file.rows.contains(where: { $0.id == row }) { model.showLargeDiff(file) }
-        guard let shown = file.rows.first(where: { $0.id == row }) else { return }
-        mark = mark(of: name, on: shown, in: file)
+        if file.rows.firstIndex(showing: row) == nil { model.showLargeDiff(file) }
+        guard let index = file.rows.firstIndex(showing: row),
+              let line = file.rows[index].cells.first(where: { $0.line.numbers == numbers })?.line
+        else { return }
+        mark = mark(of: name, on: line, in: file)
         model.reveal(row)
         model.definitions.reset()
         openedFiles = []
@@ -356,15 +366,17 @@ public final class ChangedFiles {
         openedFiles = []
     }
 
-    /// Returns the mark for `name` on a row of `file`. It marks the first identifier with that
+    /// Returns the mark for `name` on a line of `file`. It marks the first identifier with that
     /// name. Parsing a line on its own can miss an identifier, so the fallback is the first
     /// occurrence of the name in the line's text.
-    private func mark(of name: String, on row: DiffRow, in file: FileModel) -> SymbolMark? {
-        guard let text = row.cells.first?.line.text else { return nil }
-        let identifiers = Syntax.identifiers(in: text, language: Language(path: file.diff.path)).lines.first ?? []
-        if let identifier = identifiers.first(where: { $0.name == name }) { return SymbolMark(row: row.id, range: identifier.range) }
-        let range = (text as NSString).range(of: name)
-        return range.location == NSNotFound ? nil : SymbolMark(row: row.id, range: range.location..<NSMaxRange(range))
+    private func mark(of name: String, on line: DiffLine, in file: FileModel) -> SymbolMark? {
+        func mark(_ range: Range<Int>) -> SymbolMark {
+            SymbolMark(file: file.id, line: line.numbers, side: line.numbers.side, range: range)
+        }
+        let identifiers = Syntax.identifiers(in: line.text, language: Language(path: file.diff.path)).lines.first ?? []
+        if let identifier = identifiers.first(where: { $0.name == name }) { return mark(identifier.range) }
+        let range = (line.text as NSString).range(of: name)
+        return range.location == NSNotFound ? nil : mark(range.location..<NSMaxRange(range))
     }
 
     // MARK: File contents

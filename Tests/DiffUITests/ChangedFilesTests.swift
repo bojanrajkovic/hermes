@@ -126,6 +126,21 @@ struct RowHeightChangeTests {
         let lines = file.hunks[0].lines
         #expect(!row(lines[0]).hasHeight(of: row(lines[1])))
     }
+
+    @Test func aSplitRowKeepsItsHeightUntilTheLineOnEitherSideChanges() {
+        let lines = file.hunks[0].lines
+        func split(_ old: DiffLine?, _ new: DiffLine?, color: Bool = false) -> DiffRow {
+            func cell(_ line: DiffLine?) -> LineCell? { line.flatMap { row($0, color: color).cells.first } }
+            return DiffRow(id: RowID(file: file.id, item: .end), kind: .split(old: cell(old), new: cell(new)))
+        }
+        let pair = split(lines[2], lines[3])
+        #expect(pair.hasHeight(of: split(lines[2], lines[3], color: true)))
+        #expect(!pair.hasHeight(of: split(lines[1], lines[3])))
+        #expect(!pair.hasHeight(of: split(lines[2], lines[4])))
+        #expect(!pair.hasHeight(of: split(nil, lines[3])))
+        // The code wraps at a different width in the unified layout.
+        #expect(!split(nil, lines[3]).hasHeight(of: row(lines[3])))
+    }
 }
 
 struct FileNameTests {

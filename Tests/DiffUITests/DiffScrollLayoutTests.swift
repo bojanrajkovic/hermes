@@ -158,6 +158,22 @@ struct DiffScrollLayoutTests {
         #expect(before.visibleTop(keeping: 170, in: layout(of: files)) == 210)
     }
 
+    @Test func aDeletedLineKeepsItsPlaceWhenTheLayoutPairsItWithAnAddedLine() {
+        // Ten lines replace ten others, so the unified layout has 21 rows and the split layout has 11.
+        func lines(_ marker: String) -> String { (1...10).map { "\(marker)\(marker)\($0)\n" }.joined() }
+        let diff = Diff(parsing: "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,10 +1,10 @@\n" + lines("-") + lines("+"))
+        let file = FileModel(diff: diff.files[0], layout: .unified)
+        let before = layout(of: [file])
+        // Deleted line 8 is under the header.
+        #expect(before.topPlace(visibleTop: 160) == place(0, 8))
+        file.layout = .split
+        let after = layout(of: [file])
+        #expect(before.visibleTop(keeping: 160, in: after) == 160)
+        #expect(after.place(of: before.id(of: place(0, 8))) == place(0, 8))
+        // Added line 8 moves up ten rows, because the deleted lines no longer have rows of their own.
+        #expect(before.visibleTop(keeping: 360, in: after) == 160)
+    }
+
     @Test func aRepeatedRowMatchesOnlyNextToAMatchedRow() {
         // The "}" at 0 in the new rows is a new line, so no old row matches it.
         #expect(matchingRows(from: ["a", "}", "b", "}"], to: ["}", "x", "a", "}", "c", "b", "}"]) == [0: 2, 1: 3, 2: 5, 3: 6])

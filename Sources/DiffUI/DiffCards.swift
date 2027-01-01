@@ -30,7 +30,7 @@ final class DiffCards {
     /// before the card is on the screen.
     func prepare(_ card: ReviewCardView, of row: RowID, height: CGFloat, under parent: UIViewController?) {
         let controller = controller(showing: card, of: row, under: parent)
-        controller.view.frame = CGRect(x: 0, y: 0, width: card.width, height: height)
+        controller.view.frame = CGRect(x: 0, y: 0, width: card.place.rowWidth, height: height)
         holder.addSubview(controller.view)
         if controller.parent != nil { controller.didMove(toParent: controller.parent) }
     }
