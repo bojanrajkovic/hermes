@@ -25,6 +25,39 @@ public enum SearchQuery: Equatable, Sendable {
     }
 }
 
+/// Returns the query that the iOS app's Search tab sends to GitHub when the user types `text`.
+///
+/// The search covers the account `owner`, unless `text` already has a qualifier that selects an
+/// account or a repository: `repo:`, `org:`, `user:`, or `owner:`. A negated qualifier, such as `-repo:`, only
+/// leaves repositories out, so the search still covers the account.
+public func gitHubSearchText(for text: String, in owner: String) -> String {
+    // GitHub accepts `user:` for an organization too.
+    withoutQuotes(text).contains(/(?:^|[\s(])(?:repo|org|user|owner):/.ignoresCase()) ? text : "\(text) user:\(owner)"
+}
+
+/// Removes each quoted phrase from `text`. GitHub treats everything inside quotes as words to search for,
+/// even text such as `repo:`.
+private func withoutQuotes(_ text: String) -> String {
+    text.replacing(/"[^"]*"/, with: "")
+}
+
+/// Removes these rows from `found`, the results of GitHub's search:
+///
+/// - pull requests and issues that the iOS app's Search tab already lists, and duplicates of items from an earlier page
+/// - ignored repositories and their items, unless the user's `text` has a `repo:` qualifier
+///
+/// - Parameter listed: The loaded pull requests and issues, which the tab shows above GitHub's results.
+public func unlistedResults(
+    of found: GitHubSearchResults, for text: String, listed: [SearchResult], ignoring ignored: Set<RepositoryRef>
+) -> GitHubSearchResults {
+    let ignored = withoutQuotes(text).contains(/(?:^|[\s(])repo:/.ignoresCase()) ? [] : ignored
+    var seen = Set(listed.map(\.key))
+    var results = found
+    results.items.hits = found.items.hits.filter { !ignored.contains($0.key.repository) && seen.insert($0.key).inserted }
+    results.repositories = found.repositories.filter { !ignored.contains($0.ref) }
+    return results
+}
+
 /// Scores how well `query` matches `candidate`, ignoring case. Every word of
 /// the query must appear in the candidate as a subsequence.
 ///

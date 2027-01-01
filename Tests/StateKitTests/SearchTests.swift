@@ -138,3 +138,50 @@ import Testing
         #expect(keys("bojan/airway#95") == [ignoredKey])
     }
 }
+
+@Suite struct GitHubSearchTextTests {
+    @Test(arguments: ["relay socket", "is:merged relay", "-repo:octocat/hermes relay", #""set repo: first""#, "myrepo:x", "relay"])
+    func addsTheAccountWhenNoQualifierNamesRepositories(text: String) {
+        #expect(gitHubSearchText(for: text, in: "monalisa") == "\(text) user:monalisa")
+    }
+
+    @Test(arguments: ["repo:octocat/hermes relay", "relay org:acme", "user:octocat", "owner:octocat relay", "Repo:octocat/hermes", "(repo:a/b OR repo:a/c)"])
+    func returnsTheTextUnchangedWhenAQualifierNamesRepositories(text: String) {
+        #expect(gitHubSearchText(for: text, in: "monalisa") == text)
+    }
+}
+
+@Suite struct UnlistedResultsTests {
+    private func hit(_ repository: RepositoryRef, _ number: Int) -> ItemHit {
+        ItemHit(key: ItemKey(repository: repository, number: number), kind: .issue(.closed), title: "Notes", author: nil, updatedAt: .now)
+    }
+
+    private func unlisted(
+        _ hits: [ItemHit], for text: String = "notes", listed: [SearchResult] = [], ignoring ignored: Set<RepositoryRef> = []
+    ) -> GitHubSearchResults {
+        let repositories = [airway, repairScripts].map { RepositoryHit(ref: $0, isPrivate: false, description: nil) }
+        let found = GitHubSearchResults(items: ItemHits(hits: hits, totalCount: 9, nextCursor: "c1"), repositories: repositories)
+        return unlistedResults(of: found, for: text, listed: listed, ignoring: ignored)
+    }
+
+    @Test func leavesOutListedItemsAndDuplicates() {
+        let results = unlisted(
+            [hit(airway, 95), hit(airway, 7), hit(repairScripts, 95), hit(airway, 7)],
+            listed: [.pullRequest(pullRequest(95, title: "Notes"))]
+        )
+        #expect(results.items.hits.map(\.key) == [ItemKey(repository: airway, number: 7), ItemKey(repository: repairScripts, number: 95)])
+        #expect(results.items.nextCursor == "c1")
+    }
+
+    @Test func leavesOutIgnoredRepositoriesUnlessTheTextHasARepoQualifier() {
+        let hits = [hit(airway, 7), hit(repairScripts, 8)]
+        let ignoring = unlisted(hits, ignoring: [airway])
+        #expect(ignoring.items.hits.map(\.key.repository) == [repairScripts])
+        #expect(ignoring.repositories.map(\.ref) == [repairScripts])
+
+        let named = unlisted(hits, for: "repo:\(airway) notes", ignoring: [airway])
+        #expect(named.items.hits == hits)
+        #expect(named.repositories.count == 2)
+        #expect(unlisted(hits, for: "org:bojan notes", ignoring: [airway]).items.hits.count == 1)
+    }
+}

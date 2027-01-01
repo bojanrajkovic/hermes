@@ -245,7 +245,9 @@ What is built and works, and what is known not to work or is unverified.
   [plans/ios.md](plans/ios.md#the-comment-box).
 - The Search tab finds the loaded pull requests and issues by title, and by a
   reference such as `repo#123`. For a reference to a number that isn't
-  loaded, the tab shows a row that loads the item from GitHub.
+  loaded, the tab shows a row that loads the item from GitHub. When the
+  user types words, the tab also lists the pull requests, issues, and
+  repositories that GitHub's search finds. See [plans/ios.md](plans/ios.md#search-on-github).
 - The account menu has a picker for the owner whose lists show: the user, or
   one of the user's organizations. The app saves the selection for the next launch.
 - The user can ignore a repository by swiping its row in the Repositories tab.
@@ -499,6 +501,8 @@ What is built and works, and what is known not to work or is unverified.
   the simulator, with invented data and with data that a debug build loaded
   from GitHub using `HERMES_TOKEN`. Nobody has used them on a phone or an
   iPad.
+- **GitHub's results in the iOS Search tab.** They were checked in the simulator
+  with invented data. Nobody has signed in to the app and searched GitHub.
 - **File contents on iOS on a device.** In the simulator, a debug build
   showed a public pull request's hidden lines, a whole file, and a rendered
   Markdown file. It read them once from the downloaded repository and once
