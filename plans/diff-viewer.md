@@ -456,6 +456,15 @@ right-click menu, lists the lines that use it. The list opens as a page in the
 popover or pane that shows definitions, so Back and Forward move between
 reference lists and definitions.
 
+When the clicked name is a local variable or a parameter,
+`Syntax.localReferences` returns the lines of the clicked file that use that
+local, and the search stops there. The list leaves out anything else with that
+name: another function's local, an object key, or a member such as
+`item.total`. For a local on a deleted line, the search covers the repository
+instead, because a reference row opens the file's new version.
+
+For any other name, the search covers the repository:
+
 1. `git grep` finds the lines that contain the name as a whole word. It
    searches files in path order and stops at 500 lines
    (`SourceTreeLimits.matches`). When it stops

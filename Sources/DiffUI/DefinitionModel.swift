@@ -103,7 +103,7 @@ final class DefinitionModel {
     func lookUp(_ lookup: Lookup = .definition, name: String, from origin: String, at position: IdentifierPosition? = nil) {
         switch lookup {
         case .definition: findDefinition(of: name, from: origin, at: position)
-        case .references: findReferences(to: name, from: origin)
+        case .references: findReferences(to: name, from: origin, at: position)
         }
     }
 
@@ -138,20 +138,22 @@ final class DefinitionModel {
         }
     }
 
-    private func findReferences(to name: String, from origin: String) {
-        let page = push(name: name, origin: origin, lookup: .references, phase: .searching(fetchStatus))
+    private func findReferences(to name: String, from origin: String, at position: IdentifierPosition?) {
+        let page = push(name: name, origin: origin, lookup: .references, position: position, phase: .searching(fetchStatus))
         run(on: page, failure: "Couldn't Find References") { [tree] model in
             let tree = try await tree()
             model.update(page, .searching("Searching for uses of “\(name)”…"), isPartial: tree.isPartial)
-            let found = try await ReferenceSearch.find(name: name, origin: origin, in: tree)
-            model.update(page, found.locations.isEmpty
+            let found = try await ReferenceSearch.find(name: name, origin: origin, at: position, in: tree)
+            let phase: Page.Phase = found.locations.isEmpty
                 ? .message(
                     title: "No References Found",
                     detail: tree.isPartial
                         ? "None of this pull request's changed files uses “\(name)”."
                         : "No code in this repository uses “\(name)”."
                 )
-                : .references(found.locations, isTruncated: found.isTruncated))
+                : .references(found.locations, isTruncated: found.isTruncated)
+            // Every reference to a local is in the clicked file, so the page isn't partial.
+            model.update(page, phase, isPartial: found.isLocal ? false : nil)
         }
     }
 

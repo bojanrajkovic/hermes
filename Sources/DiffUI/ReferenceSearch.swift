@@ -15,6 +15,8 @@ struct ReferenceLocation: Hashable, Sendable, Identifiable {
 
 /// Finds the lines in a source tree that use a name. All of its work runs off the main actor.
 ///
+/// For a local variable or a parameter, the search reads only the clicked file and returns the
+/// lines that use that local. For any other name, it searches the whole tree.
 /// `git grep` finds the lines that contain the name as a whole word. In a file
 /// that tree-sitter can parse, the search keeps only the lines where the name
 /// is an identifier, so it leaves out comments and strings. In other files,
@@ -25,12 +27,36 @@ enum ReferenceSearch {
         let locations: [ReferenceLocation]
         /// True when grep stopped at its match limit or more files matched than the search read.
         let isTruncated: Bool
+        /// True when the name is a local variable or a parameter, so the search read only the clicked file.
+        var isLocal = false
     }
 
     /// The maximum number of files that one search reads and parses.
     static let fileLimit = 100
 
-    static func find(name: String, origin: String, in tree: any SourceTree, fileLimit: Int = fileLimit) async throws -> Found {
+    /// Returns the lines of `origin` that use the local variable or parameter that `name` refers to at
+    /// `position`. Returns `nil` when the name isn't a local there.
+    private static func local(name: String, origin: String, at position: IdentifierPosition, in tree: any SourceTree) async -> Found? {
+        // shortcut: `find` searches the whole tree for a name on a deleted line, because a reference row
+        // opens the file's new version. Search the old version when reference pages can show it.
+        guard position.oldVersion == nil, let source = try? await tree.readFile(origin),
+            let lines = Syntax.localReferences(
+                named: name, in: source, language: Language(path: origin), line: position.line, utf16Column: position.column)
+        else { return nil }
+        let texts = source.components(separatedBy: "\n")
+        let matches = lines.map { GrepMatch(path: origin, line: $0 + 1, text: String(texts[$0].prefix(SourceTreeLimits.lineLength))) }
+        return Found(locations: confirmed(matches, lines: nil), isTruncated: false, isLocal: true)
+    }
+
+    /// Finds the lines that use `name`. For a local variable or a parameter at `position`, the search
+    /// reads only `origin`; for any other name, it searches the whole tree.
+    ///
+    /// - Parameter position: Where the identifier is in `origin`. When it's nil, `find` searches the whole tree.
+    static func find(
+        name: String, origin: String, at position: IdentifierPosition? = nil, in tree: any SourceTree, fileLimit: Int = fileLimit
+    ) async throws -> Found {
+        if let position, let local = await local(name: name, origin: origin, at: position, in: tree) { return local }
+
         let matches = try await tree.grep(word: name)
         // Treat exactly the limit as capped, because grep doesn't report whether more matches remained.
         let isCapped = matches.count >= SourceTreeLimits.matches

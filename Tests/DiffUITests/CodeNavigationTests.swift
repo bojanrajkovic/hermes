@@ -160,6 +160,37 @@ struct LocalDefinitionSearchTests {
         ))
     }
 
+    @Test func aLocalsReferencesAreOnlyInItsFile() async throws {
+        let found = try await ReferenceSearch.find(
+            name: "count", origin: "web/card.ts", at: IdentifierPosition(line: 3, column: 9), in: Self.tree)
+
+        #expect(found.locations == [
+            ReferenceLocation(path: "web/card.ts", line: 1, lineText: "  const count = items.length;"),
+            ReferenceLocation(path: "web/card.ts", line: 3, lineText: "  return count + total;"),
+        ])
+        #expect(found.isLocal)
+        #expect(!found.isTruncated)
+    }
+
+    @Test func aSearchForANameThatIsNotALocalCoversTheWholeTree() async throws {
+        let withPosition = try await ReferenceSearch.find(
+            name: "total", origin: "web/card.ts", at: IdentifierPosition(line: 3, column: 17), in: Self.tree)
+        let withoutPosition = try await ReferenceSearch.find(name: "count", origin: "web/card.ts", in: Self.tree)
+
+        #expect(withPosition.locations.map(\.id) == ["web/card.ts:3", "web/total.ts:0"])
+        #expect(withoutPosition.locations.map(\.id) == ["web/card.ts:1", "web/card.ts:3", "web/total.ts:1"])
+        #expect(!withPosition.isLocal)
+    }
+
+    @Test func aSearchForALocalOnADeletedLineCoversTheWholeTree() async throws {
+        let position = IdentifierPosition(on: .deletion(old: 2), column: 8, of: Self.diff.files[0])
+
+        let found = try await ReferenceSearch.find(name: "total", origin: "web/card.ts", at: position, in: Self.tree)
+
+        #expect(found.locations.map(\.id) == ["web/card.ts:3", "web/total.ts:0"])
+        #expect(!found.isLocal)
+    }
+
     @Test func aNameWithoutALocalDeclarationIsFoundInTheWholeTree() async throws {
         let topLevel = DefinitionSearch.Outcome.found([
             DefinitionLocation(path: "web/total.ts", line: 0, kind: .constant, lineText: "export const total = 1;")
@@ -282,6 +313,18 @@ struct DefinitionModelTests {
         #expect(page.isPartial)
         #expect(page.lookup == .references)
         #expect(page.origin == "a.swift")
+    }
+
+    @Test func aLocalsReferencesInAPartialTreeAreNotPartial() async throws {
+        let model = DefinitionModel(fetchStatus: "")
+        model.tree = { MemoryTree(files: ["a.swift": "func f() {\n    let total = 1\n    print(total)\n}"], isPartial: true) }
+
+        model.lookUp(.references, name: "total", from: "a.swift", at: IdentifierPosition(line: 2, column: 10))
+        let page = try await settled(model)
+
+        #expect(!page.isPartial)
+        guard case .references(let locations, _) = page.phase else { Issue.record("expected references"); return }
+        #expect(locations.map(\.line) == [1, 2])
     }
 }
 

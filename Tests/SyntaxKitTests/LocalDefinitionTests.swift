@@ -292,3 +292,50 @@ private struct Lookup: CustomTestStringConvertible {
         Lookup(.ruby, "a method with a local's name", "def f(user)\n  name = user.«name»\nend"),
     ]
 }
+
+@Suite struct LocalReferences {
+    private static let typeScript = """
+        function clear(items: Item[]) {
+          const purchased = items.filter((item) => item.purchased);
+          if (purchased.length === 0) {
+            return { purchased: false };
+          }
+          return purchased.map((item) => item.uid);
+        }
+        function other() {
+          const purchased = 1;
+          return purchased;
+        }
+        """
+
+    private func lines(_ name: String, in source: String, _ language: Language, line: Int, column: Int) -> [Int]? {
+        Syntax.localReferences(named: name, in: source, language: language, line: line, utf16Column: column)
+    }
+
+    @Test func aLocalsReferencesAreOnlyInItsScope() {
+        // The member on line 1 and the object key on line 3 have the local's name, but neither is a use of the local.
+        #expect(lines("purchased", in: Self.typeScript, .typescript, line: 2, column: 6) == [1, 2, 5])
+        #expect(lines("purchased", in: Self.typeScript, .typescript, line: 9, column: 9) == [8, 9])
+    }
+
+    @Test func aPositionOnTheDeclarationFindsEveryUse() {
+        #expect(lines("purchased", in: Self.typeScript, .typescript, line: 1, column: 8) == [1, 2, 5])
+    }
+
+    @Test func referencesLeaveOutUsesOfAShadowingDeclaration() {
+        let source = "func f() {\n    let x = 1\n    if x > 0 {\n        let x = 2\n        print(x)\n    }\n    print(x)\n}"
+        #expect(lines("x", in: source, .swift, line: 6, column: 10) == [1, 2, 6])
+        #expect(lines("x", in: source, .swift, line: 4, column: 14) == [3, 4])
+    }
+
+    @Test func aParametersReferencesIncludeItsDeclaration() {
+        let source = "func f(of item: Int) -> Int {\n    let twice = item * 2\n    return twice + item\n}\nlet item = 3"
+        #expect(lines("item", in: source, .swift, line: 2, column: 19) == [0, 1, 2])
+    }
+
+    @Test func aNameThatIsNotALocalFindsNothing() {
+        #expect(lines("purchased", in: Self.typeScript, .typescript, line: 1, column: 48) == nil)
+        #expect(lines("clear", in: Self.typeScript, .typescript, line: 0, column: 9) == nil)
+        #expect(lines("x", in: "x=1\necho $x", .bash, line: 1, column: 6) == nil)
+    }
+}

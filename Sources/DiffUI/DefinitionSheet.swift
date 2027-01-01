@@ -148,7 +148,7 @@ private struct DefinitionSheet: View {
         }
         return HStack(spacing: Theme.rowGlyphSpacing) {
             Button {
-                definitions.lookUp(.references, name: page.name, from: page.origin)
+                definitions.lookUp(.references, name: page.name, from: page.origin, at: page.position)
             } label: {
                 Text("References").frame(maxWidth: .infinity, minHeight: Self.buttonTitleHeight)
             }

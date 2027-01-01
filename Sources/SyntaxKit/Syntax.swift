@@ -295,6 +295,53 @@ public enum Syntax {
     public static func localDefinition(
         named name: String, in source: String, language: Language, line: Int, utf16Column: Int
     ) -> Definition? {
+        guard let locals = localDeclarations(of: name, in: source, language: language),
+            let found = locals.declaration(line, utf16Column),
+            let line = locals.text.lineStarts.lastIndex(where: { $0 <= found.start })
+        else { return nil }
+        return Definition(
+            line: line,
+            utf16Column: found.start - locals.text.lineStarts[line],
+            kind: found.isParameter ? .parameter : .variable,
+            lineText: locals.text.string(in: NSRange(locals.text.lineRange(line))).trimmingCharacters(in: ["\r"])
+        )
+    }
+
+    /// Finds the lines that use the local variable or parameter that `name` refers to at a position.
+    /// The line that declares it counts as a use. The result leaves out uses of any other declaration
+    /// with the same name, such as another function's local or a shadowing declaration.
+    ///
+    /// - Parameters:
+    ///   - name: The exact, case-sensitive identifier.
+    ///   - source: A whole source file.
+    ///   - language: The file's language.
+    ///   - line: The zero-based line of the use.
+    ///   - utf16Column: The zero-based UTF-16 offset of the use within its line.
+    /// - Returns: Zero-based line indexes in ascending order, without duplicates. Returns `nil` when
+    ///   ``localDefinition(named:in:language:line:utf16Column:)`` returns `nil` for the position.
+    public static func localReferences(
+        named name: String, in source: String, language: Language, line: Int, utf16Column: Int
+    ) -> [Int]? {
+        guard let locals = localDeclarations(of: name, in: source, language: language),
+            let found = locals.declaration(line, utf16Column),
+            let map = parsedIdentifiers(in: source, language: language)
+        else { return nil }
+        return map.lines.indices.filter { line in
+            map.lines[line].contains { $0.name == name && locals.declaration(line, $0.range.lowerBound)?.start == found.start }
+        }
+    }
+
+    /// Where a local's declared name starts, the scope that it belongs to, and whether it is a parameter.
+    private typealias LocalDeclaration = (start: Int, scope: NSRange, isParameter: Bool)
+
+    /// Parses `source` and collects its scopes and every declaration of `name`.
+    ///
+    /// - Returns: The source's text, and a function that takes the zero-based line and UTF-16 column
+    ///   of a use of `name` and returns the declaration that the use refers to. Returns `nil` when
+    ///   SyntaxKit has no local lookup for the language, or when the source is over the limits.
+    private static func localDeclarations(
+        of name: String, in source: String, language: Language
+    ) -> (text: SourceText, declaration: (_ line: Int, _ utf16Column: Int) -> LocalDeclaration?)? {
         guard !name.isEmpty, let locals = Grammar.locals(for: language) else { return nil }
         let text = SourceText(source)
         let needle = Array(name.utf16)
@@ -302,9 +349,7 @@ public enum Syntax {
             range.length == needle.count && range.upperBound <= text.units.count
                 && text.units[range.location..<range.upperBound].elementsEqual(needle)
         }
-        guard text.isParseable, text.lineStarts.indices.contains(line), utf16Column >= 0 else { return nil }
-        let use = text.lineStarts[line] + utf16Column
-        guard isName(at: NSRange(location: use, length: needle.count)), let tree = parse(source, as: language) else { return nil }
+        guard text.isParseable, let tree = parse(source, as: language) else { return nil }
 
         var scopes: [(range: NSRange, isFunction: Bool)] = []
         var parameterLists: [NSRange] = []
@@ -327,42 +372,42 @@ public enum Syntax {
                 }
             }
         }
-        guard !excluded.contains(use) else { return nil }
 
-        /// Whether the use is in the value of the declaration that declares the name at `start`.
-        func isInOwnValue(_ start: Int) -> Bool {
-            values.contains { value in
-                value.range.contains(use) && value.declaration.contains(start) && start < value.range.location
-                    // In `if let a = x, let b = a`, the value of `a` lies between `a` and the use.
-                    && !values.contains { $0.range.location > start && $0.range.location < value.range.location }
+        return (text, { line, utf16Column in
+            guard text.lineStarts.indices.contains(line), utf16Column >= 0 else { return nil }
+            let use = text.lineStarts[line] + utf16Column
+            guard isName(at: NSRange(location: use, length: needle.count)), !excluded.contains(use) else { return nil }
+
+            /// Whether the use is in the value of the declaration that declares the name at `start`.
+            func isInOwnValue(_ start: Int) -> Bool {
+                values.contains { value in
+                    value.range.contains(use) && value.declaration.contains(start) && start < value.range.location
+                        // In `if let a = x, let b = a`, the value of `a` lies between `a` and the use.
+                        && !values.contains { $0.range.location > start && $0.range.location < value.range.location }
+                }
             }
-        }
 
-        let candidates = declared.compactMap { start, isHoisted -> (start: Int, scope: NSRange)? in
-            let scope = scopes.filter { $0.range.contains(start) && ($0.isFunction || !isHoisted) }
-                .min { $0.range.length < $1.range.length }?.range
-            guard let scope, scope.contains(use), !excluded.contains(start), !isInOwnValue(start) else { return nil }
-            return (start, scope)
-        }
-        let earlier = candidates.filter { $0.start < use }
-        let visible = language.declaresLocalsInOrder && !earlier.isEmpty ? earlier : candidates
-        let innermost = visible.map(\.scope.length).min()
-        let inScope = visible.filter { $0.scope.length == innermost }
-        let found = candidates.first { $0.start == use }
-            ?? inScope.filter { $0.start < use }.max { $0.start < $1.start }
-            ?? inScope.min { $0.start < $1.start }
-        guard let found, let line = text.lineStarts.lastIndex(where: { $0 <= found.start }) else { return nil }
+            let candidates = declared.compactMap { start, isHoisted -> (start: Int, scope: NSRange)? in
+                let scope = scopes.filter { $0.range.contains(start) && ($0.isFunction || !isHoisted) }
+                    .min { $0.range.length < $1.range.length }?.range
+                guard let scope, scope.contains(use), !excluded.contains(start), !isInOwnValue(start) else { return nil }
+                return (start, scope)
+            }
+            let earlier = candidates.filter { $0.start < use }
+            let visible = language.declaresLocalsInOrder && !earlier.isEmpty ? earlier : candidates
+            let innermost = visible.map(\.scope.length).min()
+            let inScope = visible.filter { $0.scope.length == innermost }
+            let found = candidates.first { $0.start == use }
+                ?? inScope.filter { $0.start < use }.max { $0.start < $1.start }
+                ?? inScope.min { $0.start < $1.start }
+            guard let found else { return nil }
 
-        // A name in a closure inside a parameter list belongs to the closure, not to the list.
-        let isParameter = parameterLists.contains {
-            $0.contains(found.start) && found.scope.location <= $0.location && $0.upperBound <= found.scope.upperBound
-        }
-        return Definition(
-            line: line,
-            utf16Column: found.start - text.lineStarts[line],
-            kind: isParameter ? .parameter : .variable,
-            lineText: text.string(in: NSRange(text.lineRange(line))).trimmingCharacters(in: ["\r"])
-        )
+            // A name in a closure inside a parameter list belongs to the closure, not to the list.
+            let isParameter = parameterLists.contains {
+                $0.contains(found.start) && found.scope.location <= $0.location && $0.upperBound <= found.scope.upperBound
+            }
+            return (found.start, found.scope, isParameter)
+        })
     }
 
     /// Parses with a fresh parser. Parsers are cheap to create and not thread-safe.
