@@ -30,7 +30,8 @@ public final class MarkdownHeights {
 }
 
 /// A `MarkdownView` for a list that creates its rows during a scroll. It uses the height from its last render,
-/// or an estimate, so the rows under it move at most once. It shows the Markdown source until the page renders.
+/// or an estimate, so the rows under it move at most once. If the page is slow to render, the view shows the
+/// Markdown source until the render finishes.
 public struct EstimatedMarkdownView: View {
     private let markdown: String
     private let baseURL: URL?
@@ -40,6 +41,9 @@ public struct EstimatedMarkdownView: View {
     /// Whether the web view exists. Creating one during a fast scroll drops frames.
     @State private var isLoaded = false
     @State private var isRendered = false
+    /// Whether the view shows the Markdown source. The view sets this if the page hasn't rendered after 100 ms.
+    /// Most pages render faster than that, and laying out their source would slow the scroll.
+    @State private var showsSource = false
 
     /// - Parameters:
     ///   - width: The width available to the view.
@@ -63,14 +67,18 @@ public struct EstimatedMarkdownView: View {
                 }
             }
             if !isRendered {
-                Text(verbatim: markdown)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: height, alignment: .top)
+                Color.clear
+                    .frame(height: height)
+                    .overlay(alignment: .topLeading) { if showsSource { Text(verbatim: markdown) } }
                     .clipped()
             }
         }
         .onChange(of: isScrollFast, initial: true) { _, isFast in
             if !isFast { isLoaded = true }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(100))
+            if !isRendered { showsSource = true }
         }
     }
 }

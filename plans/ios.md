@@ -809,7 +809,9 @@ graph TD
   comment, or a review. Tapping a chip adds or removes the user's reaction,
   and the smiley button in the card's header lists GitHub's eight reactions.
   The issue page and the diff's comment cards show the same two views,
-  `ReactionBar` and `ReactionButton` in `HermesUI`.
+  `ReactionBar` and `ReactionButton` in `HermesUI`. On iOS, `ReactionButton`
+  wraps a `UIButton`, because the lists create reaction buttons during a scroll
+  and a SwiftUI `Menu` takes longer to create.
   [store.md](store.md#which-answer-wins) describes how the store sends a
   reaction.
 - **The comment box** is at the bottom of the page. See
@@ -904,8 +906,10 @@ comment takes a web view from the pool only when the comment is near the screen.
 
 A comment's height is unknown until its web view renders it. On the screens
 with a pool, `EstimatedMarkdownView` shows the comment. Until the render finishes, it
-shows the Markdown source at the height in `MarkdownHeights`: the height from the last render
-at that width, or an estimate from the length of the text. While a comment's images
+uses the height in `MarkdownHeights`: the height from the last render at that width, or an
+estimate from the length of the text. The view is empty for the first 100 ms, because
+most comments render within that time and laying out the source would slow the scroll. If
+the render takes longer, the view shows the Markdown source until the render finishes. While a comment's images
 load, its view can grow but not shrink. An image's height can be 0 until it loads. If
 the view shrank to fit, it would grow again after the image loaded, and the rows on
 the screen would move.
@@ -1142,9 +1146,9 @@ graph TD
   behind the rows, because a web view renders only in the window. `DiffCards`
   releases a card's view when the card is more than half a screen height
   outside that range. The app stops preparing cards during a fast scroll. If a
-  card scrolls into view before its comments have rendered, it shows their
-  Markdown source until they render. On the whole-file page, the app doesn't
-  prepare cards, but it creates web views in the pool when the page opens. See [Markdown](#markdown).
+  card scrolls into view before its comments have rendered, they show their
+  Markdown source. See [Markdown](#markdown). On the whole-file page, the app doesn't
+  prepare cards, but it creates web views in the pool when the page opens.
 - **Loading.** The app loads the syntax colors and hidden lines of the files on
   the screen or less than one screen height away. It waits until the user
   scrolls slower than one screen height a second, because the app may
