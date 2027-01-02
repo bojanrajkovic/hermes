@@ -1,5 +1,5 @@
 {
-  "originHash" : "eba4711f3589a7d8f08497162fe5497342eeca13041a82b5dc1c0f440c0d41d1",
+  "originHash" : "90328cd89121842608ac4a8f25fcdf2c4fc84f0a1d79ccb9374e781aa80581a0",
   "pins" : [
     {
       "identity" : "displaylink",
@@ -168,8 +168,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter-grammars/tree-sitter-yaml",
       "state" : {
-        "revision" : "7708026449bed86239b1cd5bce6e3c34dbca6415",
-        "version" : "0.7.2"
+        "revision" : "53883504a69172b4d9e94684ebeacf0b53dc1d83",
+        "version" : "0.8.0"
       }
     },
     {

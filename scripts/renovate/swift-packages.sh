@@ -24,12 +24,6 @@ const scanners = {
   "tree-sitter-css": { "src/scanner.c": "css-scanner.c" },
   "tree-sitter-javascript": { "src/scanner.c": "javascript-scanner.c" },
   "tree-sitter-python": { "src/scanner.c": "python-scanner.c" },
-  "tree-sitter-yaml": {
-    "src/scanner.c": "yaml-scanner.c",
-    "src/schema.core.c": "schema.core.c",
-    "src/schema.json.c": "schema.json.c",
-    "src/schema.legacy.c": "schema.legacy.c",
-  },
 };
 
 function fail(message) {

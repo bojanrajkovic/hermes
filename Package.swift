@@ -39,7 +39,7 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-json", from: "0.24.8"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-bash", from: "0.25.1"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-hcl", from: "2.0.0"),
-        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-yaml", exact: "0.7.2"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-yaml", from: "0.8.0"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml", from: "0.7.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", from: "0.23.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-css", exact: "0.25.0"),
@@ -53,9 +53,9 @@ let package = Package(
         .target(name: "RepoKit", dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")], swiftSettings: swift6),
         // Unified diff parsing and review comment positions.
         .target(name: "DiffKit", swiftSettings: swift6),
-        // The CSS, JavaScript, Python, and YAML grammar packages only compile their
+        // The CSS, JavaScript, and Python grammar packages only compile their
         // scanner when built from their own directory, so as dependencies they
-        // fail to link. This target holds copies of those four scanner.c files.
+        // fail to link. This target holds copies of those scanner.c files.
         // Keep them in step with the `exact:` versions above.
         .target(name: "TreeSitterScanners", cSettings: [.unsafeFlags(["-w"])]),
         // Tree-sitter syntax highlighting and definition lookup.
