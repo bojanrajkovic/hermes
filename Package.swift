@@ -38,7 +38,7 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-ruby", from: "0.23.1"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-json", from: "0.24.8"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-bash", from: "0.25.1"),
-        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-hcl", from: "1.2.0"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-hcl", from: "2.0.0"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-yaml", exact: "0.7.2"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml", from: "0.7.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", from: "0.23.2"),
