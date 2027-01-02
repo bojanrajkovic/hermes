@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Renovate runs this after a Swift package update. Renovate changes Package.swift only. This brings
-# Package.resolved in line with it, and re-copies the scanner of a grammar whose version changed
-# (PROBLEMS.md). It changes nothing when the versions already match. Run it from the repo root.
+# Renovate runs this after a Swift package update. It brings Package.resolved in line with
+# Package.swift, and copies the grammar scanners again from their pinned commits (PROBLEMS.md). It
+# copies them even when it leaves a pin unchanged, because Renovate may have updated that pin
+# already. The files stay unchanged when the pins and copies are up to date. Run it from the repo root.
 #
 # It runs no Swift and no code from a package. `swift package resolve` would run the manifest of
 # the version just brought in, and Renovate's worker holds a key that can write to every repo. So
@@ -71,12 +72,10 @@ for (const [, url, requirement, version] of packages) {
   // A `from:` requirement only moves the pin when the pin is below it.
   const satisfied =
     requirement === "exact" ? pin.state.version === version : !older(pin.state.version, version);
-  if (satisfied) {
-    continue;
+  if (!satisfied) {
+    pin.state = { revision: commitOf(url, version), version };
+    console.log(`swift-packages: ${identity} is now ${version} (${pin.state.revision})`);
   }
-
-  pin.state = { revision: commitOf(url, version), version };
-  console.log(`swift-packages: ${identity} is now ${version} (${pin.state.revision})`);
 
   const repository = new URL(url).pathname.replace(/\.git$/, "");
   for (const [source, copy] of Object.entries(scanners[identity] ?? {})) {
