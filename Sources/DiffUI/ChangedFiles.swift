@@ -224,6 +224,21 @@ public final class ChangedFiles {
         await diff
     }
 
+    /// Downloads the archive of each head commit while the pull request's page is open, before the
+    /// user opens the files. It downloads only when the repository's `downloadsArchiveEarly` is true
+    /// and the network allows a download. It runs until its task is cancelled. `run()` may download
+    /// the same commit at the same time, and the cache then runs one download for both.
+    public func followArchiveEarly() async {
+        #if DEBUG
+        if inventedDiff != nil { return }
+        #endif
+        // shortcut: this reads the repository from the store once. If the page opens before the store
+        // has loaded the repository, the download starts when the files open. Observe the store
+        // instead if that happens often.
+        guard store.repositories[pullRequest.repository]?.value.downloadsArchiveEarly == true else { return }
+        await followArchive()
+    }
+
     /// True once the diff has loaded and the files show.
     public var hasLoaded: Bool { model.phase == .loaded }
 

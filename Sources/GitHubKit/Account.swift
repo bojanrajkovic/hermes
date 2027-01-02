@@ -165,19 +165,23 @@ public struct Repository: Sendable, Hashable, Identifiable {
     public let url: URL
     public let isPrivate: Bool
     public var openIssueCount: Int
+    /// The size of the repository's Git data on GitHub's disk, in kilobytes, including its history.
+    /// Nil when GitHub doesn't report a size, for example when the repository is empty.
+    public let diskUsage: Int?
 
     public var id: RepositoryRef { ref }
 
-    public init(ref: RepositoryRef, url: URL, isPrivate: Bool, openIssueCount: Int) {
+    public init(ref: RepositoryRef, url: URL, isPrivate: Bool, openIssueCount: Int, diskUsage: Int?) {
         self.ref = ref
         self.url = url
         self.isPrivate = isPrivate
         self.openIssueCount = openIssueCount
+        self.diskUsage = diskUsage
     }
 }
 
 extension Repository: Codable {
-    private enum CodingKeys: String, CodingKey { case url, isPrivate, issues }
+    private enum CodingKeys: String, CodingKey { case url, isPrivate, issues, diskUsage }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -185,6 +189,7 @@ extension Repository: Codable {
         url = try container.decode(URL.self, forKey: .url)
         isPrivate = try container.decode(Bool.self, forKey: .isPrivate)
         openIssueCount = try container.decode(TotalCount.self, forKey: .issues).totalCount
+        diskUsage = try container.decodeIfPresent(Int.self, forKey: .diskUsage)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -193,6 +198,7 @@ extension Repository: Codable {
         try container.encode(url, forKey: .url)
         try container.encode(isPrivate, forKey: .isPrivate)
         try container.encode(TotalCount(totalCount: openIssueCount), forKey: .issues)
+        try container.encodeIfPresent(diskUsage, forKey: .diskUsage)
     }
 }
 

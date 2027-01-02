@@ -26,6 +26,20 @@ public enum ArchiveSettings {
     /// archive over cellular data, a personal hotspot, or a network in Low Data Mode. An unset key
     /// reads as false.
     public static let allowsCellularKey = "archive.allowsCellular"
+    /// The repository size, in kilobytes, below which the app downloads the archive early. The
+    /// value is 100 MB. See `Repository.downloadsArchiveEarly`.
+    public static let earlyDownloadLimit = 100_000
+}
+
+extension Repository {
+    /// Whether the iOS app downloads the repository's archive when the page of one of its pull
+    /// requests opens, before the user opens that pull request's files. True when GitHub reports the
+    /// repository as smaller than `ArchiveSettings.earlyDownloadLimit`. The size that GitHub reports
+    /// includes the history, so the archive of one commit is usually smaller. A larger repository,
+    /// or one with no reported size, downloads when the files open.
+    public var downloadsArchiveEarly: Bool {
+        diskUsage.map { $0 < ArchiveSettings.earlyDownloadLimit } ?? false
+    }
 }
 
 /// The state of the device's network, as `NWPath` reports it.

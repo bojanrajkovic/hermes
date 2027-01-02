@@ -138,7 +138,7 @@ extension Demo {
         let hermes = RepositoryRef(owner: viewer, name: "hermes")
         let issues = demoIssues(in: hermes, now: now, author: user("hubot"), assignee: user(viewer))
         let repositories = [(hermes, issues.count), (RepositoryRef(owner: viewer, name: "hermes-playground"), 0)].map { repository, count in
-            Repository(ref: repository, url: URL(string: "https://github.com/\(repository)")!, isPrivate: repository != hermes, openIssueCount: count)
+            Repository(ref: repository, url: URL(string: "https://github.com/\(repository)")!, isPrivate: repository != hermes, openIssueCount: count, diskUsage: nil)
         }
         store.fill(account: viewer, pullRequests: pullRequests, repositories: repositories, mentions: [mentioned.id])
         store.fill(issues: issues, of: hermes)

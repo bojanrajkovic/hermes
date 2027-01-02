@@ -1475,7 +1475,15 @@ archive when the network allows it, or when the user taps the button again.
 
 `ChangedFiles` in `DiffUI` starts the download when a pull request's files
 open, while the diff loads, and again when the pull request gets a new head
-commit. `ArchiveDownloadDecision` in `GitHubKit` decides whether to
+commit. For a small repository, it starts the download earlier, when the pull
+request's page opens, so the archive is usually ready by the time the user
+opens the files. A repository is small when GitHub reports its size as under
+100 MB (`Repository.downloadsArchiveEarly`). The app uses the repository's
+size because GitHub doesn't report an archive's size before sending the
+archive. The repository's size includes the history, so the archive of one
+commit is usually smaller.
+
+In both cases, `ArchiveDownloadDecision` in `GitHubKit` decides whether to
 download, from the network that `NWPathMonitor` reports and the setting:
 
 | Network | Setting off | Setting on |

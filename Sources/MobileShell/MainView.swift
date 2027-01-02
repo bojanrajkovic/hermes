@@ -127,6 +127,8 @@ struct MainView: View {
         }
         // The diff loads here, and not in a page, because a page's task stops when another page covers it.
         .task(id: user.files[tab].map(ObjectIdentifier.init)) { await user.files[tab]?.run() }
+        // For a small repository, the archive download starts as soon as the pull request's page opens.
+        .task(id: user.openFiles[tab].map(ObjectIdentifier.init)) { await user.openFiles[tab]?.followArchiveEarly() }
         // Saves the visit once the files have loaded, so the new comments stay marked after a failed load.
         .onChange(of: user.files[tab]?.hasLoaded) { _, hasLoaded in
             if hasLoaded == true { user.saveFilesVisit(in: tab) }
