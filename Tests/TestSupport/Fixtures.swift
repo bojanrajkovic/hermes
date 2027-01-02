@@ -34,7 +34,7 @@ public func issue(_ number: Int, title: String) -> Issue {
 
 public func repository(_ ref: RepositoryRef, issues: Int = 0) -> Repository {
     Repository(
-        ref: ref, url: URL(string: "https://github.com/\(ref)")!, isPrivate: false, openIssueCount: issues
+        ref: ref, url: URL(string: "https://github.com/\(ref)")!, isPrivate: false, openIssueCount: issues, diskUsage: nil
     )
 }
 
