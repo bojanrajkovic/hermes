@@ -1,5 +1,5 @@
 {
-  "originHash" : "8c5211894921b21dbb273ab090ceea29e53597f9fe8502a911ef9e5d983148c2",
+  "originHash" : "eba4711f3589a7d8f08497162fe5497342eeca13041a82b5dc1c0f440c0d41d1",
   "pins" : [
     {
       "identity" : "displaylink",
@@ -78,8 +78,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter-grammars/tree-sitter-hcl",
       "state" : {
-        "revision" : "fad991865fee927dd1de5e172fb3f08ac674d914",
-        "version" : "1.2.0"
+        "revision" : "ab500d33245a48ddd76a95e75877c26711d31120",
+        "version" : "2.0.0"
       }
     },
     {
