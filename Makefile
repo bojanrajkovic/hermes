@@ -231,10 +231,9 @@ test: deps
 # and the copies must come from the resolved versions. The YAML scanner includes its schema files.
 packages: deps
 	swift package resolve
-	@for language in css javascript python yaml; do \
+	@for language in css javascript python; do \
 	  cp ".build/checkouts/tree-sitter-$$language/src/scanner.c" "Sources/TreeSitterScanners/$$language-scanner.c" || exit 1; \
 	done
-	@cp .build/checkouts/tree-sitter-yaml/src/schema.*.c Sources/TreeSitterScanners/
 	@echo "✓ Package.resolved and the copied scanners match Package.swift"
 
 # Type-check, lint, and test the relay Worker, and bundle it without deploying. `mise x` runs each

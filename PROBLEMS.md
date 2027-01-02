@@ -3,19 +3,18 @@
 Build and dependency problems in this repository, and what handles each one.
 [SWIFTUI-RULES.md](SWIFTUI-RULES.md) covers general SwiftUI problems.
 
-## Four grammar packages do not compile their scanner as a dependency
+## Three grammar packages do not compile their scanner as a dependency
 
-The CSS, JavaScript, Python, and YAML tree-sitter packages only compile
+The CSS, JavaScript, and Python tree-sitter packages only compile
 `scanner.c` when built from their own directory. As a dependency they build
 without it, and the app fails to link with undefined
 `tree_sitter_<language>_external_scanner_*` symbols.
 
-The `TreeSitterScanners` target holds copies of those scanner files, plus the
-YAML scanner's three schema files. `SyntaxKit` depends on it, which supplies
-the missing symbols.
+The `TreeSitterScanners` target holds copies of those scanner files. `SyntaxKit`
+depends on it, which supplies the missing symbols.
 
 The copies must match the grammar versions. That is why `Package.swift` pins
-these four packages with `exact:`. To upgrade one, change its version and run
+these three packages with `exact:`. To upgrade one, change its version and run
 `make packages`, which resolves the packages and copies each new
 `src/scanner.c` over the file in `Sources/TreeSitterScanners`. For one of
 Renovate's updates, `scripts/renovate/swift-packages.sh` does the same
