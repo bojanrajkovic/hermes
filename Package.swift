@@ -55,7 +55,7 @@ let package = Package(
         .target(name: "DiffKit", swiftSettings: swift6),
         // The CSS, JavaScript, and Python grammar packages only compile their
         // scanner when built from their own directory, so as dependencies they
-        // fail to link. This target holds copies of those four scanner.c files.
+        // fail to link. This target holds copies of those scanner.c files.
         // Keep them in step with the `exact:` versions above.
         .target(name: "TreeSitterScanners", cSettings: [.unsafeFlags(["-w"])]),
         // Tree-sitter syntax highlighting and definition lookup.
